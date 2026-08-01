@@ -1,0 +1,159 @@
+/**
+ * Hooks Index — Central export point for all React Query hooks
+ * 
+ * Re-exports all hooks for convenient importing:
+ * import { useMemberActivities, useActivityProgress } from '@/hooks'
+ */
+
+// ========================================================================
+// ACTIVITY QUERY HOOKS (Milestone 14)
+// ========================================================================
+
+export { useMemberActivities } from './use-member-activities'
+export type { ActivityFilters } from '@/types/activity'
+
+export { useActivityProgress } from './use-activity-progress'
+
+export { useActivityHistory } from './use-activity-history'
+export type { ActivityHistoryFilters, ActivityHistoryResponse } from './use-activity-history'
+
+// ========================================================================
+// ACTIVITY MUTATION HOOKS (Milestone 14)
+// ========================================================================
+
+export { useStartActivity } from './use-start-activity'
+export { useSubmitProgressUpdate } from './use-submit-progress-update'
+export type { ProgressUpdatePayload } from './use-submit-progress-update'
+
+// ========================================================================
+// AUTHENTICATION HOOKS
+// ========================================================================
+
+export { useAuth } from './use-auth'
+export { useLogin } from './use-login'
+
+// ========================================================================
+// ACTIVITY HISTORY HOOKS (Milestone 12)
+// ========================================================================
+
+export {
+  useMemberActivityHistory,
+  useVolunteerActivityHistory,
+  useAttendanceActivityHistory,
+} from './use-activity'
+
+// ========================================================================
+// ACTIVITY MANAGEMENT HOOKS (Milestone 13)
+// ========================================================================
+
+export {
+  useCheckAssignmentConflicts,
+  useActivityList,
+  useActivity,
+  useActivityAssignments,
+  useActivityEvidence,
+  useSubmissionsForReview,
+  useAssignmentReviews,
+  useActivityTemplates,
+  useActivityTemplate,
+  useCreateActivity,
+  useUpdateActivity,
+  useDeleteActivity,
+  usePublishActivity,
+  useCancelActivity,
+  useArchiveActivity,
+  useAssignVolunteer,
+  useUpdateAssignment,
+  useUpdateProgress,
+  useDeleteEvidence,
+  useSubmitReview,
+  useSubmitActivity,
+  useReviewSubmission,
+  useVerifyReview,
+  useCreateActivityTemplate,
+  useUpdateActivityTemplate,
+  useDeleteActivityTemplate,
+  useAssignMultiple,
+  useActivityTemplatesWithFilters,
+  useTemplateDetail,
+  useCreateTemplate,
+  useUpdateTemplate,
+  useDeleteTemplate,
+  useApplyTemplate,
+  useReportsList,
+  useReportStatus,
+  useGenerateReport,
+  useDownloadReport,
+  useDeleteReport,
+} from './use-activity-management'
+
+// ========================================================================
+// MEMBER ASSIGNMENT HOOKS (Milestone 13)
+// ========================================================================
+
+export {
+  useMemberAssignments,
+  useMemberAssignment,
+  useAcceptAssignment,
+  useDeclineAssignment,
+  useSubmitEvidence,
+} from './use-member-assignments'
+
+// ========================================================================
+// ATTENDANCE HOOKS
+// ========================================================================
+
+export { useAttendanceHistory } from './use-attendance'
+
+// ========================================================================
+// EVENT HOOKS
+// ========================================================================
+
+export { useEvents, useEvent } from './use-events'
+export { useCreateEvent, useCloseEvent } from './use-event-mutation'
+
+// ========================================================================
+// UTILITY HOOKS
+// ========================================================================
+
+export { useCamera } from './use-camera'
+export { useGeolocation } from './use-geolocation'
+export { usePendingEvidenceQuery } from './use-offline-state'
+export { useSynchronization, useAutoSyncOnConnect, useSyncTrigger } from './use-synchronization'
+export {
+  useEventMonitoring,
+  useMonitoringSummary,
+  useMonitoringTimeline,
+  useParticipantPresenceHistory,
+} from './use-monitoring'
+export {
+  useNotifications,
+  useUnreadNotifications,
+  useNotificationToaster,
+  useMarkNotificationRead,
+  useMarkAllNotificationsRead,
+} from './use-notifications'
+export {
+  useAttendanceReport,
+  usePresenceReport,
+  useVolunteersReport,
+  useEventsReport,
+} from './use-reporting'
+
+// ========================================================================
+// EVIDENCE & FILE HANDLING HOOKS
+// ========================================================================
+
+export { useEvidenceUpload, useEvidenceGalleryQuery } from './use-evidence-upload'
+
+// ========================================================================
+// TICKET HOOKS
+// ========================================================================
+
+export {
+  useTickets,
+  useCreateTicket,
+  useApproveTicket,
+  useRejectTicket,
+  useCancelTicket,
+} from './use-tickets'

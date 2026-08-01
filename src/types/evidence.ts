@@ -1,0 +1,138 @@
+/**
+ * Evidence Types — Milestone 15: Evidence & Offline Synchronization
+ *
+ * Defines types for evidence capture, upload, gallery display, and offline pending state.
+ * Evidence includes photos and videos submitted as proof of work completion.
+ */
+
+/**
+ * Evidence file type classification.
+ */
+export type EvidenceFileType = 'photo' | 'video'
+
+/**
+ * Evidence upload status lifecycle.
+ */
+export type UploadStatus = 'pending' | 'uploading' | 'succeeded' | 'failed'
+
+/**
+ * Evidence submission record.
+ * Represents a single photo or video submitted as evidence.
+ */
+export interface Evidence {
+  id?: string // Server ID (absent if pending/failed)
+  local_id: string // Client-side unique identifier
+  activity_id: string
+  file_type: EvidenceFileType
+  file_name: string
+  file_size: number // bytes
+  mime_type: string
+  url?: string // URL to access the file (when synchronized)
+  duration?: number // Video duration in seconds
+  upload_status: UploadStatus
+  progress?: number // 0-100
+  error?: string // Error message if failed
+  created_at: string // ISO 8601
+  synchronized_at?: string // ISO 8601, present if succeeded
+}
+
+/**
+ * File to be captured or uploaded.
+ * Represents a File object with metadata and progress tracking.
+ */
+export interface FileToUpload {
+  local_id: string
+  file: File
+  preview_url: string // Data URL for display
+  duration?: number // Video duration in seconds
+  upload_status: UploadStatus
+  progress: number // 0-100
+  error?: string
+}
+
+/**
+ * Upload progress information.
+ */
+export interface UploadProgress {
+  files: FileProgress[]
+  overall: number // 0-100
+  status: 'pending' | 'uploading' | 'completed'
+  current_file?: string
+}
+
+/**
+ * Per-file upload progress.
+ */
+export interface FileProgress {
+  file_id: string
+  file_name: string
+  progress: number // 0-100
+  status: UploadStatus
+  error?: string
+}
+
+/**
+ * Evidence limits for validation.
+ */
+export interface EvidenceLimits {
+  max_photos: number // 10
+  max_videos: number // 2
+  max_video_duration: number // 60 seconds
+}
+
+/**
+ * Pending state information.
+ * Represents locally stored data waiting for synchronization.
+ */
+export interface PendingState {
+  pending_evidence: Evidence[]
+  is_synced: boolean
+  last_sync?: string // ISO 8601
+}
+
+/**
+ * Synchronization result.
+ */
+export interface SyncResult {
+  success: boolean
+  synced_count: number
+  failed_count: number
+  lost_evidence_count: number
+  errors: SyncError[]
+}
+
+/**
+ * Synchronization error.
+ */
+export interface SyncError {
+  file_id: string
+  file_name: string
+  reason: string
+  is_lost?: boolean
+}
+
+/**
+ * Lost evidence information.
+ */
+export interface LostEvidence {
+  local_id: string
+  file_name: string
+  reason: string
+}
+
+/**
+ * Evidence validation result.
+ */
+export interface ValidationResult {
+  valid: boolean
+  errors: ValidationError[]
+}
+
+/**
+ * Validation error.
+ */
+export interface ValidationError {
+  file_name: string
+  reason: string
+  code: 'FILE_TOO_LARGE' | 'INVALID_FORMAT' | 'VIDEO_TOO_LONG' | 'LIMIT_EXCEEDED' | 'UNKNOWN'
+}
