@@ -54,7 +54,7 @@ acceptance criteria. Check the box when done.
   3. Only clear a record from IndexedDB **after** its upload succeeds.
 - **Acceptance:** A new test captures a file offline → goes online → the file (bytes) reaches the upload endpoint; nothing is cleared before a confirmed success.
 
-### [ ] 3. Add a React error boundary (white-screen on any render error)
+### [x] 3. Add a React error boundary (white-screen on any render error)
 - **Category:** Frontend / Resilience
 - **Evidence:** `src/App.tsx` — `grep ErrorBoundary|componentDidCatch|getDerivedStateFromError src` → none.
 - **Problem:** One thrown error in any of the 42 pages unmounts the whole tree → blank page, no recovery.
@@ -68,6 +68,7 @@ acceptance criteria. Check the box when done.
   }
   ```
 - **Acceptance:** A component that throws renders the fallback UI, not a blank page; a test asserts the fallback appears.
+- **COMPLETED:** 2026-08-01 - Created ErrorBoundary component and ErrorFallback UI. Wrapped AppRoutes in App.tsx. Added 7 tests (all passing). 217/217 total tests passing.
 
 ---
 

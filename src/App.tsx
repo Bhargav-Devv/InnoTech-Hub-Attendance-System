@@ -4,11 +4,14 @@ import { queryClient } from '@/lib/query-client'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { ToastProvider } from '@/components/ui/toast'
 import { AppRoutes } from '@/routes/AppRoutes'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 
 /**
  * Application root: wires the global providers in the order
  * QueryClient → Router → Auth so that auth/session logic can use both
  * server-state caching and navigation.
+ * 
+ * ErrorBoundary wraps AppRoutes to catch render errors (Issue #3).
  */
 export function App() {
   return (
@@ -16,7 +19,9 @@ export function App() {
       <BrowserRouter>
         <AuthProvider>
           <ToastProvider>
-            <AppRoutes />
+            <ErrorBoundary>
+              <AppRoutes />
+            </ErrorBoundary>
           </ToastProvider>
         </AuthProvider>
       </BrowserRouter>
