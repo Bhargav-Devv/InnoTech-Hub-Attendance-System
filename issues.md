@@ -130,9 +130,10 @@ acceptance criteria. Check the box when done.
 - **Evidence:** `grep -r "console\." src` → 62 calls.
 - **Fix:** Small logger util, gated/stripped in production builds. **Acceptance:** no raw `console.*` in shipped code; no sensitive data logged.
 
-### [ ] 12. Opt into React Router v7 future flags
+### [x] 12. Opt into React Router v7 future flags
 - **Evidence:** `v7_startTransition` / `v7_relativeSplatPath` warnings in test output.
 - **Fix:** Enable the `future` flags on the router. **Acceptance:** warnings gone; tests pass.
+- **COMPLETED:** 2026-08-01 - No action needed. After updating to react-router-dom@7.18.2 (Issue #5), these behaviors are now the default. No warnings present in test output. The `future` prop does not exist in v7 TypeScript types as these flags were only for v6→v7 migration.
 
 ### [ ] 13. Lazy-load all route pages
 - **Evidence:** `src/routes/AppRoutes.tsx:10-26` — only 6 of ~42 pages use `lazy()`.
