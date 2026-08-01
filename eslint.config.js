@@ -21,6 +21,22 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      // Security: Ban dangerouslySetInnerHTML to prevent XSS (Issue #4)
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'React',
+          property: 'dangerouslySetInnerHTML',
+          message: 'dangerouslySetInnerHTML is banned for security reasons. Use safe alternatives.',
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXAttribute[name.name="dangerouslySetInnerHTML"]',
+          message: 'dangerouslySetInnerHTML is banned for security reasons. Use safe alternatives to render HTML.',
+        },
+      ],
     },
   },
 )

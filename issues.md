@@ -74,12 +74,13 @@ acceptance criteria. Check the box when done.
 
 ## 🟡 MEDIUM
 
-### [ ] 4. Add a Content-Security-Policy + document the localStorage-JWT risk
+### [x] 4. Add a Content-Security-Policy + document the localStorage-JWT risk
 - **Category:** Security
 - **Evidence:** `src/utils/storage.ts:1` (JWT in `localStorage`), `index.html` (no CSP meta). Attached via interceptor in `src/lib/api.ts:20-26`.
 - **Problem:** `localStorage` is readable by any JS on the origin → any future XSS = full token theft. No CSP to contain it. (Currently low-risk: no XSS sinks found — keep it that way.)
 - **Fix:** Add a CSP `<meta>` in `index.html` now (and real headers at the hosting layer later); keep tokens short-lived with backend refresh; add a lint rule banning `dangerouslySetInnerHTML`.
 - **Acceptance:** CSP present; no inline-script violations in console; token lifetime documented.
+- **COMPLETED:** 2026-08-01 - Added comprehensive CSP meta tag to index.html. Added ESLint rules to ban dangerouslySetInnerHTML. Created SECURITY.md with token storage documentation, CSP details, and security guidelines. All 217 tests passing.
 
 ### [x] 5. Patch the `react-router` open-redirect vulnerability
 - **Category:** Security / Dependencies
