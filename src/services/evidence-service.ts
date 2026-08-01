@@ -75,12 +75,75 @@ export const evidenceService = {
   },
 
   // ========================================================================
-  // OFFLINE & SYNCHRONIZATION
+  // OFFLINE & SYNCHRONIZATION (Issue #2 Fix)
   // ========================================================================
+
+  /**
+   * Synchronize pending evidence with backend (Issue #2 Fix).
+   * Now uploads actual file bytes instead of just metadata.
+   *
+   * @param pending - Pending evidence records with Blob data
+   * @returns Synchronization result
+   */
+  async synchronizePendingWithFiles(
+    pending: Array<{
+      local_id: string
+      activity_id: string
+      file: Blob
+      file_name: string
+      mime_type: string
+    }>,
+  ): Promise<SyncResult> {
+    const result: SyncResult = {
+      success: true,
+      synced_count: 0,
+      failed_count: 0,
+      lost_evidence_count: 0,
+      errors: [],
+    }
+
+    // Group by activity_id to batch uploads
+    const byActivity = new Map<string, typeof pending>()
+    for (const item of pending) {
+      const items = byActivity.get(item.activity_id) || []
+      items.push(item)
+      byActivity.set(item.activity_id, items)
+    }
+
+    // Upload each activity's pending evidence
+    for (const [activityId, items] of byActivity.entries()) {
+      try {
+        // Rebuild File objects from Blob data
+        const files = items.map(
+          (item) => new File([item.file], item.file_name, { type: item.mime_type }),
+        )
+
+        // Reuse the SAME multipart upload path as online
+        await this.uploadEvidence(activityId, files)
+
+        result.synced_count += items.length
+      } catch (error) {
+        result.failed_count += items.length
+        result.success = false
+
+        // Record individual errors
+        for (const item of items) {
+          result.errors.push({
+            file_id: item.local_id,
+            file_name: item.file_name,
+            reason: error instanceof Error ? error.message : 'Upload failed',
+          })
+        }
+      }
+    }
+
+    return result
+  },
 
   /**
    * POST /evidence/sync
    * Synchronize pending evidence with backend.
+   * @deprecated Use synchronizePendingWithFiles instead (Issue #2 fix)
    *
    * @param pending - Pending evidence to sync
    * @returns Synchronization result

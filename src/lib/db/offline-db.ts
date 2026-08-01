@@ -1,15 +1,17 @@
 /**
- * Offline Database — Milestone 15 Phase 5
+ * Offline Database — Milestone 15 Phase 5 + Issue #2 Fix
  *
  * IndexedDB utilities for storing pending evidence and updates locally.
  * Handles:
- * - Pending evidence file storage
+ * - Pending evidence file storage (including Blob data)
  * - Pending progress update storage
  * - Query and retrieval
  * - Data clearing after sync
+ *
+ * Issue #2 Fix: Now stores actual Blob data, not just metadata.
  */
 
-import type { Evidence } from '@/types/evidence'
+import type { Evidence, PendingEvidenceRecord } from '@/types/evidence'
 
 const DB_NAME = 'ith-volunteering-offline'
 const DB_VERSION = 1
@@ -53,6 +55,7 @@ async function initializeDB(): Promise<IDBDatabase> {
 
 /**
  * Store pending evidence to IndexedDB.
+ * @deprecated Use storePendingEvidenceWithBlob instead (Issue #2 fix)
  */
 export async function storePendingEvidence(evidence: Evidence[]): Promise<void> {
   try {
@@ -74,7 +77,39 @@ export async function storePendingEvidence(evidence: Evidence[]): Promise<void> 
 }
 
 /**
+ * Store pending evidence with Blob data to IndexedDB (Issue #2 Fix).
+ * This stores the actual file bytes, not just metadata.
+ */
+export async function storePendingEvidenceWithBlob(
+  records: PendingEvidenceRecord[],
+): Promise<void> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readwrite')
+    const store = tx.objectStore(PENDING_EVIDENCE_STORE)
+
+    for (const record of records) {
+      await new Promise<void>((resolve, reject) => {
+        const request = store.put(record)
+        request.onsuccess = () => resolve()
+        request.onerror = () => reject(request.error)
+      })
+    }
+
+    // Wait for transaction to complete
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+  } catch (err) {
+    console.error('Failed to store pending evidence with Blob:', err)
+    throw err
+  }
+}
+
+/**
  * Retrieve pending evidence from IndexedDB.
+ * @deprecated Use getPendingEvidenceWithBlob instead (Issue #2 fix)
  */
 export async function getPendingEvidence(activityId: string): Promise<Evidence[]> {
   try {
@@ -90,6 +125,49 @@ export async function getPendingEvidence(activityId: string): Promise<Evidence[]
     })
   } catch (err) {
     console.error('Failed to retrieve pending evidence:', err)
+    return []
+  }
+}
+
+/**
+ * Retrieve pending evidence with Blob data from IndexedDB (Issue #2 Fix).
+ */
+export async function getPendingEvidenceWithBlob(
+  activityId: string,
+): Promise<PendingEvidenceRecord[]> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readonly')
+    const store = tx.objectStore(PENDING_EVIDENCE_STORE)
+    const index = store.index('activity_id')
+
+    return new Promise<PendingEvidenceRecord[]>((resolve, reject) => {
+      const request = index.getAll(activityId)
+      request.onsuccess = () => resolve(request.result as PendingEvidenceRecord[])
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    console.error('Failed to retrieve pending evidence with Blob:', err)
+    return []
+  }
+}
+
+/**
+ * Get all pending items across all activities (Issue #2 Fix).
+ */
+export async function getAllPendingEvidenceWithBlob(): Promise<PendingEvidenceRecord[]> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readonly')
+    const store = tx.objectStore(PENDING_EVIDENCE_STORE)
+
+    return new Promise<PendingEvidenceRecord[]>((resolve, reject) => {
+      const request = store.getAll()
+      request.onsuccess = () => resolve(request.result as PendingEvidenceRecord[])
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    console.error('Failed to retrieve all pending evidence with Blob:', err)
     return []
   }
 }

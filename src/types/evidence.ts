@@ -136,3 +136,22 @@ export interface ValidationError {
   reason: string
   code: 'FILE_TOO_LARGE' | 'INVALID_FORMAT' | 'VIDEO_TOO_LONG' | 'LIMIT_EXCEEDED' | 'UNKNOWN'
 }
+
+/**
+ * Pending evidence record stored in IndexedDB (Issue #2 Fix).
+ * Includes the actual file Blob for offline storage.
+ */
+export interface PendingEvidenceRecord {
+  local_id: string
+  activity_id: string
+  file: Blob // The actual file bytes
+  file_name: string
+  file_type: EvidenceFileType
+  mime_type: string
+  file_size: number
+  duration?: number // Video duration in seconds
+  upload_status: UploadStatus
+  error?: string
+  created_at: string // ISO 8601
+  progress?: number // 0-100
+}

@@ -1,19 +1,23 @@
 /**
- * Synchronization Hook — Milestone 15 Phase 6
+ * Synchronization Hook — Milestone 15 Phase 6 + Issue #2 Fix
  *
  * Handles automatic synchronization of pending data when connectivity is restored.
+ * Now properly uploads file bytes, not just metadata.
  */
 
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { evidenceService } from '@/services/evidence-service'
 import { useOnConnectivityChange } from '@/lib/connectivity'
-import { getPendingEvidence, clearSynchronizedEvidence } from '@/lib/db/offline-db'
+import {
+  getPendingEvidenceWithBlob,
+  deletePendingEvidence,
+} from '@/lib/db/offline-db'
 import type { SyncResult } from '@/types/evidence'
 
 /**
- * Synchronization mutation hook.
- * Syncs pending evidence when connectivity is restored.
+ * Synchronization mutation hook (Issue #2 Fix).
+ * Syncs pending evidence with actual file bytes when connectivity is restored.
  *
  * Usage:
  *   const { mutate: sync, isPending: isSyncing } = useSynchronization(activityId)
@@ -25,18 +29,36 @@ export function useSynchronization(activityId: string | undefined) {
     mutationFn: async () => {
       if (!activityId) throw new Error('Activity ID required')
 
-      // Get pending evidence
-      const pending = await getPendingEvidence(activityId)
+      // Get pending evidence WITH Blob data (Issue #2 Fix)
+      const pending = await getPendingEvidenceWithBlob(activityId)
       if (pending.length === 0) {
-        return { success: true, synced_count: 0, failed_count: 0, lost_evidence_count: 0, errors: [] } as SyncResult
+        return {
+          success: true,
+          synced_count: 0,
+          failed_count: 0,
+          lost_evidence_count: 0,
+          errors: [],
+        } as SyncResult
       }
 
-      // Sync pending evidence
-      const result = await evidenceService.synchronizePending(pending)
+      // Sync pending evidence with actual file bytes (Issue #2 Fix)
+      const result = await evidenceService.synchronizePendingWithFiles(pending)
 
-      // Clear synced evidence from local storage
-      if (result.success || result.synced_count > 0) {
-        await clearSynchronizedEvidence(activityId)
+      // Clear ONLY successfully synced evidence from IndexedDB (Issue #2 Fix)
+      // Only delete records after confirmed upload success
+      if (result.synced_count > 0) {
+        // Delete successfully synced items
+        const successfulIds = pending
+          .slice(0, result.synced_count)
+          .map((item) => item.local_id)
+
+        for (const localId of successfulIds) {
+          try {
+            await deletePendingEvidence(localId)
+          } catch (error) {
+            console.error(`Failed to delete synced evidence ${localId}:`, error)
+          }
+        }
       }
 
       return result
