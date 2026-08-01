@@ -535,6 +535,8 @@ export interface UpdateTemplateRequest {
   evidence_requirements?: EvidenceRequirement[]
   suggested_guidance?: string
   active?: boolean
+  instructions?: string
+  success_criteria?: string[]
 }
 
 /**
@@ -552,11 +554,20 @@ export interface TemplateFilters {
 }
 
 /**
- * Apply template request payload.
+ * Apply template request payload (Milestone 17).
+ * Used when applying a template to create a new activity.
  */
 export interface ApplyTemplateRequest {
   template_id: string
-  assignment_id: string
+  customizations?: {
+    title?: string
+    description?: string
+    start_date?: string // ISO 8601
+    due_date?: string // ISO 8601
+    estimated_hours?: number
+    instructions?: string
+    [key: string]: unknown
+  }
 }
 
 // ============================================================================

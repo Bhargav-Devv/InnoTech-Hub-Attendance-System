@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import type { ActivityCategory, ActivityPriority } from '@/types/activity'
+import type { ActivityCategory, ActivityPriority, UpdateTemplateRequest } from '@/types/activity'
 
 export function TemplateEditPage() {
   const { templateId } = useParams<{ templateId: string }>()
@@ -86,7 +86,7 @@ export function TemplateEditPage() {
       return
     }
 
-    const payload: any = {
+    const payload: UpdateTemplateRequest = {
       name: name.trim(),
       description: description.trim() || '',
       category,

@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import type { ApplyTemplateRequest } from '@/types/activity'
 
 export function ApplyTemplatePage() {
   const { templateId } = useParams<{ templateId: string }>()
@@ -47,12 +48,12 @@ export function ApplyTemplatePage() {
   const handleApply = async () => {
     if (!templateId) return
 
-    const payload: any = {
+    const payload: ApplyTemplateRequest = {
       template_id: templateId,
     }
 
     // Add customizations if provided
-    const customizations: any = {}
+    const customizations: ApplyTemplateRequest['customizations'] = {}
     if (customTitle.trim()) customizations.title = customTitle.trim()
     if (customDescription.trim()) customizations.description = customDescription.trim()
     if (startDate) customizations.start_date = startDate
