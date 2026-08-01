@@ -1,3 +1,4 @@
+﻿import { logger } from '@/lib/logger'
 /**
  * Template Management Page — Milestone 17 Phase 3
  * 
@@ -89,7 +90,7 @@ export function TemplateManagementPage() {
       try {
         await deleteTemplateMutation.mutateAsync(templateId)
       } catch (error) {
-        console.error('Failed to delete template:', error)
+        logger.error('Failed to delete template:', error)
       }
     }
   }

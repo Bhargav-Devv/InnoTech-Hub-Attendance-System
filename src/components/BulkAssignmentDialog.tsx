@@ -1,3 +1,4 @@
+﻿import { logger } from '@/lib/logger'
 /**
  * Bulk Assignment Dialog Component — Phase 3 Milestone 13
  *
@@ -89,7 +90,7 @@ export function BulkAssignmentDialog({
       setShowConfirm(false)
       onSuccess()
     } catch (error) {
-      console.error('Failed to assign members:', error)
+      logger.error('Failed to assign members:', error)
     }
   }
 

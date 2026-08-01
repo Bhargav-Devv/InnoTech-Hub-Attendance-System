@@ -1,3 +1,4 @@
+﻿import { logger } from '@/lib/logger'
 /**
  * Member Activity Detail Page — Phase 3 Milestone 13 & 14
  *
@@ -151,7 +152,7 @@ export function MemberActivityDetailPage() {
         variant: 'success',
       })
     } catch (error) {
-      console.error('Failed to accept:', error)
+      logger.error('Failed to accept:', error)
       toast({
         title: 'Error',
         description: 'Failed to accept assignment. Please try again.',
@@ -171,7 +172,7 @@ export function MemberActivityDetailPage() {
         variant: 'success',
       })
     } catch (error) {
-      console.error('Failed to decline:', error)
+      logger.error('Failed to decline:', error)
       toast({
         title: 'Error',
         description: 'Failed to decline assignment. Please try again.',
@@ -191,7 +192,7 @@ export function MemberActivityDetailPage() {
         variant: 'success',
       })
     } catch (error) {
-      console.error('Failed to start activity:', error)
+      logger.error('Failed to start activity:', error)
       toast({
         title: 'Error',
         description: 'Failed to start activity. Please try again.',
@@ -218,7 +219,7 @@ export function MemberActivityDetailPage() {
         variant: 'success',
       })
     } catch (error) {
-      console.error('Failed to submit progress:', error)
+      logger.error('Failed to submit progress:', error)
       toast({
         title: 'Error',
         description: 'Failed to submit progress. Please try again.',

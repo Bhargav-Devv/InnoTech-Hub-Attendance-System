@@ -1,4 +1,5 @@
-﻿/**
+﻿import { logger } from '@/lib/logger'
+/**
  * Member Activity Dashboard Page — Phase 3 Milestone 13
  *
  * Displays member's assignments with filtering and status overview.
@@ -75,7 +76,7 @@ export function MemberActivityDashboardPage() {
       await acceptMutation.mutateAsync(assignmentId)
       await refetch()
     } catch (error) {
-      console.error("Failed to accept assignment:", error)
+      logger.error("Failed to accept assignment:", error)
     }
   }
 
@@ -86,7 +87,7 @@ export function MemberActivityDashboardPage() {
       setDeclineConfirmId(null)
       await refetch()
     } catch (error) {
-      console.error("Failed to decline assignment:", error)
+      logger.error("Failed to decline assignment:", error)
     }
   }
 

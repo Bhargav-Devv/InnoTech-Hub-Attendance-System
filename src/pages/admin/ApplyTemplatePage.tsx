@@ -1,3 +1,4 @@
+﻿import { logger } from '@/lib/logger'
 /**
  * Apply Template Page — Milestone 17 Phase 3
  * 
@@ -67,7 +68,7 @@ export function ApplyTemplatePage() {
       const createdActivity = await applyTemplateMutation.mutateAsync(payload)
       setCreatedActivityId(createdActivity.id)
     } catch (error) {
-      console.error('Failed to apply template:', error)
+      logger.error('Failed to apply template:', error)
     }
   }
 

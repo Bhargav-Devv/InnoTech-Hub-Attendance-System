@@ -1,3 +1,4 @@
+﻿import { logger } from '@/lib/logger'
 /**
  * Admin Reports Page
  * 
@@ -66,7 +67,7 @@ export function AdminReportsPage() {
       a.click()
       URL.revokeObjectURL(url)
     } catch (err) {
-      console.error('Failed to download report:', err)
+      logger.error('Failed to download report:', err)
     }
   }
 

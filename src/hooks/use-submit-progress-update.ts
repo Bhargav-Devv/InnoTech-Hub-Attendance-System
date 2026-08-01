@@ -5,6 +5,7 @@
 
 import { useMutation, useQueryClient, UseMutationResult } from '@tanstack/react-query'
 import { activityManagementService } from '@/services/activity-management-service'
+import { logger } from '@/lib/logger'
 import type { Progress } from '@/types/activity'
 
 export interface ProgressUpdatePayload {
@@ -41,7 +42,8 @@ export function useSubmitProgressUpdate(
     },
     onError: (error) => {
       // Error handling - component will show error message
-      console.error('Failed to submit progress update:', error)
+      logger.error('Failed to submit progress update:', error)
     },
   })
 }
+

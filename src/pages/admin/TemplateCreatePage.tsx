@@ -1,3 +1,4 @@
+﻿import { logger } from '@/lib/logger'
 /**
  * Template Create Page — Milestone 17 Phase 3
  * 
@@ -80,7 +81,7 @@ export function TemplateCreatePage() {
       // Navigate back to template list on success
       navigate('/admin/templates')
     } catch (error) {
-      console.error('Failed to create template:', error)
+      logger.error('Failed to create template:', error)
       // Error will be displayed by mutation error state
     }
   }

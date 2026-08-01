@@ -1,3 +1,4 @@
+﻿import { logger } from '@/lib/logger'
 /**
  * Template Edit Page — Milestone 17 Phase 3
  * 
@@ -111,7 +112,7 @@ export function TemplateEditPage() {
       // Navigate back to detail page on success
       navigate(`/admin/templates/${templateId}`)
     } catch (error) {
-      console.error('Failed to update template:', error)
+      logger.error('Failed to update template:', error)
       // Error will be displayed by mutation error state
     }
   }

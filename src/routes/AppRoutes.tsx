@@ -30,17 +30,20 @@ const TemplateEditPage = lazy(() => import('@/pages/admin/TemplateEditPage').the
 const ApplyTemplatePage = lazy(() => import('@/pages/admin/ApplyTemplatePage').then(m => ({ default: m.ApplyTemplatePage })))
 const ActivityReportsPage = lazy(() => import('@/pages/admin/ActivityReportsPage').then(m => ({ default: m.ActivityReportsPage })))
 
-// Member pages
-const MemberDashboardPage = lazy(() => import('@/pages/member').then(m => ({ default: m.MemberDashboardPage })))
-const MemberCheckInPage = lazy(() => import('@/pages/member').then(m => ({ default: m.MemberCheckInPage })))
-const MemberAttendanceHistoryPage = lazy(() => import('@/pages/member').then(m => ({ default: m.MemberAttendanceHistoryPage })))
-const MemberActivityPage = lazy(() => import('@/pages/member').then(m => ({ default: m.MemberActivityPage })))
-const MemberActivityDetailPage = lazy(() => import('@/pages/member').then(m => ({ default: m.MemberActivityDetailPage })))
-const MemberActivityDashboardPage = lazy(() => import('@/pages/member').then(m => ({ default: m.MemberActivityDashboardPage })))
-const MemberAssignmentDetailPage = lazy(() => import('@/pages/member').then(m => ({ default: m.MemberAssignmentDetailPage })))
-const MemberActivitiesPage = lazy(() => import('@/pages/member').then(m => ({ default: m.MemberActivitiesPage })))
-const MemberActivityHistoryPage = lazy(() => import('@/pages/member').then(m => ({ default: m.MemberActivityHistoryPage })))
-const EvidenceCapture = lazy(() => import('@/pages/member').then(m => ({ default: m.EvidenceCapture })))
+// Member pages.
+// NOTE: import each page from its own module, never from the '@/pages/member'
+// barrel — a barrel import pulls every member page into a single chunk, which
+// silently defeats per-route code splitting.
+const MemberDashboardPage = lazy(() => import('@/pages/member/MemberDashboardPage').then(m => ({ default: m.MemberDashboardPage })))
+const MemberCheckInPage = lazy(() => import('@/pages/member/MemberCheckInPage').then(m => ({ default: m.MemberCheckInPage })))
+const MemberAttendanceHistoryPage = lazy(() => import('@/pages/member/MemberAttendanceHistoryPage').then(m => ({ default: m.MemberAttendanceHistoryPage })))
+const MemberActivityPage = lazy(() => import('@/pages/member/MemberActivityPage').then(m => ({ default: m.MemberActivityPage })))
+const MemberActivityDetailPage = lazy(() => import('@/pages/member/MemberActivityDetailPage').then(m => ({ default: m.MemberActivityDetailPage })))
+const MemberActivityDashboardPage = lazy(() => import('@/pages/member/MemberActivityDashboardPage').then(m => ({ default: m.MemberActivityDashboardPage })))
+const MemberAssignmentDetailPage = lazy(() => import('@/pages/member/MemberAssignmentDetailPage').then(m => ({ default: m.MemberAssignmentDetailPage })))
+const MemberActivitiesPage = lazy(() => import('@/pages/member/MemberActivitiesPage').then(m => ({ default: m.MemberActivitiesPage })))
+const MemberActivityHistoryPage = lazy(() => import('@/pages/member/MemberActivityHistoryPage').then(m => ({ default: m.MemberActivityHistoryPage })))
+const EvidenceCapture = lazy(() => import('@/pages/member/evidence/EvidenceCapture').then(m => ({ default: m.EvidenceCapture })))
 const MemberActivitySubmitPage = lazy(() => import('@/pages/member/MemberActivitySubmitPage').then(m => ({ default: m.MemberActivitySubmitPage })))
 
 // Shared pages

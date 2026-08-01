@@ -37,6 +37,15 @@ export default tseslint.config(
           message: 'dangerouslySetInnerHTML is banned for security reasons. Use safe alternatives to render HTML.',
         },
       ],
+      // Code Quality: Require central logger instead of raw console (Issue #11)
+      'no-console': 'error',
+    },
+  },
+  // Exception: Allow console in logger implementation and test files
+  {
+    files: ['src/lib/logger.ts', 'test-imports.ts', '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'],
+    rules: {
+      'no-console': 'off',
     },
   },
 )

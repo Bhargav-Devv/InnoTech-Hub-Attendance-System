@@ -13,6 +13,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { evidenceService } from '@/services/evidence-service'
 import { normalizeApiError } from '@/lib/api'
+import { logger } from '@/lib/logger'
 import { storePendingEvidenceWithBlob } from '@/lib/db/offline-db'
 import { useOfflineState } from '@/lib/connectivity'
 import type { PendingEvidenceRecord } from '@/types/evidence'
@@ -77,7 +78,7 @@ export function useEvidenceUpload(activityId: string) {
     },
     onError: (error: unknown) => {
       const normalized = normalizeApiError(error)
-      console.error('Evidence upload failed:', normalized.message)
+      logger.error('Evidence upload failed:', normalized.message)
     },
   })
 }
@@ -103,3 +104,4 @@ export function useEvidenceGalleryQuery(
     gcTime: 300000, // 5 minutes
   })
 }
+

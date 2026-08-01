@@ -13,6 +13,7 @@
  */
 
 import type { Evidence, PendingEvidenceRecord } from '@/types/evidence'
+import { logger } from '@/lib/logger'
 
 const DB_NAME = 'ith-volunteering-offline'
 const DB_VERSION = 1
@@ -58,14 +59,14 @@ async function initializeDB(): Promise<IDBDatabase> {
 
       // Handle unexpected close events
       dbInstance.onclose = () => {
-        console.warn('IndexedDB connection closed unexpectedly')
+        logger.warn('IndexedDB connection closed unexpectedly')
         dbInstance = null
         dbPromise = null
       }
 
       // Handle version change (another tab upgraded schema)
       dbInstance.onversionchange = () => {
-        console.warn('IndexedDB version changed, closing connection')
+        logger.warn('IndexedDB version changed, closing connection')
         dbInstance?.close()
         dbInstance = null
         dbPromise = null
@@ -132,39 +133,83 @@ export async function storePendingEvidence(evidence: Evidence[]): Promise<void> 
       tx.onabort = () => reject(new Error('Transaction aborted'))
     })
   } catch (err) {
-    console.error('Failed to store pending evidence:', err)
+    logger.error('Failed to store pending evidence:', err)
     throw err
   }
 }
 
 /**
- * Store pending evidence with Blob data to IndexedDB (Issue #2 & #8 Fix).
- * This stores the actual file bytes, not just metadata.
- * Issue #8: Proper transaction handling to prevent TransactionInactiveError.
+ * On-disk shape of a pending evidence record.
+ *
+ * The bytes are persisted as an ArrayBuffer rather than a Blob. Storing Blobs
+ * directly is permitted by the IndexedDB spec but has a long history of being
+ * unreliable in practice — WebKit in particular has shipped versions where a
+ * retrieved Blob comes back empty or detached, which for this app would mean
+ * silently losing a volunteer's evidence. ArrayBuffer is a primitive of the
+ * structured-clone algorithm and round-trips dependably everywhere.
+ *
+ * Callers never see this: the public API takes and returns Blobs.
+ */
+type StoredEvidenceRecord = Omit<PendingEvidenceRecord, 'file'> & {
+  file_buffer: ArrayBuffer
+}
+
+/** Read a Blob's bytes, falling back for browsers without Blob.arrayBuffer. */
+async function blobToArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
+  if (typeof blob.arrayBuffer === 'function') {
+    return blob.arrayBuffer()
+  }
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as ArrayBuffer)
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'))
+    reader.readAsArrayBuffer(blob)
+  })
+}
+
+/** Rebuild the caller-facing record, restoring `file` as a Blob. */
+function hydrateRecord(stored: StoredEvidenceRecord): PendingEvidenceRecord {
+  const { file_buffer, ...rest } = stored
+  return {
+    ...rest,
+    file: new Blob([file_buffer], { type: stored.mime_type }),
+  }
+}
+
+/**
+ * Store pending evidence with its actual bytes (Issue #2 & #8 Fix).
+ *
+ * Issue #8: every put is queued synchronously before we await, so the
+ * transaction cannot auto-commit mid-loop.
  */
 export async function storePendingEvidenceWithBlob(
   records: PendingEvidenceRecord[],
 ): Promise<void> {
   try {
+    // Read every Blob BEFORE opening the transaction. Awaiting inside a
+    // transaction lets it auto-commit and yields TransactionInactiveError.
+    const serialized: StoredEvidenceRecord[] = await Promise.all(
+      records.map(async ({ file, ...rest }) => ({
+        ...rest,
+        file_buffer: await blobToArrayBuffer(file),
+      })),
+    )
+
     const db = await initializeDB()
     const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readwrite')
     const store = tx.objectStore(PENDING_EVIDENCE_STORE)
 
-    // Issue #8 Fix: Queue all operations synchronously before awaiting
-    // This prevents the transaction from auto-committing
-    const requests: IDBRequest[] = []
-    for (const record of records) {
-      requests.push(store.put(record))
+    for (const record of serialized) {
+      store.put(record)
     }
 
-    // Wait for transaction to complete
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
       tx.onabort = () => reject(new Error('Transaction aborted'))
     })
   } catch (err) {
-    console.error('Failed to store pending evidence with Blob:', err)
+    logger.error('Failed to store pending evidence with Blob:', err)
     throw err
   }
 }
@@ -186,7 +231,7 @@ export async function getPendingEvidence(activityId: string): Promise<Evidence[]
       request.onerror = () => reject(request.error)
     })
   } catch (err) {
-    console.error('Failed to retrieve pending evidence:', err)
+    logger.error('Failed to retrieve pending evidence:', err)
     return []
   }
 }
@@ -203,13 +248,15 @@ export async function getPendingEvidenceWithBlob(
     const store = tx.objectStore(PENDING_EVIDENCE_STORE)
     const index = store.index('activity_id')
 
-    return new Promise<PendingEvidenceRecord[]>((resolve, reject) => {
+    const stored = await new Promise<StoredEvidenceRecord[]>((resolve, reject) => {
       const request = index.getAll(activityId)
-      request.onsuccess = () => resolve(request.result as PendingEvidenceRecord[])
+      request.onsuccess = () => resolve(request.result as StoredEvidenceRecord[])
       request.onerror = () => reject(request.error)
     })
+
+    return stored.map(hydrateRecord)
   } catch (err) {
-    console.error('Failed to retrieve pending evidence with Blob:', err)
+    logger.error('Failed to retrieve pending evidence with Blob:', err)
     return []
   }
 }
@@ -223,13 +270,15 @@ export async function getAllPendingEvidenceWithBlob(): Promise<PendingEvidenceRe
     const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readonly')
     const store = tx.objectStore(PENDING_EVIDENCE_STORE)
 
-    return new Promise<PendingEvidenceRecord[]>((resolve, reject) => {
+    const stored = await new Promise<StoredEvidenceRecord[]>((resolve, reject) => {
       const request = store.getAll()
-      request.onsuccess = () => resolve(request.result as PendingEvidenceRecord[])
+      request.onsuccess = () => resolve(request.result as StoredEvidenceRecord[])
       request.onerror = () => reject(request.error)
     })
+
+    return stored.map(hydrateRecord)
   } catch (err) {
-    console.error('Failed to retrieve all pending evidence with Blob:', err)
+    logger.error('Failed to retrieve all pending evidence with Blob:', err)
     return []
   }
 }
@@ -279,7 +328,7 @@ export async function clearSynchronizedEvidence(activityId: string): Promise<voi
       }
     }
   } catch (err) {
-    console.error('Failed to clear synchronized evidence:', err)
+    logger.error('Failed to clear synchronized evidence:', err)
     throw err
   }
 }
@@ -302,7 +351,7 @@ export async function deletePendingEvidence(localId: string): Promise<void> {
       tx.onabort = () => reject(new Error('Transaction aborted'))
     })
   } catch (err) {
-    console.error('Failed to delete pending evidence:', err)
+    logger.error('Failed to delete pending evidence:', err)
     throw err
   }
 }
@@ -322,7 +371,7 @@ export async function getAllPendingEvidence(): Promise<Evidence[]> {
       request.onerror = () => reject(request.error)
     })
   } catch (err) {
-    console.error('Failed to retrieve all pending evidence:', err)
+    logger.error('Failed to retrieve all pending evidence:', err)
     return []
   }
 }
@@ -342,7 +391,8 @@ export async function clearAllPendingEvidence(): Promise<void> {
       request.onerror = () => reject(request.error)
     })
   } catch (err) {
-    console.error('Failed to clear all pending evidence:', err)
+    logger.error('Failed to clear all pending evidence:', err)
     throw err
   }
 }
+

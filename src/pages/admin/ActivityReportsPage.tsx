@@ -1,3 +1,4 @@
+﻿import { logger } from '@/lib/logger'
 /**
  * Activity Reports Page — Milestone 17 Phase 3
  * 
@@ -67,7 +68,7 @@ export function ActivityReportsPage() {
       // Refresh report list after generation request
       refetchReports()
     } catch (error) {
-      console.error('Failed to generate report:', error)
+      logger.error('Failed to generate report:', error)
     }
   }
 
@@ -85,7 +86,7 @@ export function ActivityReportsPage() {
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
     } catch (error) {
-      console.error('Failed to download report:', error)
+      logger.error('Failed to download report:', error)
     }
   }
 

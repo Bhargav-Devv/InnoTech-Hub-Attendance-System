@@ -1,3 +1,4 @@
+﻿import { logger } from '@/lib/logger'
 /**
  * Member Assignment Detail Page — Phase 3 Milestone 13
  *
@@ -76,7 +77,7 @@ export function MemberAssignmentDetailPage() {
       await acceptMutation.mutateAsync(assignment.id)
       await refetch()
     } catch (err) {
-      console.error('Failed to accept assignment:', err)
+      logger.error('Failed to accept assignment:', err)
     }
   }
 
@@ -86,7 +87,7 @@ export function MemberAssignmentDetailPage() {
       setDeclineConfirm(false)
       await refetch()
     } catch (err) {
-      console.error('Failed to decline assignment:', err)
+      logger.error('Failed to decline assignment:', err)
     }
   }
 
@@ -117,7 +118,7 @@ export function MemberAssignmentDetailPage() {
       setFileInput(null)
       await refetch()
     } catch (err) {
-      console.error('Failed to submit evidence:', err)
+      logger.error('Failed to submit evidence:', err)
     } finally {
       setUploadInProgress(false)
     }

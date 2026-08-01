@@ -13,6 +13,7 @@ import {
 import { useAuth } from './use-auth'
 import { activityManagementService } from '@/services/activity-management-service'
 import { normalizeApiError } from '@/lib/api'
+import { logger } from '@/lib/logger'
 
 // Re-export member assignment query hooks
 export { useCheckAssignmentConflicts } from './use-activity-management'
@@ -67,7 +68,7 @@ export function useAcceptAssignment() {
       queryClient.invalidateQueries({ queryKey: memberKeys.all })
     },
     onError: (error) => {
-      console.error('Failed to accept assignment:', normalizeApiError(error))
+      logger.error('Failed to accept assignment:', normalizeApiError(error))
     },
   })
 }
@@ -86,7 +87,7 @@ export function useDeclineAssignment() {
       queryClient.invalidateQueries({ queryKey: memberKeys.all })
     },
     onError: (error) => {
-      console.error('Failed to decline assignment:', normalizeApiError(error))
+      logger.error('Failed to decline assignment:', normalizeApiError(error))
     },
   })
 }
@@ -127,7 +128,8 @@ export function useSubmitEvidence() {
       })
     },
     onError: (error) => {
-      console.error('Failed to submit evidence:', normalizeApiError(error))
+      logger.error('Failed to submit evidence:', normalizeApiError(error))
     },
   })
 }
+

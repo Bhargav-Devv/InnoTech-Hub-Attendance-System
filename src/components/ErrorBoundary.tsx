@@ -1,17 +1,22 @@
 /**
- * ErrorBoundary — Issue #3 Fix
- * 
- * Catches React render errors to prevent white-screen crashes.
- * Displays a fallback UI with recovery options.
+ * ErrorBoundary — catches React render errors to prevent white-screen crashes.
+ *
+ * Displays a recoverable fallback and reports the failure through the
+ * observability abstraction, so wiring a real monitoring vendor later needs no
+ * change here.
  */
 
-import React, { Component, ReactNode } from 'react'
+import React, { Component, type ReactNode } from 'react'
 import { ErrorFallback } from './ErrorFallback'
+import { logger } from '@/lib/logger'
+import { errorReporter } from '@/lib/observability'
 
 interface ErrorBoundaryProps {
   children: ReactNode
   fallback?: ReactNode
   onError?: (error: Error, errorInfo: React.ErrorInfo) => void
+  /** Identifies which part of the tree failed, e.g. "route:/admin/reports". */
+  boundaryName?: string
 }
 
 interface ErrorBoundaryState {
@@ -36,16 +41,18 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
-    // Log error to console in development
-    console.error('ErrorBoundary caught an error:', error, errorInfo)
+    logger.error('ErrorBoundary caught an error', error)
 
-    // Call custom error handler if provided
-    if (this.props.onError) {
-      this.props.onError(error, errorInfo)
-    }
+    errorReporter.captureException(
+      error,
+      {
+        boundary: this.props.boundaryName ?? 'root',
+        componentStack: errorInfo.componentStack,
+      },
+      'fatal',
+    )
 
-    // In production, this would send to a logging service
-    // Example: logErrorToService(error, errorInfo)
+    this.props.onError?.(error, errorInfo)
   }
 
   handleReset = (): void => {
@@ -57,17 +64,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   render(): ReactNode {
     if (this.state.hasError) {
-      // Use custom fallback if provided, otherwise use default
       if (this.props.fallback) {
         return this.props.fallback
       }
 
-      return (
-        <ErrorFallback
-          error={this.state.error}
-          onReset={this.handleReset}
-        />
-      )
+      return <ErrorFallback error={this.state.error} onReset={this.handleReset} />
     }
 
     return this.props.children

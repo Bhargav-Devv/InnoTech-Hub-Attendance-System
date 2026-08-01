@@ -1,3 +1,4 @@
+﻿import { logger } from '@/lib/logger'
 /**
  * Admin Activity Review Page — Milestone 16: Phase 5-7
  *
@@ -122,7 +123,7 @@ export function AdminActivityReviewPage() {
       setRemarks('')
       setRevisionDeadline('')
     } catch (error) {
-      console.error('Failed to review:', error)
+      logger.error('Failed to review:', error)
     }
   }
 
@@ -136,7 +137,7 @@ export function AdminActivityReviewPage() {
       })
       navigate('/admin/review-queue')
     } catch (error) {
-      console.error('Failed to verify:', error)
+      logger.error('Failed to verify:', error)
     }
   }
 

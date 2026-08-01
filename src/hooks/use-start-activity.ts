@@ -5,6 +5,7 @@
 
 import { useMutation, useQueryClient, UseMutationResult } from '@tanstack/react-query'
 import { activityManagementService } from '@/services/activity-management-service'
+import { logger } from '@/lib/logger'
 import type { Assignment } from '@/types/activity'
 
 /**
@@ -35,7 +36,8 @@ export function useStartActivity(
     },
     onError: (error) => {
       // Error handling - component will show error message
-      console.error('Failed to start activity:', error)
+      logger.error('Failed to start activity:', error)
     },
   })
 }
+

@@ -16,7 +16,7 @@ import {
 } from './offline-db'
 import type { PendingEvidenceRecord } from '@/types/evidence'
 
-describe.skip('IndexedDB Transaction Handling - Issue #8 Fix (Requires IndexedDB)', () => {
+describe('IndexedDB Transaction Handling - Issue #8 Fix', () => {
   const activityId = 'test-activity-batch'
 
   it('should handle batch writes without TransactionInactiveError', async () => {

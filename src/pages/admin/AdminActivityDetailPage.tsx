@@ -1,3 +1,4 @@
+﻿import { logger } from '@/lib/logger'
 /**
  * Admin Activity Detail Page — Phase 3 Milestone 12
  *
@@ -89,7 +90,7 @@ export function AdminActivityDetailPage() {
     try {
       await publishMutation.mutateAsync({})
     } catch (error) {
-      console.error('Failed to publish:', error)
+      logger.error('Failed to publish:', error)
     }
   }
 
@@ -124,7 +125,7 @@ export function AdminActivityDetailPage() {
       }
       setShowConfirmDialog(false)
     } catch (error) {
-      console.error('Action failed:', error)
+      logger.error('Action failed:', error)
     }
   }
 

@@ -29,6 +29,11 @@ import {
 import type { FileToUpload, FileProgress } from '@/types/evidence'
 import { useEvidenceUpload } from '@/hooks/use-evidence-upload'
 import { useOfflineState } from '@/lib/connectivity'
+import {
+  DEFAULT_EVIDENCE_LIMITS,
+  validateEvidenceBatch,
+  type CandidateFile,
+} from '@/lib/evidence/file-validation'
 import { EvidencePreview } from '@/components/evidence/EvidencePreview'
 import { UploadProgress } from './UploadProgress'
 import { Button } from '@/components/ui/button'
@@ -36,11 +41,16 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 
+/**
+ * Display-facing aliases for the shared limits. The single source of truth is
+ * DEFAULT_EVIDENCE_LIMITS in lib/evidence/file-validation.ts — these names are
+ * kept so the existing JSX reads unchanged.
+ */
 const EVIDENCE_LIMITS = {
-  max_photos: 10,
-  max_videos: 2,
-  max_video_duration: 60, // seconds
-  max_file_size: 50 * 1024 * 1024, // 50 MB
+  max_photos: DEFAULT_EVIDENCE_LIMITS.maxPhotos,
+  max_videos: DEFAULT_EVIDENCE_LIMITS.maxVideos,
+  max_video_duration: DEFAULT_EVIDENCE_LIMITS.maxVideoDurationSeconds,
+  max_file_size: DEFAULT_EVIDENCE_LIMITS.maxFileSizeBytes,
 }
 
 export function EvidenceCapture() {
@@ -127,80 +137,51 @@ export function EvidenceCapture() {
   const processFiles = async (files: FileList | null) => {
     if (!files) return
 
-    const newFiles: FileToUpload[] = []
-    const errors: string[] = []
+    const readErrors: string[] = []
 
+    // Probe video durations up front — the batch validator needs them to apply
+    // the duration limit, and it cannot await inside its own loop.
+    const candidates: CandidateFile[] = []
     for (const file of Array.from(files)) {
-      try {
-        const isImage = file.type.startsWith('image/')
-        const isVideo = file.type.startsWith('video/')
-
-        // Validate file type
-        if (!isImage && !isVideo) {
-          errors.push(`${file.name}: Unsupported file type`)
-          continue
+      if (file.type.startsWith('video/')) {
+        try {
+          candidates.push({ file, duration: await getVideoDuration(file) })
+        } catch {
+          readErrors.push(`${file.name}: Could not read video duration`)
         }
-
-        // Validate file size
-        if (file.size > EVIDENCE_LIMITS.max_file_size) {
-          errors.push(`${file.name}: File too large (max 50 MB)`)
-          continue
-        }
-
-        // Check limits
-        if (isImage && !canAddPhotos) {
-          errors.push(`${file.name}: Maximum photos (${EVIDENCE_LIMITS.max_photos}) reached`)
-          continue
-        }
-        if (isVideo && !canAddVideos) {
-          errors.push(`${file.name}: Maximum videos (${EVIDENCE_LIMITS.max_videos}) reached`)
-          continue
-        }
-
-        // For videos, check duration
-        if (isVideo) {
-          try {
-            const duration = await getVideoDuration(file)
-            if (duration > EVIDENCE_LIMITS.max_video_duration) {
-              errors.push(
-                `${file.name}: Video too long (max ${EVIDENCE_LIMITS.max_video_duration}s)`,
-              )
-              continue
-            }
-
-            newFiles.push({
-              local_id: generateLocalId(),
-              file,
-              preview_url: URL.createObjectURL(file),
-              duration,
-              upload_status: 'pending',
-              progress: 0,
-            })
-          } catch {
-            errors.push(`${file.name}: Could not read video duration`)
-          }
-        } else {
-          newFiles.push({
-            local_id: generateLocalId(),
-            file,
-            preview_url: URL.createObjectURL(file),
-            upload_status: 'pending',
-            progress: 0,
-          })
-        }
-      } catch {
-        errors.push(`${file.name}: Error processing file`)
+      } else {
+        candidates.push({ file })
       }
     }
 
-    if (errors.length > 0) {
-      setError(errors.join('; '))
+    // Single source of truth for limits/type/extension/duplicate rules. Counts
+    // the incoming batch against what is already staged, so one multi-select
+    // can no longer exceed the caps.
+    const { accepted, errors } = validateEvidenceBatch(candidates, {
+      existing: selectedFiles.map((f) => ({ file: f.file, duration: f.duration })),
+      limits: DEFAULT_EVIDENCE_LIMITS,
+    })
+
+    const messages = [...readErrors, ...errors.map((e) => `${e.file_name}: ${e.reason}`)]
+
+    if (accepted.length > 0) {
+      setSelectedFiles((prev) => [
+        ...prev,
+        ...accepted.map((candidate) => ({
+          local_id: generateLocalId(),
+          file: candidate.file,
+          preview_url: URL.createObjectURL(candidate.file),
+          duration: candidate.duration,
+          upload_status: 'pending' as const,
+          progress: 0,
+        })),
+      ])
     }
 
-    if (newFiles.length > 0) {
-      setSelectedFiles((prev) => [...prev, ...newFiles])
-      setError(null)
-    }
+    // Report rejections even when part of the batch succeeded — the previous
+    // implementation cleared the message whenever at least one file was added,
+    // so users silently lost files they thought they had attached.
+    setError(messages.length > 0 ? messages.join('; ') : null)
   }
 
   /**

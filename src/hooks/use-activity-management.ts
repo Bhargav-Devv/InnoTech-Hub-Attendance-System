@@ -20,6 +20,7 @@ import type {
   ReviewStatus,
 } from '@/types/activity'
 import { normalizeApiError } from '@/lib/api'
+import { logger } from '@/lib/logger'
 
 // ============================================================================
 // QUERY KEY FACTORY (for cache management)
@@ -279,7 +280,7 @@ export function useCreateActivity() {
       queryClient.setQueryData(activityKeys.detail(newActivity.id), newActivity)
     },
     onError: (error) => {
-      console.error('Failed to create activity:', normalizeApiError(error))
+      logger.error('Failed to create activity:', normalizeApiError(error))
     },
   })
 }
@@ -300,7 +301,7 @@ export function useUpdateActivity(activityId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to update activity:', normalizeApiError(error))
+      logger.error('Failed to update activity:', normalizeApiError(error))
     },
   })
 }
@@ -318,7 +319,7 @@ export function useDeleteActivity() {
       queryClient.invalidateQueries({ queryKey: activityKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to delete activity:', normalizeApiError(error))
+      logger.error('Failed to delete activity:', normalizeApiError(error))
     },
   })
 }
@@ -337,7 +338,7 @@ export function usePublishActivity(activityId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to publish activity:', normalizeApiError(error))
+      logger.error('Failed to publish activity:', normalizeApiError(error))
     },
   })
 }
@@ -356,7 +357,7 @@ export function useCancelActivity(activityId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to cancel activity:', normalizeApiError(error))
+      logger.error('Failed to cancel activity:', normalizeApiError(error))
     },
   })
 }
@@ -375,7 +376,7 @@ export function useArchiveActivity(activityId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to archive activity:', normalizeApiError(error))
+      logger.error('Failed to archive activity:', normalizeApiError(error))
     },
   })
 }
@@ -399,7 +400,7 @@ export function useAssignVolunteer(activityId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.detail(activityId) })
     },
     onError: (error) => {
-      console.error('Failed to assign volunteer:', normalizeApiError(error))
+      logger.error('Failed to assign volunteer:', normalizeApiError(error))
     },
   })
 }
@@ -426,7 +427,7 @@ export function useUpdateAssignment(activityId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.assignment(activityId) })
     },
     onError: (error) => {
-      console.error('Failed to update assignment:', normalizeApiError(error))
+      logger.error('Failed to update assignment:', normalizeApiError(error))
     },
   })
 }
@@ -452,7 +453,7 @@ export function useUpdateProgress(activityId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.detail(activityId) })
     },
     onError: (error) => {
-      console.error('Failed to update progress:', normalizeApiError(error))
+      logger.error('Failed to update progress:', normalizeApiError(error))
     },
   })
 }
@@ -470,7 +471,7 @@ export function useSubmitEvidence(activityId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.detail(activityId) })
     },
     onError: (error) => {
-      console.error('Failed to submit evidence:', normalizeApiError(error))
+      logger.error('Failed to submit evidence:', normalizeApiError(error))
     },
   })
 }
@@ -488,7 +489,7 @@ export function useDeleteEvidence(activityId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.evidenceDetail(activityId) })
     },
     onError: (error) => {
-      console.error('Failed to delete evidence:', normalizeApiError(error))
+      logger.error('Failed to delete evidence:', normalizeApiError(error))
     },
   })
 }
@@ -511,7 +512,7 @@ export function useSubmitReview(activityId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.detail(activityId) })
     },
     onError: (error) => {
-      console.error('Failed to submit review:', normalizeApiError(error))
+      logger.error('Failed to submit review:', normalizeApiError(error))
     },
   })
 }
@@ -546,7 +547,7 @@ export function useSubmitActivity() {
       })
     },
     onError: (error) => {
-      console.error('Failed to submit activity:', normalizeApiError(error))
+      logger.error('Failed to submit activity:', normalizeApiError(error))
     },
   })
 }
@@ -576,7 +577,7 @@ export function useReviewSubmission() {
       queryClient.invalidateQueries({ queryKey: ['assignment-reviews'] })
     },
     onError: (error) => {
-      console.error('Failed to review submission:', normalizeApiError(error))
+      logger.error('Failed to review submission:', normalizeApiError(error))
     },
   })
 }
@@ -602,7 +603,7 @@ export function useVerifyReview() {
       queryClient.invalidateQueries({ queryKey: memberKeys.all })
     },
     onError: (error) => {
-      console.error('Failed to verify review:', normalizeApiError(error))
+      logger.error('Failed to verify review:', normalizeApiError(error))
     },
   })
 }
@@ -628,7 +629,7 @@ export function useCreateActivityTemplate() {
       queryClient.invalidateQueries({ queryKey: activityKeys.templatesList() })
     },
     onError: (error) => {
-      console.error('Failed to create template:', normalizeApiError(error))
+      logger.error('Failed to create template:', normalizeApiError(error))
     },
   })
 }
@@ -656,7 +657,7 @@ export function useUpdateActivityTemplate(templateId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.templatesList() })
     },
     onError: (error) => {
-      console.error('Failed to update template:', normalizeApiError(error))
+      logger.error('Failed to update template:', normalizeApiError(error))
     },
   })
 }
@@ -673,7 +674,7 @@ export function useDeleteActivityTemplate() {
       queryClient.invalidateQueries({ queryKey: activityKeys.templatesList() })
     },
     onError: (error) => {
-      console.error('Failed to delete template:', normalizeApiError(error))
+      logger.error('Failed to delete template:', normalizeApiError(error))
     },
   })
 }
@@ -700,7 +701,7 @@ export function useAssignMultiple(activityId: string) {
       queryClient.invalidateQueries({ queryKey: activityKeys.detail(activityId) })
     },
     onError: (error) => {
-      console.error('Failed to assign members:', normalizeApiError(error))
+      logger.error('Failed to assign members:', normalizeApiError(error))
     },
   })
 }
@@ -718,7 +719,7 @@ export function useAcceptAssignment(assignmentId: string) {
       queryClient.invalidateQueries({ queryKey: memberKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to accept assignment:', normalizeApiError(error))
+      logger.error('Failed to accept assignment:', normalizeApiError(error))
     },
   })
 }
@@ -736,7 +737,7 @@ export function useDeclineAssignment(assignmentId: string) {
       queryClient.invalidateQueries({ queryKey: memberKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to decline assignment:', normalizeApiError(error))
+      logger.error('Failed to decline assignment:', normalizeApiError(error))
     },
   })
 }
@@ -811,7 +812,7 @@ export function useCreateTemplate() {
       queryClient.invalidateQueries({ queryKey: templateKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to create template:', normalizeApiError(error))
+      logger.error('Failed to create template:', normalizeApiError(error))
     },
   })
 }
@@ -843,7 +844,7 @@ export function useUpdateTemplate(templateId: string) {
       queryClient.invalidateQueries({ queryKey: templateKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to update template:', normalizeApiError(error))
+      logger.error('Failed to update template:', normalizeApiError(error))
     },
   })
 }
@@ -860,7 +861,7 @@ export function useDeleteTemplate() {
       queryClient.invalidateQueries({ queryKey: templateKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to delete template:', normalizeApiError(error))
+      logger.error('Failed to delete template:', normalizeApiError(error))
     },
   })
 }
@@ -886,7 +887,7 @@ export function useApplyTemplate() {
       queryClient.invalidateQueries({ queryKey: activityKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to apply template:', normalizeApiError(error))
+      logger.error('Failed to apply template:', normalizeApiError(error))
     },
   })
 }
@@ -960,7 +961,7 @@ export function useGenerateReport() {
       queryClient.invalidateQueries({ queryKey: reportKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to generate report:', normalizeApiError(error))
+      logger.error('Failed to generate report:', normalizeApiError(error))
     },
   })
 }
@@ -973,7 +974,7 @@ export function useDownloadReport() {
     mutationFn: (payload: { reportId: string; format: 'pdf' | 'csv' | 'xlsx' }) =>
       activityManagementService.downloadReport(payload.reportId, payload.format),
     onError: (error) => {
-      console.error('Failed to download report:', normalizeApiError(error))
+      logger.error('Failed to download report:', normalizeApiError(error))
     },
   })
 }
@@ -990,8 +991,9 @@ export function useDeleteReport() {
       queryClient.invalidateQueries({ queryKey: reportKeys.lists() })
     },
     onError: (error) => {
-      console.error('Failed to delete report:', normalizeApiError(error))
+      logger.error('Failed to delete report:', normalizeApiError(error))
     },
   })
 }
+
 

@@ -92,6 +92,11 @@ export interface PendingState {
 
 /**
  * Synchronization result.
+ *
+ * `synced_ids` / `failed_ids` carry the *identity* of each record rather than
+ * only a count. Callers must use these to decide what to evict from local
+ * storage — inferring identity from `synced_count` (e.g. `slice(0, n)`) deletes
+ * the wrong records as soon as one batch fails, losing unsynced evidence.
  */
 export interface SyncResult {
   success: boolean
@@ -99,6 +104,10 @@ export interface SyncResult {
   failed_count: number
   lost_evidence_count: number
   errors: SyncError[]
+  /** local_id of every record confirmed uploaded. Safe to delete locally. */
+  synced_ids: string[]
+  /** local_id of every record that failed. Must be retained for retry. */
+  failed_ids: string[]
 }
 
 /**
@@ -109,15 +118,6 @@ export interface SyncError {
   file_name: string
   reason: string
   is_lost?: boolean
-}
-
-/**
- * Lost evidence information.
- */
-export interface LostEvidence {
-  local_id: string
-  file_name: string
-  reason: string
 }
 
 /**

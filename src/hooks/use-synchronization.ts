@@ -9,6 +9,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { evidenceService } from '@/services/evidence-service'
 import { useOnConnectivityChange } from '@/lib/connectivity'
+import { logger } from '@/lib/logger'
 import {
   getPendingEvidenceWithBlob,
   deletePendingEvidence,
@@ -38,26 +39,22 @@ export function useSynchronization(activityId: string | undefined) {
           failed_count: 0,
           lost_evidence_count: 0,
           errors: [],
+          synced_ids: [],
+          failed_ids: [],
         } as SyncResult
       }
 
       // Sync pending evidence with actual file bytes (Issue #2 Fix)
       const result = await evidenceService.synchronizePendingWithFiles(pending)
 
-      // Clear ONLY successfully synced evidence from IndexedDB (Issue #2 Fix)
-      // Only delete records after confirmed upload success
-      if (result.synced_count > 0) {
-        // Delete successfully synced items
-        const successfulIds = pending
-          .slice(0, result.synced_count)
-          .map((item) => item.local_id)
-
-        for (const localId of successfulIds) {
-          try {
-            await deletePendingEvidence(localId)
-          } catch (error) {
-            console.error(`Failed to delete synced evidence ${localId}:`, error)
-          }
+      // Evict ONLY the records the server confirmed. We delete by explicit
+      // local_id — never by positional slicing off a count, which would drop
+      // still-unsynced evidence whenever a batch partially fails.
+      for (const localId of result.synced_ids) {
+        try {
+          await deletePendingEvidence(localId)
+        } catch (error) {
+          logger.error(`Failed to delete synced evidence ${localId}:`, error)
         }
       }
 
@@ -73,7 +70,7 @@ export function useSynchronization(activityId: string | undefined) {
       queryClient.setQueryData(['pending-evidence', activityId], [])
     },
     onError: (error: unknown) => {
-      console.error('Synchronization failed:', error)
+      logger.error('Synchronization failed:', error)
     },
   })
 }
@@ -118,3 +115,4 @@ export function useSyncTrigger() {
 
   return { triggerSync, isSyncing }
 }
+

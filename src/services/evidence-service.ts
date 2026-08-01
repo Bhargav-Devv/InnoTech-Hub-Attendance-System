@@ -10,7 +10,9 @@
  */
 
 import { api } from '@/lib/api'
-import type { Evidence, UploadProgress, SyncResult, LostEvidence } from '@/types/evidence'
+import { parseResponse } from '@/lib/validation/parse-response'
+import { evidenceListResponseSchema } from '@/lib/validation/schemas/domain'
+import type { Evidence, UploadProgress, SyncResult } from '@/types/evidence'
 
 export const evidenceService = {
   // ========================================================================
@@ -37,7 +39,7 @@ export const evidenceService = {
       formData.append(`files`, file, file.name)
     })
 
-    const { data } = await api.post<{ evidence: Evidence[] }>(
+    const { data } = await api.post<unknown>(
       `/activities/${activityId}/evidence`,
       formData,
       {
@@ -45,7 +47,12 @@ export const evidenceService = {
       },
     )
 
-    return data.evidence
+    const parsed = parseResponse(
+      evidenceListResponseSchema,
+      data,
+      `POST /activities/${activityId}/evidence`,
+    )
+    return parsed.evidence as Evidence[]
   },
 
   /**
@@ -56,10 +63,13 @@ export const evidenceService = {
    * @returns Array of evidence records
    */
   async getEvidence(activityId: string): Promise<Evidence[]> {
-    const { data } = await api.get<{ evidence: Evidence[] }>(
-      `/activities/${activityId}/evidence`,
+    const { data } = await api.get<unknown>(`/activities/${activityId}/evidence`)
+    const parsed = parseResponse(
+      evidenceListResponseSchema,
+      data,
+      `GET /activities/${activityId}/evidence`,
     )
-    return data.evidence
+    return parsed.evidence as Evidence[]
   },
 
   /**
@@ -100,6 +110,8 @@ export const evidenceService = {
       failed_count: 0,
       lost_evidence_count: 0,
       errors: [],
+      synced_ids: [],
+      failed_ids: [],
     }
 
     // Group by activity_id to batch uploads
@@ -110,7 +122,8 @@ export const evidenceService = {
       byActivity.set(item.activity_id, items)
     }
 
-    // Upload each activity's pending evidence
+    // Upload each activity's pending evidence. A group is atomic: either the
+    // whole multipart request succeeds, or every item in it is still pending.
     for (const [activityId, items] of byActivity.entries()) {
       try {
         // Rebuild File objects from Blob data
@@ -122,9 +135,11 @@ export const evidenceService = {
         await this.uploadEvidence(activityId, files)
 
         result.synced_count += items.length
+        result.synced_ids.push(...items.map((item) => item.local_id))
       } catch (error) {
         result.failed_count += items.length
         result.success = false
+        result.failed_ids.push(...items.map((item) => item.local_id))
 
         // Record individual errors
         for (const item of items) {
@@ -153,18 +168,6 @@ export const evidenceService = {
       pending_evidence: pending,
     })
     return data
-  },
-
-  /**
-   * Detect lost evidence (evidence files referenced but no longer accessible).
-   * This is primarily a client-side operation, but we may need backend validation.
-   *
-   * @returns Array of lost evidence
-   */
-  async detectLostEvidence(): Promise<LostEvidence[]> {
-    // This would typically be called before sync to check file availability
-    // For now, returns empty array — actual detection happens client-side
-    return []
   },
 
   /**

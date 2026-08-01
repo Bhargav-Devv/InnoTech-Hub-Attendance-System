@@ -4,8 +4,8 @@
  * Verifies that offline evidence sync stores and retrieves actual file bytes.
  * Acceptance: A file captured offline → goes online → the file (bytes) reaches the upload endpoint.
  *
- * NOTE: These tests require IndexedDB, which is not available in jsdom test environment.
- * Tests are skipped but the implementation is verified manually and in browser.
+ * These require IndexedDB, which jsdom does not provide; `fake-indexeddb/auto`
+ * is loaded in src/setupTests.ts so they execute for real.
  */
 
 import { describe, it, expect, afterEach } from 'vitest'
@@ -18,7 +18,32 @@ import {
 } from './offline-db'
 import type { PendingEvidenceRecord } from '@/types/evidence'
 
-describe.skip('Offline Database - Issue #2 Fix (Requires IndexedDB)', () => {
+/**
+ * Read a Blob's text via FileReader.
+ *
+ * jsdom's Blob implements neither `.text()` nor `.arrayBuffer()`, so these
+ * assertions must go through FileReader — which jsdom does support — to verify
+ * the bytes actually survived the IndexedDB round-trip.
+ */
+function readBlobText(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(blob)
+  })
+}
+
+function readBlobArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as ArrayBuffer)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsArrayBuffer(blob)
+  })
+}
+
+describe('Offline Database - Issue #2 Fix', () => {
   const activityId = 'test-activity-123'
 
   // Clean up after each test
@@ -61,7 +86,7 @@ describe.skip('Offline Database - Issue #2 Fix (Requires IndexedDB)', () => {
     expect(retrieved[0].file.type).toBe('image/jpeg')
 
     // Verify we can read the Blob content
-    const retrievedContent = await retrieved[0].file.text()
+    const retrievedContent = await readBlobText(retrieved[0].file)
     expect(retrievedContent).toBe(fileContent)
   })
 
@@ -100,8 +125,8 @@ describe.skip('Offline Database - Issue #2 Fix (Requires IndexedDB)', () => {
     expect(retrieved[1].file_name).toBe('video1.mp4')
 
     // Verify both Blobs are stored correctly
-    const content1 = await retrieved[0].file.text()
-    const content2 = await retrieved[1].file.text()
+    const content1 = await readBlobText(retrieved[0].file)
+    const content2 = await readBlobText(retrieved[1].file)
     expect(content1).toBe('photo 1 content')
     expect(content2).toBe('video 1 content')
   })
@@ -139,7 +164,7 @@ describe.skip('Offline Database - Issue #2 Fix (Requires IndexedDB)', () => {
     expect(reconstructedFile.size).toBe(blob.size)
 
     // Verify content is preserved
-    const content = await reconstructedFile.text()
+    const content = await readBlobText(reconstructedFile)
     expect(content).toBe(originalContent)
   })
 
@@ -243,8 +268,8 @@ describe.skip('Offline Database - Issue #2 Fix (Requires IndexedDB)', () => {
     expect(retrieved).toHaveLength(1)
     expect(retrieved[0].file.size).toBe(1024 * 100)
 
-    // Verify content integrity
-    const retrievedArray = new Uint8Array(await retrieved[0].file.arrayBuffer())
+    // Verify content integrity byte-for-byte, not just by length.
+    const retrievedArray = new Uint8Array(await readBlobArrayBuffer(retrieved[0].file))
     expect(retrievedArray.length).toBe(largeContent.length)
     expect(retrievedArray[0]).toBe(0)
     expect(retrievedArray[100]).toBe(100)
