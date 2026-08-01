@@ -81,7 +81,11 @@ can complete.
 
 - [ ] `npm run verify` passes (typecheck + lint + test).
 - [ ] Built with the correct `VITE_API_BASE_URL` for the target environment.
-- [ ] `grep -r "localhost" dist/` returns nothing.
+- [ ] The deployed origin is actually in the bundle:
+      `grep -c "api.your-domain.org" dist/assets/*.js`
+      (Do **not** grep for `localhost` — the string legitimately appears in the
+      env-validator's own hostname list and in react-router internals, so it
+      matches on a correctly-configured build.)
 - [ ] Security headers present (`curl -I https://your-domain/`).
 - [ ] Deep link (e.g. `/admin/reports`) loads directly, not just via navigation.
 - [ ] CORS verified from the deployed origin.

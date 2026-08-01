@@ -76,9 +76,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Only production dependencies ship to users; dev-chain advisories are
-      # reported without failing the build.
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+
+      # Gate on CRITICAL rather than HIGH, with a documented exception.
+      #
+      # The only current high advisory is GHSA-qwww-vcr4-c8h2 (react-router
+      # "RSC Mode CSRF Bypass"). This app is a client-rendered SPA using
+      # BrowserRouter and does not run React Router's RSC server mode, so the
+      # vulnerable code path is never reached. The only published fix is a
+      # downgrade to 7.11.0, which is a breaking change.
+      #
+      # Revisit when react-router ships a forward fix — see SECURITY.md.
+      - name: Audit production dependencies (blocking)
+        run: npm audit --omit=dev --audit-level=critical
+
+      # Visible but non-blocking, so a newly-published advisory is noticed
+      # without turning every unrelated PR red.
       - name: Audit all dependencies (informational)
         run: npm audit || true

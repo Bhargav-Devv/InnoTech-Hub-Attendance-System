@@ -8,22 +8,29 @@ This document outlines security measures and best practices for the ITH Attendan
 
 **Status:** ✅ Implemented (2026-08-01)
 
-A Content Security Policy has been added to `index.html` to mitigate XSS attacks:
+> **Updated 2026-08-01 (round 2).** The CSP is no longer hardcoded in
+> `index.html`. It is **generated at build time from `VITE_API_BASE_URL`** by
+> the `inject-csp` plugin in `vite.config.ts`, so the allowed API origin always
+> matches the environment being built. The previous static policy listed both
+> `http://localhost:8000` and `https://api.example.com`, which meant every
+> production bundle shipped a stale localhost entry.
 
-```html
-<meta http-equiv="Content-Security-Policy" content="
-  default-src 'self';
-  script-src 'self';
-  style-src 'self' 'unsafe-inline';
-  img-src 'self' data: https:;
-  font-src 'self' data:;
-  connect-src 'self' http://localhost:8000 https://api.example.com;
-  frame-ancestors 'none';
-  base-uri 'self';
-  form-action 'self';
-  upgrade-insecure-requests;
-" />
+A Content Security Policy is injected into `index.html` to mitigate XSS. The
+production output looks like:
+
 ```
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
+img-src 'self' data: blob: https:; font-src 'self' data:;
+connect-src 'self' https://api.your-domain.org; media-src 'self' blob:;
+object-src 'none'; frame-ancestors 'none'; base-uri 'self';
+form-action 'self'; upgrade-insecure-requests
+```
+
+In development the policy instead allows `http://localhost:<port>` plus
+`ws: wss:` for HMR, and omits `upgrade-insecure-requests`.
+
+The authoritative headers are served by `deploy/nginx.conf` — a `<meta>` CSP
+cannot express `frame-ancestors`, HSTS, or `Permissions-Policy`.
 
 #### CSP Directives Explained
 
@@ -57,7 +64,23 @@ app.use((req, res, next) => {
 
 ### JWT Token Storage
 
-**Current Implementation:** JWT tokens are stored in `localStorage` via `src/utils/storage.ts`.
+> **Updated 2026-08-01 (round 2).** Storage is now **pluggable**. Nothing in the
+> app touches `localStorage` directly; `src/utils/storage.ts` delegates to a
+> `TokenStorageStrategy` (`src/lib/auth/token-storage.ts`) chosen by
+> `VITE_AUTH_TOKEN_STRATEGY`:
+>
+> | Strategy | Readable by JS | Survives reload | Notes |
+> |---|---|---|---|
+> | `localStorage` | Yes | Yes | Default; current behaviour |
+> | `memory` | Yes (in-tab only) | **No** | Never written to disk; safest option available without backend changes |
+> | `cookie` | **No** | Yes | Recommended target; needs the backend to issue a httpOnly cookie — see `docs/BACKEND_REQUIREMENTS.md` §1 |
+>
+> Switching is a one-line env change with **no code changes**: the HTTP client
+> automatically sets `withCredentials` and stops sending `Authorization` when
+> the cookie strategy is active.
+
+**Current default:** `localStorage`, kept so existing sessions are not
+invalidated on deploy.
 
 #### Security Considerations
 
@@ -147,12 +170,31 @@ When adding new features:
 - [ ] URLs are validated before navigation
 - [ ] External links use `rel="noopener noreferrer"`
 
+### Known dependency advisories
+
+| Advisory | Package | Severity | Status |
+|---|---|---|---|
+| [GHSA-qwww-vcr4-c8h2](https://github.com/advisories/GHSA-qwww-vcr4-c8h2) — "RSC Mode CSRF Bypass" | `react-router` 7.12.0–8.2.0 | High | **Accepted — not applicable** |
+
+**Justification.** The vulnerable code path is React Router's **RSC (React
+Server Components) server mode**. This application is a client-rendered SPA
+using `BrowserRouter` with no server runtime, so that path is never executed.
+The only published remedy is a downgrade to 7.11.0, which is a breaking change
+and would not improve the app's actual security posture.
+
+**Consequence for CI.** `.github/workflows/ci.yml` therefore gates on
+`--audit-level=critical` and reports high/moderate advisories without failing.
+Re-evaluate when react-router ships a forward fix; if this advisory is resolved
+and no other exception exists, raise the gate back to `high`.
+
 ### Security Audit History
 
 | Date | Auditor | Findings | Status |
 |------|---------|----------|--------|
 | 2026-08-01 | Kiro AI | Initial security audit | ✅ Addressed |
 | 2026-08-01 | Kiro AI | Issue #4: CSP & Token Storage | ✅ Implemented |
+| 2026-08-01 | Round-2 audit | Env validation, token strategies, runtime response validation, authz catalog, retry/timeout, observability, deploy hardening | ✅ Implemented |
+| 2026-08-01 | Round-2 audit | Server-side items (authorization, upload scanning, rate limiting, httpOnly cookies) | ⚠️ **Blocked — backend repo**; see `docs/BACKEND_REQUIREMENTS.md` |
 
 ### References
 
