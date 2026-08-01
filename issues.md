@@ -10,6 +10,32 @@ acceptance criteria. Check the box when done.
 
 ---
 
+## ✅ ROUND 2 — Enterprise hardening (2026-08-01, commit `f3ab711`)
+
+A second audit pass drove a broader modernization. **Current state: 381 tests
+passing, 0 skipped, 0 failing; typecheck and lint clean.**
+
+| Area | Delivered |
+|---|---|
+| Correctness | Fixed 2 failing tests; fixed sync deleting the *wrong* records on partial failure; fixed evidence batch caps being bypassed by one multi-select; offline bytes now stored as ArrayBuffer (Blob-in-IndexedDB is unreliable in WebKit) |
+| Performance | Member pages no longer lazy-load via a barrel (which put every page in one chunk); vendor chunks split — main bundle 123 kB |
+| Auth | Pluggable token storage (memory / localStorage / cookie) via `VITE_AUTH_TOKEN_STRATEGY`, no call-site changes |
+| API layer | Timeout, jittered backoff honouring `Retry-After`, cancellation, typed errors; non-idempotent writes never auto-retried |
+| Validation | Zod runtime validation at the API boundary; unknown auth role rejected, not defaulted |
+| Authorization | Central capability catalog + `usePermissions` + `RequirePermission` |
+| Config | Production build **rejected** when `VITE_API_BASE_URL` is missing/localhost/http |
+| CSP | Generated from the environment at build time (was hardcoded localhost + api.example.com) |
+| Observability | Error-reporting / analytics / metrics abstractions, no-op by default, with secret redaction |
+| DevOps | Dockerfile, nginx security headers, GitHub Actions CI — none existed before |
+| Testing | Un-skipped the 2 IndexedDB suites via `fake-indexeddb`; the offline path had zero executing coverage |
+
+**Remaining (documented, not silently dropped):**
+- Issue #9 — splitting `use-activity-management.ts` / `activity-management-service.ts` is still deferred (~40 import sites, low defect risk).
+- Runtime validation covers auth, events, attendance, evidence, notifications. Activity/template/reporting services still use cast types.
+- Everything in [`docs/BACKEND_REQUIREMENTS.md`](docs/BACKEND_REQUIREMENTS.md) requires server-side work and **cannot** be fixed in this repo.
+
+---
+
 ## 🔴 CRITICAL
 
 ### [x] 1. Put the codebase under version control (0 commits today)
