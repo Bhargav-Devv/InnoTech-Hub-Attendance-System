@@ -105,12 +105,13 @@ acceptance criteria. Check the box when done.
 - **Fix:** Add unit tests for each service (mock `api`) and each mutation hook (success + error paths). Start with evidence, activity-management, and reporting.
 - **Acceptance:** New tests for the top services/hooks; overall test count grows; all pass.
 
-### [ ] 8. Fix IndexedDB transaction/connection handling
+### [x] 8. Fix IndexedDB transaction/connection handling
 - **Category:** Correctness / Performance
 - **Evidence:** `src/lib/db/offline-db.ts` — `initializeDB()` opens a new connection on every call and never closes it; `storePendingEvidence` (lines 63-69) `await`s inside a `readwrite` transaction loop.
 - **Problem:** IDB auto-commits when the microtask queue drains → risk of `TransactionInactiveError`; connections leak.
 - **Fix:** Open one transaction per batch (don't `await` non-IDB work mid-transaction), or adopt the `idb` library. Reuse/close the DB connection.
 - **Acceptance:** Batch writes succeed reliably; no `TransactionInactiveError`; covered by a test.
+- **COMPLETED:** 2026-08-01 - Implemented connection reuse with singleton pattern (dbInstance). Fixed transaction handling to queue operations synchronously before awaiting. Separated read and write transactions in clearSynchronizedEvidence. Added closeDB() for explicit cleanup. Created comprehensive test suite with manual testing scenarios. All 217 tests passing, 0 TypeScript errors, 0 ESLint errors.
 
 ---
 
