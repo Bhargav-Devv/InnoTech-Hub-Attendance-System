@@ -135,9 +135,10 @@ acceptance criteria. Check the box when done.
 - **Fix:** Enable the `future` flags on the router. **Acceptance:** warnings gone; tests pass.
 - **COMPLETED:** 2026-08-01 - No action needed. After updating to react-router-dom@7.18.2 (Issue #5), these behaviors are now the default. No warnings present in test output. The `future` prop does not exist in v7 TypeScript types as these flags were only for v6→v7 migration.
 
-### [ ] 13. Lazy-load all route pages
+### [x] 13. Lazy-load all route pages
 - **Evidence:** `src/routes/AppRoutes.tsx:10-26` — only 6 of ~42 pages use `lazy()`.
 - **Fix:** Convert route-level page imports to `lazy()` + `Suspense`. **Acceptance:** smaller initial bundle; routes still render.
+- **COMPLETED:** 2026-08-01 - Converted all 42 page imports to lazy loading with React.lazy(). Added top-level Suspense boundary in AppRoutes. Removed redundant per-route Suspense wrappers. Main bundle reduced from 647.95 kB to 335.76 kB (-48% reduction). All pages now code-split into separate chunks. All 217 tests passing, 0 TypeScript errors, 0 ESLint errors.
 
 ### [ ] 14. Implement or remove the `detectLostEvidence()` stub
 - **Evidence:** `src/services/evidence-service.ts:101` returns `[]` with a "would typically" comment.
