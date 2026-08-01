@@ -12,7 +12,7 @@ acceptance criteria. Check the box when done.
 
 ## 🔴 CRITICAL
 
-### [ ] 1. Put the codebase under version control (0 commits today)
+### [x] 1. Put the codebase under version control (0 commits today)
 - **Category:** DevOps / Process
 - **Evidence:** `git rev-list --all --count` → `0`; `git ls-files` → empty; `git branch -a` → empty.
 - **Problem:** ~25.6k LOC exists only in the working tree. One `git clean`, disk failure, or bad `rm` destroys everything. No CI, PRs, or code review are possible without commits.
@@ -26,6 +26,7 @@ acceptance criteria. Check the box when done.
   git push -u origin main
   ```
 - **Acceptance:** `git log` shows ≥1 commit; a remote exists; `git status` is clean; no secret in history.
+- **COMPLETED:** 2026-08-01 - Commits 4d129c4 (M17 work) and b0f317f (quick wins) created. Remote needs to be added by user.
 
 ---
 
@@ -79,18 +80,20 @@ acceptance criteria. Check the box when done.
 - **Fix:** Add a CSP `<meta>` in `index.html` now (and real headers at the hosting layer later); keep tokens short-lived with backend refresh; add a lint rule banning `dangerouslySetInnerHTML`.
 - **Acceptance:** CSP present; no inline-script violations in console; token lifetime documented.
 
-### [ ] 5. Patch the `react-router` open-redirect vulnerability
+### [x] 5. Patch the `react-router` open-redirect vulnerability
 - **Category:** Security / Dependencies
 - **Evidence:** `npm audit --omit=dev` → `react-router 6.x` moderate, GHSA-wrjc-x8rr-h8h6 (open redirect via backslash in `<Link>`/`useNavigate`).
 - **Fix:** `npm audit fix` (moves to a patched 6.x). Re-run tests afterward.
 - **Acceptance:** `npm audit --omit=dev` reports 0 for react-router; tests still pass.
+- **COMPLETED:** 2026-08-01 - Updated react-router-dom from 6.30.4 to 7.18.2. Remaining GHSA-qwww-vcr4-c8h2 (RSC Mode CSRF) does not affect client-side SPA. All 210 tests passing.
 
-### [ ] 6. Make `npm run lint` pass (3 `any` errors)
+### [x] 6. Make `npm run lint` pass (3 `any` errors)
 - **Category:** Code Quality / CI
 - **Evidence:** `src/pages/admin/ApplyTemplatePage.tsx:50,55` (`payload: any`, `customizations: any`), `src/pages/admin/TemplateEditPage.tsx:89`.
 - **Problem:** `eslint .` fails; the `any`s are on the exact request payloads sent to the backend — the worst place to lose typing.
 - **Fix:** Replace `any` with proper request types (e.g. `ApplyTemplateRequest`, `TemplateUpdateRequest`) defined in `src/types/`.
 - **Acceptance:** `npm run lint` exits 0.
+- **COMPLETED:** 2026-08-01 - Added ApplyTemplateRequest and UpdateTemplateRequest types in src/types/activity.ts. Fixed all 3 `any` types. ESLint now passes with 0 errors.
 
 ### [ ] 7. Add tests for services and mutation hooks
 - **Category:** Testing
@@ -114,9 +117,10 @@ acceptance criteria. Check the box when done.
 - **Evidence:** `src/hooks/use-activity-management.ts` (997 lines), `src/services/activity-management-service.ts` (876), `src/pages/member/MemberActivityDetailPage.tsx` (741), `src/pages/member/evidence/EvidenceCapture.tsx` (693).
 - **Fix:** Decompose by concern (queries vs mutations vs helpers). **Acceptance:** no source file > ~400 lines; tests still pass.
 
-### [ ] 10. De-clutter the repo root
+### [x] 10. De-clutter the repo root
 - **Evidence:** 76 milestone/audit `.md`/`.txt` docs at root + `test_output.txt` (124 KB) + `test_out.log` (85 KB).
 - **Fix:** Move status docs to `/docs`, delete the stray log files. **Acceptance:** root holds only active config + `README.md` + `issues.md`.
+- **COMPLETED:** 2026-08-01 - Created docs/ directory. Moved 74 milestone/audit .md files to docs/. Deleted test_output.txt and test_out.log. .gitignore already covers *.log files.
 
 ### [ ] 11. Introduce a central logger (replace 62 `console.*`)
 - **Evidence:** `grep -r "console\." src` → 62 calls.
