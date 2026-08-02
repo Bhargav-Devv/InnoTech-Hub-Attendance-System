@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Bell,
   CalendarDays,
   ClipboardCheck,
@@ -23,7 +24,10 @@ const adminNav: NavItem[] = [
   { label: 'Activities', to: '/admin/activities', icon: ListChecks },
   { label: 'Review queue', to: '/admin/review-queue', icon: ClipboardCheck },
   { label: 'Templates', to: '/admin/templates', icon: LayoutTemplate },
+  // "Reports" is activity report generation (Phase 3); "Analytics" is the
+  // organisation-wide reporting hub (events / attendance / presence / volunteers).
   { label: 'Reports', to: '/admin/reports', icon: FileBarChart },
+  { label: 'Analytics', to: '/admin/reporting', icon: BarChart3 },
   { label: 'Notifications', to: '/admin/notifications', icon: Bell },
 ]
 

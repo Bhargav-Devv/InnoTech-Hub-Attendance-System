@@ -4,33 +4,40 @@ import { useMutation } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { reportingService } from '@/services/reporting-service'
-import { generateReportFilename } from '@/lib/reporting-utils'
-import type { ReportFormat } from '@/types/reporting'
+import { buildExportFilename, downloadBlob } from '@/lib/download'
+import { isApiError } from '@/lib/api'
+import type { ReportFormat, ReportType } from '@/types/reporting'
 
 interface ExportDialogProps {
   onClose?: () => void
   open?: boolean
+  /** Which report to export. Defaults to attendance for existing callers. */
+  reportType?: ReportType
+  /** Filename stem, e.g. an event name. */
+  filenameStem?: string
 }
 
 /**
  * Export dialog — per API_contract.md → GET /reports/export
- * (report=ATTENDANCE, format=CSV|XLSX). Synchronous file download only —
- * no async/polling, no PDF/JSON, no per-field include options (not in contract).
+ * (format=CSV|XLSX). Synchronous file download only — no async/polling, no
+ * PDF/JSON, no per-field include options (not in contract).
+ *
+ * Downloading goes through the shared `downloadBlob`, which defers URL
+ * revocation. The previous inline version revoked synchronously right after
+ * click(), which can cancel the download before the browser has read the URL.
  */
-export function ExportDialog({ onClose, open = true }: ExportDialogProps) {
+export function ExportDialog({
+  onClose,
+  open = true,
+  reportType = 'ATTENDANCE',
+  filenameStem = 'attendance-report',
+}: ExportDialogProps) {
   const [format, setFormat] = useState<ReportFormat>('CSV')
 
   const exportMutation = useMutation({
-    mutationFn: (fmt: ReportFormat) => reportingService.export('ATTENDANCE', fmt),
+    mutationFn: (fmt: ReportFormat) => reportingService.export(reportType, fmt),
     onSuccess: (blob, fmt) => {
-      const url = window.URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = generateReportFilename('attendance-report', fmt.toLowerCase() as 'csv' | 'xlsx')
-      document.body.appendChild(link)
-      link.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(link)
+      downloadBlob(blob, buildExportFilename(filenameStem, fmt.toLowerCase() as 'csv' | 'xlsx'))
       onClose?.()
     },
   })
@@ -77,7 +84,9 @@ export function ExportDialog({ onClose, open = true }: ExportDialogProps) {
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" aria-hidden="true" />
               <AlertDescription>
-                {(exportMutation.error as { message?: string })?.message || 'Export failed. Please try again.'}
+                {isApiError(exportMutation.error)
+                  ? exportMutation.error.message
+                  : 'Export failed. Please try again.'}
               </AlertDescription>
             </Alert>
           )}

@@ -30,6 +30,7 @@ const TemplateCreatePage = lazy(() => import('@/pages/admin/TemplateCreatePage')
 const TemplateEditPage = lazy(() => import('@/pages/admin/TemplateEditPage').then(m => ({ default: m.TemplateEditPage })))
 const ApplyTemplatePage = lazy(() => import('@/pages/admin/ApplyTemplatePage').then(m => ({ default: m.ApplyTemplatePage })))
 const ActivityReportsPage = lazy(() => import('@/pages/admin/ActivityReportsPage').then(m => ({ default: m.ActivityReportsPage })))
+const AdminReportingHubPage = lazy(() => import('@/pages/admin/AdminReportingHubPage').then(m => ({ default: m.AdminReportingHubPage })))
 
 // Member pages.
 // NOTE: import each page from its own module, never from the '@/pages/member'
@@ -106,6 +107,7 @@ export function AppRoutes() {
               <Route path="/admin/templates/:templateId/edit" element={<TemplateEditPage />} />
               <Route path="/admin/templates/:templateId/apply" element={<ApplyTemplatePage />} />
               <Route path="/admin/reports" element={<ActivityReportsPage />} />
+              <Route path="/admin/reporting" element={<AdminReportingHubPage />} />
               <Route path="/admin/notifications" element={<NotificationsPage />} />
             </Route>
           </Route>

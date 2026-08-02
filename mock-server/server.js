@@ -669,6 +669,112 @@ app.get('/presence/:attendanceId', (req, res) => {
   res.json({ success: true, data: withNames(events) });
 });
 
+// ---------------------------------------------------------------------------
+// Reports & Analytics — per API_contract.md → Reports (admin only).
+// JSON endpoints use the { success, message, data } envelope; exports return
+// a file. Rates are fractions (0–1); the client formats them as percentages.
+// ---------------------------------------------------------------------------
+app.get('/reports/attendance', (req, res) => {
+  res.json({
+    success: true,
+    message: 'ok',
+    data: {
+      total_registered: 24,
+      checked_in: 20,
+      checked_out: 17,
+      absent: 4,
+      pending_verification: 3,
+    },
+  });
+});
+
+app.get('/reports/presence', (req, res) => {
+  res.json({
+    success: true,
+    message: 'ok',
+    data: {
+      volunteers_monitored: 20,
+      boundary_exits: 5,
+      successful_returns: 4,
+      emergency_requests: 1,
+      average_presence_percentage: 0.87,
+    },
+  });
+});
+
+app.get('/reports/volunteers', (req, res) => {
+  res.json({
+    success: true,
+    message: 'ok',
+    data: [
+      {
+        user_id: 'user-2',
+        name: 'John Member',
+        events_attended: 5,
+        check_in_count: 5,
+        check_out_count: 4,
+        boundary_exits: 1,
+        emergency_requests: 0,
+        completed_activities: 6,
+        block_status: 'none',
+      },
+      {
+        user_id: 'user-3',
+        name: 'Jane Volunteer',
+        events_attended: 2,
+        check_in_count: 2,
+        check_out_count: 2,
+        boundary_exits: 3,
+        emergency_requests: 1,
+        completed_activities: 1,
+        block_status: 'blocked',
+      },
+    ],
+  });
+});
+
+app.get('/reports/events', (req, res) => {
+  res.json({
+    success: true,
+    message: 'ok',
+    data: [
+      {
+        event_id: 'sess-1',
+        event_name: 'Beach Cleanup Drive',
+        registered_volunteers: 24,
+        checked_in: 20,
+        checked_out: 17,
+        presence_rate: 0.87,
+        activities_completed: 6,
+      },
+      {
+        event_id: 'sess-3',
+        event_name: 'Tree Planting',
+        registered_volunteers: 12,
+        checked_in: 11,
+        checked_out: 11,
+        presence_rate: 0.95,
+        activities_completed: 3,
+      },
+    ],
+  });
+});
+
+// GET /reports/export?report=&format= — synchronous CSV/XLSX file.
+app.get('/reports/export', (req, res) => {
+  const report = String(req.query.report || 'ATTENDANCE');
+  const format = String(req.query.format || 'CSV').toLowerCase();
+  const body = `Report,${report}\nGenerated,${new Date().toISOString()}\nRows,3\n`;
+  res.setHeader(
+    'Content-Type',
+    format === 'xlsx'
+      ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      : 'text/csv',
+  );
+  res.setHeader('Content-Disposition', `attachment; filename="${report.toLowerCase()}.${format}"`);
+  res.send(Buffer.from(body, 'utf-8'));
+});
+
 // GET /reports/attendance.xlsx?session_id= — per-session attendance export.
 // Returns a real (if minimal) file so the client download path is exercisable;
 // the production backend generates the actual workbook.
