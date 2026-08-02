@@ -1,6 +1,6 @@
 import { api } from '@/lib/api'
-import { parseResponse } from '@/lib/validation/parse-response'
-import { loginResponseSchema, userSchema } from '@/lib/validation/schemas/auth'
+import { parseResponse } from '@/lib/api-validation/parse-response'
+import { loginResponseSchema, userSchema } from '@/lib/api-validation/schemas/auth'
 import type { LoginRequest, LoginResponse, User } from '@/types/auth'
 
 /**

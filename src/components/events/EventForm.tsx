@@ -18,20 +18,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { createEventSchema, type CreateEventFormValues } from '@/lib/validations/event'
 import { getAuthErrorMessage } from '@/lib/error-messages'
 import type { ApiError } from '@/types/api'
+import { BoundaryCapture } from './BoundaryCapture'
 
 interface EventFormProps {
   onSubmit: (values: CreateEventFormValues) => Promise<void>
   isLoading?: boolean
   error?: ApiError | null
 }
-
-const GEOJSON_PLACEHOLDER = `{
-  "type": "Polygon",
-  "coordinates": [[[77.5944,12.9715],[77.5951,12.9715],[77.5951,12.9722],[77.5944,12.9715]]]
-}`
-
-const selectClass =
-  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Convert a stored ISO string to the value a datetime-local input expects. */
 function toLocalInput(iso: string): string {
@@ -226,46 +219,22 @@ export function EventForm({ onSubmit, isLoading = false, error }: EventFormProps
           {/* Boundary */}
           <Card>
             <CardHeader>
-              <CardTitle>Attendance boundary</CardTitle>
-              <CardDescription>Geographic area a volunteer must be inside to check in</CardDescription>
+              <CardTitle>Venue Boundary</CardTitle>
+              <CardDescription>Define the geographic area using corner points</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <FormField
-                control={form.control}
-                name="boundary_type"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Boundary type</FormLabel>
-                    <FormControl>
-                      <select className={selectClass} disabled={isLoading} {...field}>
-                        <option value="GEOJSON">GeoJSON polygon</option>
-                        <option value="CAPTURED_POINTS">Captured GPS points</option>
-                      </select>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
+            <CardContent>
               <FormField
                 control={form.control}
                 name="boundary"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Boundary definition (JSON)</FormLabel>
                     <FormControl>
-                      <Textarea
-                        rows={6}
-                        className="font-mono text-xs"
-                        placeholder={GEOJSON_PLACEHOLDER}
+                      <BoundaryCapture
+                        initialBoundary={field.value}
+                        onChange={field.onChange}
                         disabled={isLoading}
-                        {...field}
                       />
                     </FormControl>
-                    <FormDescription>
-                      Paste a GeoJSON Polygon, or an array of ≥3 <code>[lng, lat]</code> points for a captured
-                      boundary. A map-based drawing tool is a planned enhancement.
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}

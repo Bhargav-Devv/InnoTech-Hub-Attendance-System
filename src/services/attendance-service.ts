@@ -1,9 +1,9 @@
 import { api } from '@/lib/api'
-import { parseResponse } from '@/lib/validation/parse-response'
+import { parseResponse } from '@/lib/api-validation/parse-response'
 import {
   attendanceHistorySchema,
   checkInResponseSchema,
-} from '@/lib/validation/schemas/domain'
+} from '@/lib/api-validation/schemas/domain'
 import type { AttendanceHistoryResponse, CheckInResponse } from '@/types/attendance'
 
 /**

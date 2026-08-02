@@ -1,11 +1,11 @@
 import { api } from '@/lib/api'
-import { parseResponse } from '@/lib/validation/parse-response'
+import { parseResponse } from '@/lib/api-validation/parse-response'
 import {
   closeEventResponseSchema,
   eventDetailSchema,
   eventListSchema,
   eventSchema,
-} from '@/lib/validation/schemas/domain'
+} from '@/lib/api-validation/schemas/domain'
 import type {
   CloseEventResponse,
   CreateEventRequest,

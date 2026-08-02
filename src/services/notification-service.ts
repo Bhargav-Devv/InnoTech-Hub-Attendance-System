@@ -1,6 +1,6 @@
 import { api } from '@/lib/api'
-import { parseResponseSafe } from '@/lib/validation/parse-response'
-import { envelopeSchema, notificationListSchema } from '@/lib/validation/schemas/domain'
+import { parseResponseSafe } from '@/lib/api-validation/parse-response'
+import { envelopeSchema, notificationListSchema } from '@/lib/api-validation/schemas/domain'
 import type { Notification, NotificationFilters } from '@/types/notification'
 
 /**

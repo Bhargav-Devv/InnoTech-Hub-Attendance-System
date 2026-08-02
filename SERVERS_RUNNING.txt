@@ -1,0 +1,31 @@
+# SERVERS STATUS
+
+## Frontend Development Server
+- Port: 5173
+- Status: RUNNING
+- URL: http://localhost:5173
+- Terminal ID: 3
+
+## Mock Backend API Server
+- Port: 8000
+- Status: RUNNING
+- URL: http://localhost:8000
+- Terminal ID: 2
+
+## Demo Credentials
+- Admin: admin@example.com / demo123
+- Member: member@example.com / demo123
+
+## Latest Feature
+✅ Corner-Based Venue Boundary Capture
+- GPS capture mode for on-site boundary definition
+- Manual coordinate entry mode
+- Live map preview with Leaflet
+- Automatic GeoJSON generation
+- See BOUNDARY_CAPTURE_FEATURE_COMPLETE.md for details
+
+## Notes
+- Both servers are running in background processes
+- Frontend connects to mock backend at http://localhost:8000
+- Login response format has been fixed to match frontend expectations
+- All 414 tests passing (381 existing + 33 new for geo utilities)

@@ -10,8 +10,8 @@
  */
 
 import { api } from '@/lib/api'
-import { parseResponse } from '@/lib/validation/parse-response'
-import { evidenceListResponseSchema } from '@/lib/validation/schemas/domain'
+import { parseResponse } from '@/lib/api-validation/parse-response'
+import { evidenceListResponseSchema } from '@/lib/api-validation/schemas/domain'
 import type { Evidence, UploadProgress, SyncResult } from '@/types/evidence'
 
 export const evidenceService = {
