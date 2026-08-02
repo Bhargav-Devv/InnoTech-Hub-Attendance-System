@@ -201,6 +201,17 @@ export function normalizeApiError(error: unknown): ApiError {
       return { code: 'ERROR', message: data.message, status }
     }
 
+    // Authorization failure with no body. Distinct from 401: the session is
+    // valid, the account simply may not do this. Callers must not treat it as
+    // an expired session and sign the user out.
+    if (status === 403) {
+      return {
+        code: 'FORBIDDEN',
+        message: 'You do not have permission to perform this action.',
+        status,
+      }
+    }
+
     // No response = network / CORS / server down
     if (status === 0) {
       return {

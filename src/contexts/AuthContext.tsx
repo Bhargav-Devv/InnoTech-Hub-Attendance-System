@@ -1,6 +1,7 @@
 import { createContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { authService } from '@/services/auth-service'
 import { setUnauthorizedHandler } from '@/lib/api'
+import { queryClient } from '@/lib/query-client'
 import { tokenStorage } from '@/utils/storage'
 import type { LoginResponse, User, UserRole } from '@/types/auth'
 
@@ -25,6 +26,23 @@ export const AuthContext = createContext<AuthContextValue | undefined>(undefined
 /** Normalize the backend role to lowercase so comparisons are casing-safe. */
 function normalizeUser(user: User): User {
   return { ...user, role: String(user.role).toLowerCase() as UserRole }
+}
+
+/**
+ * Drop every cached server response when a session ends.
+ *
+ * TanStack Query keys are scoped by resource, not by user, so without this the
+ * previous account's activities, notifications and attendance stay in memory
+ * after logout — and render for the next person to sign in on the same device
+ * before their own data arrives. Volunteers share phones in the field, so this
+ * is a real disclosure, not a theoretical one.
+ *
+ * The shared singleton is imported directly rather than via `useQueryClient()`
+ * so that AuthProvider keeps working when it is rendered without a
+ * QueryClientProvider (as some tests do).
+ */
+function clearCachedServerState(): void {
+  queryClient.clear()
 }
 
 /**
@@ -68,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Let the API client reset auth state when it sees a 401 (expired/invalid token).
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      clearCachedServerState()
       setUser(null)
       setStatus('unauthenticated')
       setSessionExpired(true)
@@ -83,12 +102,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoading: status === 'loading',
       sessionExpired,
       login: (response: LoginResponse) => {
+        // Clear before adopting the new session: whatever is cached belongs to
+        // whoever was signed in previously.
+        clearCachedServerState()
         tokenStorage.set(response.access_token)
         setUser(normalizeUser(response.user))
         setStatus('authenticated')
         setSessionExpired(false)
       },
       logout: () => {
+        clearCachedServerState()
         tokenStorage.clear()
         setUser(null)
         setStatus('unauthenticated')

@@ -154,5 +154,45 @@ describe('Authentication Integration Tests', () => {
       expect(normalized.code).toBe('NETWORK_ERROR')
       expect(normalized.status).toBe(0)
     })
+
+    it('should normalize a bodyless 403 to FORBIDDEN, not a generic HTTP error', async () => {
+      // A permission failure must stay distinguishable from an expired session:
+      // treating 403 like 401 would sign the user out of a valid session and
+      // send them round a login loop that cannot fix the problem.
+      const { normalizeApiError } = await import('@/lib/api')
+      const axios = await import('axios')
+
+      const mockError = new axios.AxiosError(
+        'Request failed',
+        'ERR_BAD_REQUEST',
+        undefined,
+        { method: 'post', url: '/sessions' } as any,
+        {
+          status: 403,
+          statusText: 'Forbidden',
+          headers: {},
+          config: {} as any,
+          data: undefined,
+        } as any,
+      )
+
+      const normalized = normalizeApiError(mockError)
+      expect(normalized.code).toBe('FORBIDDEN')
+      expect(normalized.status).toBe(403)
+      expect(normalized.message).toMatch(/permission/i)
+    })
+
+    it('should map FORBIDDEN to a permission message, not a sign-in prompt', async () => {
+      const { getAuthErrorMessage } = await import('@/lib/error-messages')
+
+      const message = getAuthErrorMessage({
+        code: 'FORBIDDEN',
+        message: 'Forbidden',
+        status: 403,
+      })
+
+      expect(message).toMatch(/permission/i)
+      expect(message).not.toMatch(/sign in again/i)
+    })
   })
 })

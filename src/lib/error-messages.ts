@@ -15,6 +15,10 @@ export function getAuthErrorMessage(error: unknown): string {
         return error.message || 'Please check the details you entered.'
       case 'UNAUTHORIZED':
         return 'Your session has expired. Please sign in again.'
+      case 'FORBIDDEN':
+        // A permission failure, not an authentication failure — telling the
+        // user to sign in again would send them round a loop that cannot fix it.
+        return 'You do not have permission to perform this action.'
       case 'NETWORK_ERROR':
         return error.message
       default:
