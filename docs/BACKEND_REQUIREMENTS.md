@@ -170,6 +170,51 @@ behind `monitoringService`, so swapping to a server endpoint touches one file.
 
 ---
 
+---
+
+## 8. Session (event) update endpoint
+
+**Why not here.** `API_contract.md` defines only four session operations:
+`POST /sessions`, `GET /sessions`, `GET /sessions/{id}`, and
+`PATCH /sessions/{id}/close`. There is no way to modify a session after
+creation. The roadmap asks for an "event editing page" and "submit event
+updates"; a form cannot be built against an endpoint that does not exist, and
+shipping one would produce a screen that silently fails.
+
+**Current behaviour.** A typo in a session title is uncorrectable — the only
+remedy is to close the session and create a replacement. The detail page states
+this explicitly so administrators are not left hunting for an Edit button.
+
+**Required backend change.**
+- Add `PATCH /sessions/{id}` accepting a partial body.
+- Reject edits that would invalidate existing attendance — in particular
+  changing `boundary`, `start_time`, or `end_time` after check-ins exist, since
+  those were the terms every recorded check-in was validated against.
+- Return the updated session in the same shape as `POST /sessions`.
+- Restrict to administrators, and to sessions the caller may administer.
+
+**Frontend already prepared.**
+- `UpdateEventRequest` in `src/types/event.ts` — every field optional.
+- `updateEventSchema` / `UpdateEventFormValues` in
+  `src/lib/validations/event.ts` — same rules as create, `.partial()` applied,
+  cross-field checks re-applied only when both sides are present.
+- `EventForm` already takes initial values, so an edit page is largely
+  assembly once the endpoint exists.
+
+**Contract.**
+```http
+PATCH /sessions/{id}
+{ "title": "Beach Cleanup (rescheduled)", "start_time": "2026-08-02T09:00:00Z" }
+→ 200  { ...full session... }
+→ 409  { "error": { "code": "SESSION_HAS_ATTENDANCE", "message": "..." } }
+```
+
+**Gain.** Removes a class of unrecoverable data-entry error, and avoids
+administrators working around the gap by creating duplicate sessions — which
+splits attendance records across two ids and corrupts reporting.
+
+---
+
 ## Priority
 
 | # | Item | Priority |
@@ -181,3 +226,4 @@ behind `monitoringService`, so swapping to a server endpoint touches one file.
 | 5 | Response headers | High (config only) |
 | 6 | Expiry / revocation | Medium |
 | 7 | Server aggregation | Medium (scale) |
+| 8 | Session update endpoint | Medium (data quality) |

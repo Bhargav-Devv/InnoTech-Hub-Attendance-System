@@ -1,4 +1,5 @@
 export { MemberDashboardPage } from './MemberDashboardPage'
+export { MemberEventsPage } from './MemberEventsPage'
 export { MemberCheckInPage } from './MemberCheckInPage'
 export { MemberAttendanceHistoryPage } from './MemberAttendanceHistoryPage'
 export { MemberActivityPage } from './MemberActivityPage'

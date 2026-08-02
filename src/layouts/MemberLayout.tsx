@@ -1,8 +1,17 @@
-import { Bell, ClipboardList, LayoutDashboard, Briefcase, CheckSquare, History } from 'lucide-react'
+import {
+  Bell,
+  ClipboardList,
+  LayoutDashboard,
+  Briefcase,
+  CalendarDays,
+  CheckSquare,
+  History,
+} from 'lucide-react'
 import { DashboardShell, type NavItem } from './DashboardShell'
 
 const memberNav: NavItem[] = [
   { label: 'Dashboard', to: '/member', icon: LayoutDashboard, end: true },
+  { label: 'Sessions', to: '/member/events', icon: CalendarDays },
   { label: 'My Activities', to: '/member/my-activities', icon: Briefcase },
   { label: 'Activity History', to: '/member/history', icon: History },
   { label: 'My Assignments', to: '/member/dashboard', icon: CheckSquare },

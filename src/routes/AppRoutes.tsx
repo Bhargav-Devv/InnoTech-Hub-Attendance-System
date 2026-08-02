@@ -35,6 +35,7 @@ const ActivityReportsPage = lazy(() => import('@/pages/admin/ActivityReportsPage
 // barrel — a barrel import pulls every member page into a single chunk, which
 // silently defeats per-route code splitting.
 const MemberDashboardPage = lazy(() => import('@/pages/member/MemberDashboardPage').then(m => ({ default: m.MemberDashboardPage })))
+const MemberEventsPage = lazy(() => import('@/pages/member/MemberEventsPage').then(m => ({ default: m.MemberEventsPage })))
 const MemberCheckInPage = lazy(() => import('@/pages/member/MemberCheckInPage').then(m => ({ default: m.MemberCheckInPage })))
 const MemberAttendanceHistoryPage = lazy(() => import('@/pages/member/MemberAttendanceHistoryPage').then(m => ({ default: m.MemberAttendanceHistoryPage })))
 const MemberActivityPage = lazy(() => import('@/pages/member/MemberActivityPage').then(m => ({ default: m.MemberActivityPage })))
@@ -111,6 +112,7 @@ export function AppRoutes() {
           <Route element={<RoleRoute allow={['member']} />}>
             <Route element={<MemberLayout />}>
               <Route path="/member" element={<MemberDashboardPage />} />
+              <Route path="/member/events" element={<MemberEventsPage />} />
               <Route path="/member/check-in/:eventId" element={<MemberCheckInPage />} />
               <Route path="/member/attendance" element={<MemberAttendanceHistoryPage />} />
               <Route path="/member/activities" element={<MemberActivityPage />} />

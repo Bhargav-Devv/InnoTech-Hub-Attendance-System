@@ -326,6 +326,204 @@ app.get('/reports', (req, res) => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Sessions ("events") — per API_contract.md the paths are /sessions even though
+// the domain term is "event". The contract exposes create / list / detail /
+// close only; there is deliberately no update endpoint here either, so the
+// mock matches the real contract's surface rather than inventing one.
+// ---------------------------------------------------------------------------
+function isoAt(dayOffset, hour) {
+  const d = new Date();
+  d.setDate(d.getDate() + dayOffset);
+  d.setHours(hour, 0, 0, 0);
+  return d.toISOString();
+}
+
+function dateOnly(dayOffset) {
+  const d = new Date();
+  d.setDate(d.getDate() + dayOffset);
+  return d.toISOString().slice(0, 10);
+}
+
+// A square boundary around a point, as a GeoJSON Polygon ([lng, lat] order).
+function squareBoundary(lat, lng, delta = 0.002) {
+  return {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [lng - delta, lat - delta],
+        [lng + delta, lat - delta],
+        [lng + delta, lat + delta],
+        [lng - delta, lat + delta],
+        [lng - delta, lat - delta],
+      ],
+    ],
+  };
+}
+
+const sessions = [
+  {
+    id: 'sess-1',
+    title: 'Beach Cleanup Drive',
+    purpose: 'Collect litter along the shoreline.',
+    status: 'open',
+    date: dateOnly(0),
+    start_time: isoAt(0, 8),
+    end_time: isoAt(0, 20),
+    grace_period_minutes: 15,
+    boundary_type: 'GEOJSON',
+    boundary: squareBoundary(12.9716, 77.5946),
+    gps_update_interval: 60,
+    outside_grace_period: 300,
+    auto_timeout_minutes: 30,
+    created_by: 'user-1',
+    created_at: isoAt(-7, 10),
+  },
+  {
+    id: 'sess-2',
+    title: 'Food Distribution',
+    purpose: 'Distribute meal kits to families.',
+    status: 'scheduled',
+    date: dateOnly(5),
+    start_time: isoAt(5, 9),
+    end_time: isoAt(5, 14),
+    grace_period_minutes: 10,
+    boundary_type: 'GEOJSON',
+    boundary: squareBoundary(12.9352, 77.6245),
+    gps_update_interval: 90,
+    outside_grace_period: 240,
+    auto_timeout_minutes: 45,
+    created_by: 'user-1',
+    created_at: isoAt(-2, 11),
+  },
+  {
+    id: 'sess-3',
+    title: 'Tree Planting',
+    purpose: 'Plant saplings in the community park.',
+    status: 'closed',
+    date: dateOnly(-14),
+    start_time: isoAt(-14, 7),
+    end_time: isoAt(-14, 12),
+    grace_period_minutes: 20,
+    boundary_type: 'GEOJSON',
+    boundary: squareBoundary(13.0358, 77.597),
+    gps_update_interval: 60,
+    outside_grace_period: 300,
+    auto_timeout_minutes: 30,
+    created_by: 'user-1',
+    created_at: isoAt(-21, 9),
+  },
+  {
+    id: 'sess-4',
+    title: 'Library Book Sorting',
+    purpose: 'Catalogue donated books.',
+    status: 'closed',
+    date: dateOnly(-30),
+    start_time: isoAt(-30, 10),
+    end_time: isoAt(-30, 16),
+    grace_period_minutes: 10,
+    boundary_type: 'GEOJSON',
+    boundary: squareBoundary(12.9611, 77.6387),
+    gps_update_interval: 120,
+    outside_grace_period: 600,
+    auto_timeout_minutes: 60,
+    created_by: 'user-1',
+    created_at: isoAt(-40, 8),
+  },
+];
+
+const sessionCheckIns = {
+  'sess-1': [
+    {
+      id: 'att-1',
+      member_id: 'user-2',
+      member_name: 'John Member',
+      check_in_time: isoAt(0, 9),
+      distance_meters: 12.4,
+      gps_accuracy_meters: 6,
+      final_status: 'present',
+    },
+    {
+      id: 'att-2',
+      member_id: 'user-3',
+      member_name: 'Jane Volunteer',
+      check_in_time: isoAt(0, 10),
+      distance_meters: 48.1,
+      gps_accuracy_meters: 22,
+      final_status: 'late',
+    },
+  ],
+  'sess-3': [
+    {
+      id: 'att-3',
+      member_id: 'user-2',
+      member_name: 'John Member',
+      check_in_time: isoAt(-14, 8),
+      distance_meters: 5.2,
+      gps_accuracy_meters: 4,
+      final_status: 'present',
+    },
+  ],
+};
+
+// GET /sessions — bare array of summaries (no pagination envelope).
+app.get('/sessions', (req, res) => {
+  res.json(
+    sessions.map((s) => ({
+      id: s.id,
+      title: s.title,
+      status: s.status,
+      date: s.date,
+      start_time: s.start_time,
+      end_time: s.end_time,
+    })),
+  );
+});
+
+// POST /sessions — create.
+app.post('/sessions', (req, res) => {
+  const created = {
+    ...req.body,
+    id: `sess-${sessions.length + 1}`,
+    status: 'scheduled',
+    created_by: currentUser ? currentUser.id : 'user-1',
+    created_at: new Date().toISOString(),
+  };
+  sessions.push(created);
+  res.status(201).json(created);
+});
+
+// GET /sessions/{id} — full config plus every check-in.
+app.get('/sessions/:id', (req, res) => {
+  const session = sessions.find((s) => s.id === req.params.id);
+  if (!session) {
+    return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Session not found' } });
+  }
+  res.json({ ...session, attendance_records: sessionCheckIns[session.id] || [] });
+});
+
+// PATCH /sessions/{id}/close
+app.patch('/sessions/:id/close', (req, res) => {
+  const session = sessions.find((s) => s.id === req.params.id);
+  if (!session) {
+    return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Session not found' } });
+  }
+  session.status = 'closed';
+  res.json({ id: session.id, status: session.status });
+});
+
+// GET /attendance/history — bare array for the signed-in member.
+app.get('/attendance/history', (req, res) => {
+  res.json([
+    {
+      session_id: 'sess-3',
+      session_title: 'Tree Planting',
+      check_in_time: isoAt(-14, 8),
+      final_status: 'present',
+    },
+  ]);
+});
+
 // Catch-all for unimplemented endpoints
 app.all('*', (req, res) => {
   console.log(`Unimplemented endpoint: ${req.method} ${req.path}`);

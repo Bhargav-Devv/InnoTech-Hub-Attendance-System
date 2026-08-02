@@ -32,6 +32,13 @@ export function AdminDashboardPage() {
     .filter((e) => e.status === 'open' || e.status === 'scheduled')
     .slice(0, 5)
 
+  // Most recently finished first, so the list is useful for follow-up work
+  // (reviewing check-ins, exporting a report) rather than arbitrary order.
+  const completedEvents = events
+    .filter((e) => e.status === 'closed')
+    .sort((a, b) => (b.date ?? b.start_time).localeCompare(a.date ?? a.start_time))
+    .slice(0, 5)
+
   return (
     <div className="space-y-8">
       <PageHeader
@@ -88,6 +95,47 @@ export function AdminDashboardPage() {
                     </p>
                   </div>
                   <Badge className={getEventStatusColor(e.status)}>{getEventStatusLabel(e.status)}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Completed sessions */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <CardTitle>Recently completed sessions</CardTitle>
+          <Link
+            to="/admin/events"
+            className="inline-flex items-center text-sm font-medium text-primary hover:underline"
+          >
+            View all
+            <ArrowRight className="ml-1 h-4 w-4" aria-hidden="true" />
+          </Link>
+        </CardHeader>
+        <CardContent>
+          {eventsQuery.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading sessions…</p>
+          ) : eventsQuery.isError ? (
+            <p className="text-sm text-destructive">Failed to load sessions.</p>
+          ) : completedEvents.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No completed sessions yet.</p>
+          ) : (
+            <ul className="divide-y">
+              {completedEvents.map((e) => (
+                <li key={e.id} className="flex items-center justify-between gap-4 py-3">
+                  <div className="min-w-0">
+                    <Link to={`/admin/events/${e.id}`} className="font-medium hover:underline">
+                      {e.title}
+                    </Link>
+                    <p className="text-xs text-muted-foreground">
+                      {formatEventDate(e.date ?? e.start_time)}
+                    </p>
+                  </div>
+                  <Badge className={getEventStatusColor(e.status)}>
+                    {getEventStatusLabel(e.status)}
+                  </Badge>
                 </li>
               ))}
             </ul>

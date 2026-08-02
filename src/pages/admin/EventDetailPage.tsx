@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, MapPin, Timer, AlertCircle } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Timer, AlertCircle } from 'lucide-react'
 import { useEvent } from '@/hooks/use-events'
 import { useCloseEvent } from '@/hooks/use-event-mutation'
 import { Button } from '@/components/ui/button'
@@ -7,6 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { FullPageSpinner } from '@/components/common/FullPageSpinner'
+import { BoundaryPreview } from '@/components/events/BoundaryPreview'
+import { AttendanceSummary, EventTimeline } from '@/components/events/EventTimeline'
 import { PageHeader } from '@/pages/PageHeader'
 import {
   formatEventDate,
@@ -109,21 +111,6 @@ export function EventDetailPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <MapPin className="h-5 w-5" aria-hidden="true" />
-              Boundary
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <Row label="Type" value={event.boundary_type} />
-            <p className="text-xs text-muted-foreground">
-              Attendance is validated against the stored boundary polygon.
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
               <Timer className="h-5 w-5" aria-hidden="true" />
               Monitoring
             </CardTitle>
@@ -135,6 +122,15 @@ export function EventDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Boundary — full visualisation, not just the type name */}
+      <BoundaryPreview boundary={event.boundary} boundaryType={event.boundary_type} />
+
+      {/* Attendance summary */}
+      <AttendanceSummary event={event} />
+
+      {/* Timeline */}
+      <EventTimeline event={event} />
 
       {/* Check-ins */}
       <Card>
@@ -184,6 +180,13 @@ export function EventDetailPage() {
           {event.created_at && <Row label="Created" value={formatEventDate(event.created_at)} />}
           {event.created_by && <Row label="Created by" value={event.created_by} mono />}
           <Row label="Session ID" value={event.id} mono />
+          {/* State plainly why there is no Edit button, rather than leaving an
+              administrator to hunt for one that does not exist. */}
+          <p className="border-t pt-3 text-xs text-muted-foreground">
+            Session details cannot be edited after creation — the API supports creating, viewing
+            and closing sessions only. To correct a mistake, close this session and create a
+            replacement.
+          </p>
         </CardContent>
       </Card>
     </div>

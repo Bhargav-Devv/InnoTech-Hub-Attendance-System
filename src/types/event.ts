@@ -85,6 +85,31 @@ export interface CreateEventRequest {
   auto_timeout_minutes: number
 }
 
+/**
+ * PATCH /sessions/{id} request body — **NOT YET SUPPORTED BY THE BACKEND**.
+ *
+ * API_contract.md defines only create / list / detail / close for sessions,
+ * so there is no way to edit one today. This type is the frontend half of the
+ * contract we would need: every field optional, so a partial update sends only
+ * what changed. See docs/BACKEND_REQUIREMENTS.md §8.
+ *
+ * Nothing in the app calls this yet — wiring UI to a non-existent endpoint
+ * would produce a form that silently fails.
+ */
+export interface UpdateEventRequest {
+  title?: string
+  purpose?: string
+  date?: string
+  start_time?: string
+  end_time?: string
+  grace_period_minutes?: number
+  boundary_type?: BoundaryType
+  boundary?: EventBoundary
+  gps_update_interval?: number
+  outside_grace_period?: number
+  auto_timeout_minutes?: number
+}
+
 /** GET /sessions returns a bare array — no pagination envelope. */
 export type EventListResponse = EventSummary[]
 
