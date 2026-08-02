@@ -524,6 +524,33 @@ app.get('/attendance/history', (req, res) => {
   ]);
 });
 
+// GET /reports/attendance.xlsx?session_id= — per-session attendance export.
+// Returns a real (if minimal) file so the client download path is exercisable;
+// the production backend generates the actual workbook.
+app.get('/reports/attendance.xlsx', (req, res) => {
+  const session = sessions.find((s) => s.id === req.query.session_id);
+  const records = session ? sessionCheckIns[session.id] || [] : [];
+
+  const rows = [
+    ['Member', 'Check-in time', 'Distance (m)', 'GPS accuracy (m)', 'Status'],
+    ...records.map((r) => [
+      r.member_name,
+      r.check_in_time,
+      Math.round(r.distance_meters),
+      Math.round(r.gps_accuracy_meters),
+      r.final_status,
+    ]),
+  ];
+  const body = rows.map((row) => row.join(',')).join('\n');
+
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
+  res.setHeader('Content-Disposition', 'attachment; filename="attendance.xlsx"');
+  res.send(Buffer.from(body, 'utf-8'));
+});
+
 // Catch-all for unimplemented endpoints
 app.all('*', (req, res) => {
   console.log(`Unimplemented endpoint: ${req.method} ${req.path}`);

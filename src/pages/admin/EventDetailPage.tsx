@@ -9,24 +9,22 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { FullPageSpinner } from '@/components/common/FullPageSpinner'
 import { BoundaryPreview } from '@/components/events/BoundaryPreview'
 import { AttendanceSummary, EventTimeline } from '@/components/events/EventTimeline'
+import { SessionCheckInsTable } from '@/components/attendance/SessionCheckInsTable'
 import { PageHeader } from '@/pages/PageHeader'
 import {
   formatEventDate,
-  formatEventDateTime,
   formatEventTime,
   getEventStatusLabel,
   getEventStatusColor,
 } from '@/lib/event-utils'
-import type { AttendanceFinalStatus } from '@/types/event'
 
-const FINAL_STATUS_COLOR: Record<AttendanceFinalStatus, string> = {
-  present: 'bg-green-100 text-green-800',
-  late: 'bg-amber-100 text-amber-800',
-  pending_verification: 'bg-blue-100 text-blue-800',
-  rejected: 'bg-red-100 text-red-800',
-}
-
-/** Admin session detail — full config plus every check-in (GET /sessions/{id}). */
+/**
+ * Admin session detail — full config plus every check-in (GET /sessions/{id}).
+ *
+ * Status colours now come from lib/attendance-utils via SessionCheckInsTable
+ * rather than a local map, so member and admin views cannot label the same
+ * outcome differently.
+ */
 export function EventDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -132,44 +130,14 @@ export function EventDetailPage() {
       {/* Timeline */}
       <EventTimeline event={event} />
 
-      {/* Check-ins */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Check-ins ({records.length})</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {records.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No check-ins yet.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-muted-foreground">
-                    <th className="py-2 pr-4 font-medium">Member</th>
-                    <th className="py-2 pr-4 font-medium">Check-in time</th>
-                    <th className="py-2 pr-4 font-medium">Distance</th>
-                    <th className="py-2 pr-4 font-medium">GPS accuracy</th>
-                    <th className="py-2 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {records.map((r) => (
-                    <tr key={r.id} className="border-b last:border-0">
-                      <td className="py-2 pr-4">{r.member_name}</td>
-                      <td className="py-2 pr-4">{formatEventDateTime(r.check_in_time)}</td>
-                      <td className="py-2 pr-4">{Math.round(r.distance_meters)} m</td>
-                      <td className="py-2 pr-4">{Math.round(r.gps_accuracy_meters)} m</td>
-                      <td className="py-2">
-                        <Badge className={FINAL_STATUS_COLOR[r.final_status]}>{r.final_status}</Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {/* Check-ins — search, status filter, refresh and export */}
+      <SessionCheckInsTable
+        sessionId={event.id}
+        sessionTitle={event.title}
+        records={records}
+        onRefresh={() => eventQuery.refetch()}
+        isRefreshing={eventQuery.isFetching}
+      />
 
       {/* Metadata */}
       <Card>

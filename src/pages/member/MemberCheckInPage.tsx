@@ -5,6 +5,7 @@ import { useEvent } from '@/hooks/use-events'
 import { attendanceService } from '@/services/attendance-service'
 import { LocationCapture } from '@/components/attendance/LocationCapture'
 import { CameraCapture } from '@/components/attendance/CameraCapture'
+import { CheckInPreparation } from '@/components/attendance/CheckInPreparation'
 import { EmergencyTicketForm } from '@/components/tickets/EmergencyTicketForm'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,13 +13,27 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { FullPageSpinner } from '@/components/common/FullPageSpinner'
 import { PageHeader } from '@/pages/PageHeader'
 import { formatEventDate, formatEventTime } from '@/lib/event-utils'
-import { getCheckInStatusMessage, isCheckInAllowed } from '@/lib/attendance-utils'
+import { Badge } from '@/components/ui/badge'
+import {
+  formatAttendanceTime,
+  getAttendanceStatusColor,
+  getAttendanceStatusLabel,
+  getCheckInStatusMessage,
+  isCheckInAllowed,
+} from '@/lib/attendance-utils'
 import { getCheckInErrorMessage } from '@/lib/error-messages'
 import { useMutation } from '@tanstack/react-query'
 import type { ApiError } from '@/types/api'
 import type { AttendanceStatus, CheckInResponse, AttendanceRecord } from '@/types/attendance'
 
-type CheckInStep = 'location' | 'camera' | 'review' | 'success' | 'error'
+/**
+ * `prepare` comes first deliberately: the capture components request GPS as
+ * soon as they mount, so the consent/privacy screen has to gate them rather
+ * than follow them.
+ */
+type CheckInStep = 'prepare' | 'location' | 'camera' | 'review' | 'success' | 'error'
+
+const CAPTURE_STEPS = ['prepare', 'location', 'camera', 'review'] as const
 
 /**
  * Member check-in page (contract-compliant).
@@ -43,7 +58,7 @@ export function MemberCheckInPage() {
       attendanceService.checkIn(sessionId, latitude, longitude, accuracy, photoFile),
   })
 
-  const [step, setStep] = useState<CheckInStep>('location')
+  const [step, setStep] = useState<CheckInStep>('prepare')
   const [latitude, setLatitude] = useState<number | null>(null)
   const [longitude, setLongitude] = useState<number | null>(null)
   const [accuracy, setAccuracy] = useState<number | null>(null)
@@ -123,12 +138,66 @@ export function MemberCheckInPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-green-900">
               <CheckCircle className="h-5 w-5" />
-              Success
+              Check-in recorded
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-green-900">Outcome</span>
+              <Badge className={getAttendanceStatusColor(checkInResult.status)}>
+                {getAttendanceStatusLabel(checkInResult.status)}
+              </Badge>
+            </div>
+
             <p className="text-green-800">{checkInResult.message}</p>
+
+            {/* The backend explains WHY a check-in needs verification via
+                flag_reason (e.g. GPS_ACCURACY_TOO_LOW). Hiding it left the
+                member with an outcome and no reason for it. */}
+            {attendanceRecord.flag_reason && (
+              <Alert>
+                <AlertCircle className="h-4 w-4" aria-hidden="true" />
+                <AlertDescription>
+                  Reason from the organiser&apos;s system:{' '}
+                  <span className="font-medium">
+                    {attendanceRecord.flag_reason.replace(/_/g, ' ').toLowerCase()}
+                  </span>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {/* What was actually recorded — the member's own receipt. */}
+            <dl className="grid grid-cols-2 gap-3 rounded-lg border border-green-200 bg-white/60 p-3 text-sm">
+              <div>
+                <dt className="text-xs text-muted-foreground">Checked in at</dt>
+                <dd className="font-medium">
+                  {formatAttendanceTime(attendanceRecord.check_in_time)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Distance from venue</dt>
+                <dd className="font-medium">{Math.round(attendanceRecord.distance_meters)} m</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">GPS accuracy</dt>
+                <dd className="font-medium">
+                  ±{Math.round(attendanceRecord.gps_accuracy_meters)} m
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Reference</dt>
+                <dd className="font-mono text-xs">{attendanceRecord.id}</dd>
+              </div>
+            </dl>
+
             <div className="space-y-2 pt-4 border-t">
+              <Button
+                onClick={() => navigate('/member/attendance')}
+                variant="outline"
+                className="w-full"
+              >
+                View attendance history
+              </Button>
               <Button onClick={() => setShowEmergencyLeave(true)} variant="outline" className="w-full">
                 Request Emergency Leave (Optional)
               </Button>
@@ -157,6 +226,8 @@ export function MemberCheckInPage() {
             <p className="text-red-800">{checkInResult.message}</p>
             <Button
               onClick={() => {
+                // Back to capture, not to the notice: consent was already
+                // given this session, so repeating it would be friction.
                 setStep('location')
                 setLatitude(null)
                 setLongitude(null)
@@ -186,25 +257,41 @@ export function MemberCheckInPage() {
         description={`${formatEventDate(session.start_time)} • ${formatEventTime(session.start_time)}`}
       />
 
-      {!canCheckIn && (
+      {/* On the prepare step the eligibility warning is rendered inside
+          CheckInPreparation, so it is not repeated here. */}
+      {!canCheckIn && step !== 'prepare' && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>This session is not currently open for check-in.</AlertDescription>
         </Alert>
       )}
 
-      <div className="flex gap-2 justify-between text-sm">
-        {(['location', 'camera', 'review'] as const).map((s) => (
-          <div
-            key={s}
-            className={`flex-1 h-2 rounded-full transition-colors ${
-              ['location', 'camera', 'review'].indexOf(s) <= ['location', 'camera', 'review'].indexOf(step)
-                ? 'bg-primary'
-                : 'bg-muted'
-            }`}
-          />
-        ))}
-      </div>
+      <ol
+        className="flex gap-2 justify-between text-sm"
+        aria-label={`Check-in progress: step ${CAPTURE_STEPS.indexOf(step as (typeof CAPTURE_STEPS)[number]) + 1} of ${CAPTURE_STEPS.length}`}
+      >
+        {CAPTURE_STEPS.map((s) => {
+          const reached =
+            CAPTURE_STEPS.indexOf(s) <=
+            CAPTURE_STEPS.indexOf(step as (typeof CAPTURE_STEPS)[number])
+          return (
+            <li
+              key={s}
+              aria-current={s === step ? 'step' : undefined}
+              className={`h-2 flex-1 rounded-full transition-colors ${reached ? 'bg-primary' : 'bg-muted'}`}
+            />
+          )
+        })}
+      </ol>
+
+      {step === 'prepare' && (
+        <CheckInPreparation
+          session={session}
+          canCheckIn={canCheckIn}
+          onContinue={() => setStep('location')}
+          onCancel={() => navigate('/member/events')}
+        />
+      )}
 
       {step === 'location' && (
         <div className="space-y-4">
@@ -278,8 +365,17 @@ export function MemberCheckInPage() {
               </div>
 
               <div className="space-y-2 pt-4 border-t">
-                <Button onClick={handleCheckIn} disabled={!canCheckIn} className="w-full">
-                  {checkInMutation.isPending ? 'Submitting...' : 'Submit Check-In'}
+                {/* `isPending` must gate the button, not just its label: a
+                    double tap on a slow connection previously fired two
+                    check-ins, which the backend rejects as a duplicate and the
+                    member sees as a failure of a check-in that succeeded. */}
+                <Button
+                  onClick={handleCheckIn}
+                  disabled={!canCheckIn || checkInMutation.isPending}
+                  loading={checkInMutation.isPending}
+                  className="w-full"
+                >
+                  {checkInMutation.isPending ? 'Submitting…' : 'Submit Check-In'}
                 </Button>
                 <Button
                   variant="outline"
