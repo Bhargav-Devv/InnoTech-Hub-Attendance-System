@@ -20,6 +20,7 @@ const AdminReportingPage = lazy(() => import('@/pages/admin/AdminReportingPage')
 const AdminTicketsPage = lazy(() => import('@/pages/admin/AdminTicketsPage').then(m => ({ default: m.AdminTicketsPage })))
 const AdminActivityPage = lazy(() => import('@/pages/admin/AdminActivityPage').then(m => ({ default: m.AdminActivityPage })))
 const AdminActivityDetailPage = lazy(() => import('@/pages/admin/AdminActivityDetailPage').then(m => ({ default: m.AdminActivityDetailPage })))
+const AdminActivityEditPage = lazy(() => import('@/pages/admin/AdminActivityEditPage').then(m => ({ default: m.AdminActivityEditPage })))
 const AdminActivityCreatePage = lazy(() => import('@/pages/admin/AdminActivityCreatePage').then(m => ({ default: m.AdminActivityCreatePage })))
 const AdminReviewQueuePage = lazy(() => import('@/pages/admin/AdminReviewQueuePage').then(m => ({ default: m.AdminReviewQueuePage })))
 const AdminActivityReviewPage = lazy(() => import('@/pages/admin/AdminActivityReviewPage').then(m => ({ default: m.AdminActivityReviewPage })))
@@ -96,6 +97,7 @@ export function AppRoutes() {
               <Route path="/admin/activities" element={<AdminActivityPage />} />
               <Route path="/admin/activities/new" element={<AdminActivityCreatePage />} />
               <Route path="/admin/activities/:id" element={<AdminActivityDetailPage />} />
+              <Route path="/admin/activities/:id/edit" element={<AdminActivityEditPage />} />
               <Route path="/admin/review-queue" element={<AdminReviewQueuePage />} />
               <Route path="/admin/submissions/:assignmentId/review" element={<AdminActivityReviewPage />} />
               <Route path="/admin/templates" element={<TemplateManagementPage />} />

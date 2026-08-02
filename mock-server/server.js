@@ -41,6 +41,22 @@ const users = [
 
 const activities = [
   {
+    id: 'act-draft',
+    title: 'Draft: Registration Desk Setup',
+    description: 'Lay out badges and signage before doors open.',
+    category: 'event_support',
+    priority: 'medium',
+    status: 'draft',
+    estimated_hours: 2,
+    created_by: 'user-1',
+    created_by_name: 'Admin User',
+    created_date: '2026-08-01T09:00:00Z',
+    start_date: '2026-08-12T08:00:00Z',
+    due_date: '2026-08-12T10:00:00Z',
+    instructions: 'Collect the badge box from the store cupboard first.',
+    success_criteria: ['Desk staffed', 'Signage visible from entrance'],
+  },
+  {
     id: 'act-1',
     title: 'Community Cleanup Event',
     description: 'Monthly neighborhood cleanup activity',
@@ -226,6 +242,26 @@ app.post('/activities', (req, res) => {
   };
   activities.push(newActivity);
   res.status(201).json(newActivity);
+});
+
+// PATCH /activities/:id — update. The real backend restricts this to drafts;
+// mirrored here so the client's canEdit guard is exercised against the same
+// rule rather than passing locally and failing in production.
+app.patch('/activities/:id', (req, res) => {
+  const activity = activities.find((a) => a.id === req.params.id);
+  if (!activity) {
+    return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Activity not found' } });
+  }
+  if (activity.status !== 'draft') {
+    return res.status(409).json({
+      error: {
+        code: 'ACTIVITY_NOT_EDITABLE',
+        message: 'Only draft activities can be edited.',
+      },
+    });
+  }
+  Object.assign(activity, req.body, { id: activity.id, status: activity.status });
+  res.json(activity);
 });
 
 // Assignments
