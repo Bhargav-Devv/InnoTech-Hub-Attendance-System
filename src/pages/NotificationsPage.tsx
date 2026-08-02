@@ -21,11 +21,18 @@ import {
   getNotificationLink,
   getNotificationMeta,
   getNotificationStatusColor,
-  getNotificationTypeLabel,
 } from '@/lib/notification-utils'
+import {
+  getNotificationCategory,
+  getNotificationCategoryLabel,
+  NOTIFICATION_CATEGORIES,
+  type NotificationCategory,
+} from '@/lib/notification-categories'
 import type { Notification, NotificationStatus } from '@/types/notification'
 
 type StatusFilter = 'all' | 'UNREAD' | 'READ'
+type CategoryFilter = 'all' | NotificationCategory
+type GroupMode = 'date' | 'category'
 
 const STATUS_FILTERS: { label: string; value: StatusFilter }[] = [
   { label: 'All', value: 'all' },
@@ -33,18 +40,8 @@ const STATUS_FILTERS: { label: string; value: StatusFilter }[] = [
   { label: 'Read', value: 'READ' },
 ]
 
-const TYPE_OPTIONS = [
-  'all',
-  'CHECK_IN',
-  'CHECK_OUT',
-  'LEFT_BOUNDARY',
-  'RETURNED',
-  'EMERGENCY',
-  'BLOCKED',
-  'SYSTEM',
-] as const
-
-const GROUP_ORDER = ['Today', 'Yesterday', 'Earlier'] as const
+const DATE_GROUP_ORDER = ['Today', 'Yesterday', 'Earlier'] as const
+const CATEGORY_GROUP_ORDER = NOTIFICATION_CATEGORIES.map((c) => c.value)
 
 const selectClass =
   'flex h-9 rounded-md border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
@@ -61,30 +58,45 @@ export function NotificationsPage() {
   const { toast } = useToast()
 
   const [status, setStatus] = useState<StatusFilter>('all')
-  const [type, setType] = useState<string>('all')
+  const [category, setCategory] = useState<CategoryFilter>('all')
   const [search, setSearch] = useState('')
+  const [groupMode, setGroupMode] = useState<GroupMode>('date')
 
+  // Only status is a server-side filter — the contract's `type=` filter matches
+  // a single raw type, which cannot express a category that spans several. So
+  // category is applied client-side against the status-filtered list.
   const query = useNotifications({
     status: status === 'all' ? undefined : (status as NotificationStatus),
-    type: type === 'all' ? undefined : type,
   })
   const markRead = useMarkNotificationRead()
   const markAll = useMarkAllNotificationsRead()
 
-  // Filter (client search) + sort (newest first) + group by recency.
-  const groups = useMemo(() => {
+  // Filter (category + client search) → sort (newest first) → group.
+  const { list, byGroup, groupOrder } = useMemo(() => {
     const q = search.trim().toLowerCase()
-    const list = (query.data ?? [])
+    const filtered = (query.data ?? [])
+      .filter((n) => category === 'all' || getNotificationCategory(n.type) === category)
       .filter((n) => !q || n.title.toLowerCase().includes(q) || n.message.toLowerCase().includes(q))
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
 
-    const byGroup: Record<string, Notification[]> = { Today: [], Yesterday: [], Earlier: [] }
-    for (const n of list) byGroup[getNotificationDateGroup(n.created_at)].push(n)
-    return { list, byGroup }
-  }, [query.data, search])
+    const buckets: Record<string, Notification[]> = {}
+    if (groupMode === 'date') {
+      for (const label of DATE_GROUP_ORDER) buckets[label] = []
+      for (const n of filtered) buckets[getNotificationDateGroup(n.created_at)].push(n)
+      return { list: filtered, byGroup: buckets, groupOrder: DATE_GROUP_ORDER as readonly string[] }
+    }
+
+    // Group by category, in the canonical category order.
+    for (const n of filtered) {
+      const key = getNotificationCategoryLabel(getNotificationCategory(n.type))
+      ;(buckets[key] ??= []).push(n)
+    }
+    const order = CATEGORY_GROUP_ORDER.map(getNotificationCategoryLabel)
+    return { list: filtered, byGroup: buckets, groupOrder: order }
+  }, [query.data, search, category, groupMode])
 
   const unreadCount = (query.data ?? []).filter((n) => n.status === 'UNREAD').length
-  const isFiltered = search.trim() !== '' || status !== 'all' || type !== 'all'
+  const isFiltered = search.trim() !== '' || status !== 'all' || category !== 'all'
 
   function handleMarkAll() {
     markAll.mutate(undefined, {
@@ -121,15 +133,26 @@ export function NotificationsPage() {
           ))}
           <select
             className={selectClass}
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-            aria-label="Filter by type"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as CategoryFilter)}
+            aria-label="Filter by category"
           >
-            {TYPE_OPTIONS.map((t) => (
-              <option key={t} value={t}>
-                {t === 'all' ? 'All types' : getNotificationTypeLabel(t)}
+            <option value="all">All categories</option>
+            {NOTIFICATION_CATEGORIES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
               </option>
             ))}
+          </select>
+
+          <select
+            className={selectClass}
+            value={groupMode}
+            onChange={(e) => setGroupMode(e.target.value as GroupMode)}
+            aria-label="Group notifications by"
+          >
+            <option value="date">Group by date</option>
+            <option value="category">Group by category</option>
           </select>
         </div>
 
@@ -166,7 +189,7 @@ export function NotificationsPage() {
           <AlertCircle className="h-4 w-4" aria-hidden="true" />
           <AlertDescription>Failed to load notifications. Please try again.</AlertDescription>
         </Alert>
-      ) : groups.list.length === 0 ? (
+      ) : list.length === 0 ? (
         <div className="rounded-lg border border-dashed p-12 text-center">
           <Bell className="mx-auto mb-3 h-8 w-8 text-muted-foreground" aria-hidden="true" />
           <p className="text-sm text-muted-foreground">
@@ -175,13 +198,15 @@ export function NotificationsPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          {GROUP_ORDER.filter((g) => groups.byGroup[g].length > 0).map((groupName) => (
+          {groupOrder
+            .filter((groupName) => (byGroup[groupName]?.length ?? 0) > 0)
+            .map((groupName) => (
             <section key={groupName} className="space-y-2">
               <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {groupName}
               </h2>
               <ul className="space-y-2">
-                {groups.byGroup[groupName].map((n) => {
+                {byGroup[groupName].map((n) => {
                   const meta = getNotificationMeta(n.type)
                   const Icon = meta.icon
                   const unread = n.status === 'UNREAD'

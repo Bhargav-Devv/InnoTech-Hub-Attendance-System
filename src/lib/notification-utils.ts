@@ -2,11 +2,17 @@ import {
   AlertTriangle,
   Bell,
   CalendarClock,
+  CalendarX,
+  CheckCircle2,
+  ClipboardCheck,
+  ClipboardList,
   Info,
+  ListChecks,
   LogIn,
   LogOut,
   MapPin,
   MapPinOff,
+  Megaphone,
   ShieldAlert,
   WifiOff,
   type LucideIcon,
@@ -35,11 +41,23 @@ const TYPE_META: Record<string, TypeMeta> = {
   EVENT_REMINDER: { label: 'Reminder', icon: CalendarClock },
   CHECK_IN_SUCCESS: { label: 'Check-in', icon: LogIn },
   CHECK_OUT_SUCCESS: { label: 'Check-out', icon: LogOut },
-  EMERGENCY_APPROVED: { label: 'Emergency approved', icon: AlertTriangle },
+  EMERGENCY_APPROVED: { label: 'Emergency approved', icon: CheckCircle2 },
   EMERGENCY_REJECTED: { label: 'Emergency rejected', icon: AlertTriangle },
   VOLUNTEER_LEFT: { label: 'Left boundary', icon: MapPinOff },
   GPS_DISCONNECTED: { label: 'GPS lost', icon: WifiOff },
-  GENERAL: { label: 'General', icon: Info },
+  GENERAL: { label: 'Announcement', icon: Megaphone },
+  ANNOUNCEMENT: { label: 'Announcement', icon: Megaphone },
+  // Event lifecycle
+  EVENT_CREATED: { label: 'Event', icon: CalendarClock },
+  EVENT_UPDATED: { label: 'Event updated', icon: CalendarClock },
+  EVENT_CANCELLED: { label: 'Event cancelled', icon: CalendarX },
+  EVENT_STARTING: { label: 'Event starting', icon: CalendarClock },
+  REMINDER: { label: 'Reminder', icon: CalendarClock },
+  // Activity layer
+  ACTIVITY_ASSIGNED: { label: 'Activity assigned', icon: ClipboardList },
+  ACTIVITY_COMPLETED: { label: 'Activity completed', icon: CheckCircle2 },
+  ACTIVITY_VERIFIED: { label: 'Activity verified', icon: ClipboardCheck },
+  ACTIVITY_NEEDS_CHANGES: { label: 'Changes requested', icon: ListChecks },
 }
 
 /** Icon + label for a notification type; unknown types fall back to a bell. */
@@ -96,11 +114,30 @@ export function getNotificationLink(type: string, role: 'admin' | 'member' | und
     case 'EMERGENCY':
     case 'EMERGENCY_APPROVED':
     case 'EMERGENCY_REJECTED':
+      // Emergency tickets are event-scoped (/admin/events/:id/tickets) and the
+      // notification payload carries no event id, so the admin cannot be deep-
+      // linked to the ticket — the dashboard is the closest reachable target.
+      // A member sees the outcome on their attendance page.
       return isAdmin ? '/admin' : '/member/attendance'
     case 'EVENT_REMINDER':
-      return isAdmin ? '/admin/events' : '/member'
+    case 'EVENT_CREATED':
+    case 'EVENT_UPDATED':
+    case 'EVENT_CANCELLED':
+    case 'EVENT_STARTING':
+    case 'REMINDER':
+      return isAdmin ? '/admin/events' : '/member/events'
+    case 'ACTIVITY_ASSIGNED':
+    case 'ACTIVITY_COMPLETED':
+    case 'ACTIVITY_VERIFIED':
+    case 'ACTIVITY_NEEDS_CHANGES':
+      // Admin lands on the review queue; a member on their own assignments.
+      return isAdmin ? '/admin/review-queue' : '/member/my-activities'
     case 'BLOCKED':
       return isAdmin ? '/admin' : '/member'
+    case 'GENERAL':
+    case 'ANNOUNCEMENT':
+    case 'SYSTEM':
+      return isAdmin ? '/admin/notifications' : '/member/notifications'
     default:
       return isAdmin ? '/admin/notifications' : '/member/notifications'
   }

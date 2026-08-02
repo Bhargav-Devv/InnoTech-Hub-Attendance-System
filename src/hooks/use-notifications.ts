@@ -5,6 +5,7 @@ import { notificationService } from '@/services/notification-service'
 import { useAuth } from '@/hooks/use-auth'
 import { useToast } from '@/components/ui/toast'
 import { getNotificationLink } from '@/lib/notification-utils'
+import { isCriticalNotification } from '@/lib/notification-categories'
 import type { ApiError } from '@/types/api'
 import type { Notification, NotificationFilters } from '@/types/notification'
 
@@ -53,9 +54,14 @@ export function useNotificationToaster(): number {
     const fresh = data.filter((n) => !seenIds.current!.has(n.id))
     fresh.slice(0, 3).forEach((n) => {
       const link = getNotificationLink(n.type, user?.role)
+      const critical = isCriticalNotification(n.type)
       toast({
         title: n.title,
         description: n.message,
+        // Action-required notifications stay until dismissed and read as
+        // urgent; routine ones fade after the default timeout.
+        persistent: critical,
+        variant: critical ? 'destructive' : 'default',
         onClick: link ? () => navigate(link) : undefined,
       })
     })

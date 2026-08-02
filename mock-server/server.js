@@ -802,6 +802,91 @@ app.get('/reports/attendance.xlsx', (req, res) => {
   res.send(Buffer.from(body, 'utf-8'));
 });
 
+// ---------------------------------------------------------------------------
+// Notifications — per API_contract.md → Notifications.
+// Responses use the { success, message, data } envelope. Server-side filters:
+// status and type. A spread of types so the client's category mapping, filter
+// and grouping are all exercisable.
+// ---------------------------------------------------------------------------
+function isoMinutesAgo(mins) {
+  return new Date(Date.now() - mins * 60 * 1000).toISOString();
+}
+
+const notifications = [
+  {
+    id: 'ntf-1',
+    type: 'CHECK_IN',
+    title: 'Checked in',
+    message: 'You checked in to Beach Cleanup Drive.',
+    status: 'READ',
+    created_at: isoMinutesAgo(30),
+  },
+  {
+    id: 'ntf-2',
+    type: 'EVENT_REMINDER',
+    title: 'Session starts soon',
+    message: 'Food Distribution starts in 2 hours.',
+    status: 'UNREAD',
+    created_at: isoMinutesAgo(60),
+  },
+  {
+    id: 'ntf-3',
+    type: 'ACTIVITY_ASSIGNED',
+    title: 'New activity assigned',
+    message: 'You have been assigned "Registration Desk Setup".',
+    status: 'UNREAD',
+    created_at: isoMinutesAgo(90),
+  },
+  {
+    id: 'ntf-4',
+    type: 'EMERGENCY_APPROVED',
+    title: 'Emergency leave approved',
+    message: 'Your emergency leave request was approved.',
+    status: 'READ',
+    created_at: isoMinutesAgo(60 * 26),
+  },
+  {
+    id: 'ntf-5',
+    type: 'BLOCKED',
+    title: 'Participation blocked',
+    message: 'An administrator has blocked your participation. Contact the organiser.',
+    status: 'UNREAD',
+    created_at: isoMinutesAgo(60 * 30),
+  },
+  {
+    id: 'ntf-6',
+    type: 'SYSTEM',
+    title: 'Scheduled maintenance',
+    message: 'The system will be briefly unavailable tonight.',
+    status: 'READ',
+    created_at: isoMinutesAgo(60 * 50),
+  },
+];
+
+app.get('/notifications', (req, res) => {
+  const { status, type } = req.query;
+  let list = notifications;
+  if (status) list = list.filter((n) => n.status === status);
+  if (type) list = list.filter((n) => n.type === type);
+  res.json({ success: true, message: 'ok', data: list });
+});
+
+app.patch('/notifications/read-all', (req, res) => {
+  notifications.forEach((n) => {
+    if (n.status === 'UNREAD') n.status = 'READ';
+  });
+  res.json({ success: true, message: 'All marked read' });
+});
+
+app.patch('/notifications/:id/read', (req, res) => {
+  const notification = notifications.find((n) => n.id === req.params.id);
+  if (!notification) {
+    return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Notification not found' } });
+  }
+  notification.status = 'READ';
+  res.json({ success: true, message: 'Marked read' });
+});
+
 // Catch-all for unimplemented endpoints
 app.all('*', (req, res) => {
   console.log(`Unimplemented endpoint: ${req.method} ${req.path}`);

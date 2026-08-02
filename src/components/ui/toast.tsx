@@ -16,6 +16,12 @@ interface ToastOptions {
   description?: string
   variant?: ToastVariant
   durationMs?: number
+  /**
+   * When true the toast does not auto-dismiss and must be closed manually.
+   * Use for notifications that require action (a blocked account, a rejected
+   * request) where a vanishing toast is the wrong medium.
+   */
+  persistent?: boolean
   /** Optional click handler (e.g. navigate). Dismisses the toast after firing. */
   onClick?: () => void
 }
@@ -60,7 +66,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       // Keep at most 4 toasts visible at once.
       setToasts((prev) => [...prev.slice(-3), { ...opts, id }])
-      timers.current[id] = setTimeout(() => dismiss(id), opts.durationMs ?? 5000)
+      // A persistent toast has no auto-dismiss timer — it stays until the user
+      // (or its onClick) closes it.
+      if (!opts.persistent) {
+        timers.current[id] = setTimeout(() => dismiss(id), opts.durationMs ?? 5000)
+      }
     },
     [dismiss],
   )
