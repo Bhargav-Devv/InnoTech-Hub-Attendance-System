@@ -1,152 +1,270 @@
-import { useParams } from 'react-router-dom'
-import { useState } from 'react'
-import { AlertCircle, RefreshCw, CheckCircle, Clock, AlertTriangle } from 'lucide-react'
-import { useEventMonitoring, useMonitoringSummary } from '@/hooks/use-monitoring'
+import { useMemo, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle,
+  Clock,
+  HelpCircle,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react'
+import { usePresenceMonitoring } from '@/hooks/use-monitoring'
+import { useEvent } from '@/hooks/use-events'
 import { PageHeader } from '@/pages/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { FullPageSpinner } from '@/components/common/FullPageSpinner'
 import { ParticipantPresenceCard } from '@/components/monitoring/ParticipantPresenceCard'
 import { PresenceTimeline } from '@/components/monitoring/PresenceTimeline'
-import { useMonitoringTimeline } from '@/hooks/use-monitoring'
 import { formatPresenceDuration } from '@/lib/monitoring-utils'
+import type { MonitoringHealth } from '@/lib/presence-aggregation'
+import type { ParticipantPresence } from '@/types/monitoring'
+
+const HEALTH_STYLE: Record<MonitoringHealth, { label: string; className: string }> = {
+  healthy: { label: 'Healthy', className: 'bg-green-100 text-green-800' },
+  warning: { label: 'Needs attention', className: 'bg-amber-100 text-amber-800' },
+  critical: { label: 'Critical', className: 'bg-red-100 text-red-800' },
+}
 
 /**
- * Administrator presence monitoring page.
- * Displays real-time participant presence during active events.
+ * Administrator presence monitoring.
+ *
+ * All three views (counts, groups, timeline) come from a single presence poll —
+ * see usePresenceMonitoring. The session's own record is fetched separately for
+ * its name and scheduled window; that is different data, not a duplicate poll,
+ * and it is cached rather than polled.
  */
 export function AdminMonitoringPage() {
   const { eventId } = useParams<{ eventId: string }>()
   const [activeTab, setActiveTab] = useState<'overview' | 'timeline' | 'details'>('overview')
+  const [search, setSearch] = useState('')
 
-  const monitoringQuery = useEventMonitoring(eventId ?? null, true)
-  const summaryQuery = useMonitoringSummary(eventId ?? null)
-  const timelineQuery = useMonitoringTimeline(eventId ?? null)
+  const eventQuery = useEvent(eventId ?? null)
+  const session = eventQuery.data
 
-  const isLoading = monitoringQuery.isLoading || summaryQuery.isLoading
-  const isError = monitoringQuery.isError || summaryQuery.isError
+  const {
+    monitoring,
+    summary,
+    timeline,
+    alerts,
+    health,
+    isPending,
+    isError,
+    isFetching,
+    hasData,
+    lastUpdatedAt,
+    refresh,
+  } = usePresenceMonitoring(eventId ?? null, {
+    eventName: session?.title,
+    startTime: session?.start_time,
+    endTime: session?.end_time,
+    staleAfterSeconds: session?.gps_update_interval
+      ? session.gps_update_interval * 3
+      : undefined,
+  })
 
-  if (isLoading) {
-    return <FullPageSpinner label="Loading monitoring data..." />
-  }
+  const filterParticipants = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    return (people: ParticipantPresence[]) =>
+      term ? people.filter((p) => p.user_name.toLowerCase().includes(term)) : people
+  }, [search])
 
-  if (isError || !eventId) {
+  if (!eventId) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Monitoring" description="Unable to load monitoring data." />
+        <PageHeader title="Monitoring" description="No session selected." />
         <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>Failed to load monitoring information. Please try again.</AlertDescription>
+          <AlertCircle className="h-4 w-4" aria-hidden="true" />
+          <AlertDescription>A session id is required to monitor presence.</AlertDescription>
         </Alert>
       </div>
     )
   }
 
-  if (!monitoringQuery.data) {
+  // Only block on the very first load. Once data exists it stays on screen
+  // through later failures — a live dashboard that blanks on a dropped poll is
+  // worse than one showing a clearly-timestamped previous reading.
+  if (isPending && !hasData) {
+    return <FullPageSpinner label="Loading monitoring data…" />
+  }
+
+  if (isError && !hasData) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Monitoring" description="Event not found." />
+        <BackToSession eventId={eventId} />
+        <PageHeader title="Monitoring" description="Unable to load monitoring data." />
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            <span>Failed to load presence information.</span>
+            <Button variant="outline" size="sm" onClick={refresh}>
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
       </div>
     )
   }
 
-  const monitoring = monitoringQuery.data
-  const summary = summaryQuery.data
-  // TODO: Backend should provide health status and event progress
-  // For now, using placeholder calculations until backend is ready
-  const health: 'healthy' | 'warning' | 'critical' = 'healthy'
+  if (!monitoring || !summary) return null
 
   const progressPercent = monitoring.expected_duration_seconds
     ? Math.min((monitoring.elapsed_seconds / monitoring.expected_duration_seconds) * 100, 100)
     : 0
 
+  const groups = [
+    {
+      key: 'present',
+      title: 'Present',
+      icon: CheckCircle,
+      tone: 'text-green-600',
+      people: summary.present,
+      empty: 'No participants currently inside the boundary.',
+    },
+    {
+      key: 'temporarily_absent',
+      title: 'Temporarily outside',
+      icon: Clock,
+      tone: 'text-amber-600',
+      people: summary.temporarily_absent,
+      empty: 'Nobody is outside the boundary.',
+    },
+    {
+      key: 'awaiting_action',
+      title: 'Awaiting action',
+      icon: AlertTriangle,
+      tone: 'text-red-600',
+      people: summary.awaiting_action,
+      empty: 'No participants need attention.',
+    },
+    {
+      key: 'completed',
+      title: 'Completed',
+      icon: CheckCircle,
+      tone: 'text-blue-600',
+      people: summary.completed,
+      empty: 'No participants have completed yet.',
+    },
+  ] as const
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <PageHeader title={`Monitoring: ${monitoring.event_name}`} description={`Event ID: ${monitoring.event_id}`} />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => monitoringQuery.manualRefresh()}
-          disabled={monitoringQuery.isLoading}
-        >
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
-        </Button>
+      <BackToSession eventId={eventId} />
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <PageHeader
+          title={`Monitoring: ${monitoring.event_name}`}
+          description="Live presence during the session. The backend decides every attendance outcome."
+        />
+        <div className="flex items-center gap-3">
+          <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+            {isFetching
+              ? 'Updating…'
+              : lastUpdatedAt
+                ? `Updated ${lastUpdatedAt.toLocaleTimeString()}`
+                : ''}
+          </p>
+          <Button variant="outline" size="sm" onClick={refresh} disabled={isFetching}>
+            <RefreshCw
+              className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            Refresh
+          </Button>
+        </div>
       </div>
 
-      {/* Alerts */}
-      {monitoring.monitoring_alerts && monitoring.monitoring_alerts.length > 0 && (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>
-            <div className="space-y-1">
-              {monitoring.monitoring_alerts.map((alert, i) => (
-                <p key={i}>{alert}</p>
-              ))}
-            </div>
+      {/* A failed poll while data is on screen: warn, keep the data. */}
+      {isError && hasData && (
+        <Alert variant="warning">
+          <AlertCircle className="h-4 w-4" aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            <span>
+              Could not refresh presence data. Showing the last successful reading
+              {lastUpdatedAt ? ` from ${lastUpdatedAt.toLocaleTimeString()}` : ''}.
+            </span>
+            <Button variant="outline" size="sm" onClick={refresh}>
+              Retry
+            </Button>
           </AlertDescription>
         </Alert>
       )}
 
-      {/* Event Progress */}
+      {/* Derived alerts — an empty list genuinely means nothing needs attention. */}
+      {alerts.length > 0 && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" aria-hidden="true" />
+          <AlertDescription>
+            <ul className="space-y-1">
+              {alerts.map((alert) => (
+                <li key={alert}>{alert}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Progress */}
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Event Progress</CardTitle>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Session progress</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Elapsed Time</span>
-              <span className="font-medium">{formatPresenceDuration(monitoring.elapsed_seconds)}</span>
-            </div>
-            <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
-              <div
-                className="bg-primary h-full transition-all"
-                style={{ width: `${Math.min(progressPercent, 100)}%` }}
-              />
-            </div>
-            {monitoring.expected_duration_seconds && (
-              <p className="text-xs text-muted-foreground">
-                {progressPercent.toFixed(0)}% of estimated duration
-              </p>
-            )}
+        <CardContent className="space-y-2">
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Elapsed</span>
+            <span className="font-medium">
+              {formatPresenceDuration(monitoring.elapsed_seconds)}
+            </span>
           </div>
+          <div
+            className="h-2 w-full overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-valuenow={Math.round(progressPercent)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Session progress"
+          >
+            <div className="h-full bg-primary transition-all" style={{ width: `${progressPercent}%` }} />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {monitoring.expected_duration_seconds
+              ? `${progressPercent.toFixed(0)}% of the scheduled duration`
+              : 'Scheduled duration unavailable.'}
+          </p>
         </CardContent>
       </Card>
 
-      {/* Statistics Cards */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="rounded-lg border bg-card p-4">
-          <div className="text-sm font-medium text-muted-foreground">Total</div>
-          <div className="text-2xl font-bold">{monitoring.total_participants}</div>
-        </div>
-        <div className="rounded-lg border bg-card p-4">
-          <div className="text-sm font-medium text-muted-foreground">Present</div>
-          <div className="text-2xl font-bold text-green-600">{monitoring.present_count}</div>
-        </div>
-        <div className="rounded-lg border bg-card p-4">
-          <div className="text-sm font-medium text-muted-foreground">Absent</div>
-          <div className="text-2xl font-bold text-red-600">{monitoring.absent_count}</div>
-        </div>
-        <div className="rounded-lg border bg-card p-4">
-          <div className="text-sm font-medium text-muted-foreground">Completed</div>
-          <div className="text-2xl font-bold text-blue-600">{monitoring.completed_count}</div>
-        </div>
+      {/* Counts */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+        <StatTile label="Participants" value={monitoring.total_participants} />
+        <StatTile label="Present" value={monitoring.present_count} accent="text-green-600" />
+        <StatTile label="Outside" value={monitoring.absent_count} accent="text-amber-600" />
+        <StatTile
+          label="Awaiting action"
+          value={monitoring.awaiting_action_count}
+          accent="text-red-600"
+        />
+        <StatTile label="Completed" value={monitoring.completed_count} accent="text-blue-600" />
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b">
+      <div className="flex gap-2 border-b" role="tablist" aria-label="Monitoring views">
         {(['overview', 'timeline', 'details'] as const).map((tab) => (
           <button
             key={tab}
+            role="tab"
+            aria-selected={activeTab === tab}
             onClick={() => setActiveTab(tab)}
             className={`px-4 py-2 text-sm font-medium transition-colors ${
               activeTab === tab
-                ? 'text-primary border-b-2 border-primary -mb-[2px]'
+                ? '-mb-[2px] border-b-2 border-primary text-primary'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -155,149 +273,126 @@ export function AdminMonitoringPage() {
         ))}
       </div>
 
-      {/* Overview Tab */}
-      {activeTab === 'overview' && summary && (
-        <div className="grid gap-6 md:grid-cols-2">
-          {/* Present */}
-          <div>
-            <h3 className="font-semibold mb-3 flex items-center gap-2">
-              <CheckCircle className="h-5 w-5 text-green-600" />
-              Present ({summary.present.length})
-            </h3>
-            <div className="grid gap-2">
-              {summary.present.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No participants currently present.</p>
-              ) : (
-                summary.present.map((p) => (
-                  <ParticipantPresenceCard
-                    key={p.user_id}
-                    presence={p}
-                    showAction={false}
-                  />
-                ))
+      {activeTab === 'overview' && (
+        <div className="space-y-4">
+          <div className="flex flex-col gap-2 sm:max-w-sm">
+            <Label htmlFor="participant-search">Search participants</Label>
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                id="participant-search"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by name…"
+                className="pl-8"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear participant search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
               )}
             </div>
           </div>
 
-          {/* Temporarily Absent */}
-          <div>
-            <h3 className="font-semibold mb-3 flex items-center gap-2">
-              <Clock className="h-5 w-5 text-yellow-600" />
-              Temporarily Absent ({summary.temporarily_absent.length})
-            </h3>
-            <div className="grid gap-2">
-              {summary.temporarily_absent.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No temporarily absent participants.</p>
-              ) : (
-                summary.temporarily_absent.map((p) => (
-                  <ParticipantPresenceCard
-                    key={p.user_id}
-                    presence={p}
-                    showAction={false}
-                  />
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Awaiting Action */}
-          <div>
-            <h3 className="font-semibold mb-3 flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-red-600" />
-              Awaiting Action ({summary.awaiting_action.length})
-            </h3>
-            <div className="grid gap-2">
-              {summary.awaiting_action.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No participants awaiting action.</p>
-              ) : (
-                summary.awaiting_action.map((p) => (
-                  <ParticipantPresenceCard
-                    key={p.user_id}
-                    presence={p}
-                    showAction={false}
-                  />
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Completed */}
-          <div>
-            <h3 className="font-semibold mb-3 flex items-center gap-2">
-              <CheckCircle className="h-5 w-5 text-blue-600" />
-              Completed ({summary.completed.length})
-            </h3>
-            <div className="grid gap-2">
-              {summary.completed.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No completed participants.</p>
-              ) : (
-                summary.completed.slice(0, 5).map((p) => (
-                  <ParticipantPresenceCard
-                    key={p.user_id}
-                    presence={p}
-                    showAction={false}
-                  />
-                ))
-              )}
-              {summary.completed.length > 5 && (
-                <p className="text-xs text-muted-foreground p-2">
-                  +{summary.completed.length - 5} more...
-                </p>
-              )}
-            </div>
+          <div className="grid gap-6 md:grid-cols-2">
+            {groups.map((group) => {
+              const people = filterParticipants([...group.people])
+              return (
+                <section key={group.key} aria-label={group.title}>
+                  <h3 className="mb-3 flex items-center gap-2 font-semibold">
+                    <group.icon className={`h-5 w-5 ${group.tone}`} aria-hidden="true" />
+                    {group.title} ({people.length})
+                  </h3>
+                  <div className="grid gap-2">
+                    {people.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        {search ? 'No matching participants.' : group.empty}
+                      </p>
+                    ) : (
+                      people.map((p) => (
+                        <ParticipantPresenceCard key={p.user_id} presence={p} showAction={false} />
+                      ))
+                    )}
+                  </div>
+                </section>
+              )
+            })}
           </div>
         </div>
       )}
 
-      {/* Timeline Tab */}
-      {activeTab === 'timeline' && timelineQuery.data && (
+      {activeTab === 'timeline' && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Presence Timeline</CardTitle>
+            <CardTitle className="text-base">Presence timeline</CardTitle>
           </CardHeader>
           <CardContent>
-            <PresenceTimeline
-              events={timelineQuery.data.data}
-              maxItems={15}
-              isLoading={timelineQuery.isLoading}
-            />
+            <PresenceTimeline events={timeline} maxItems={20} showLoadMore isLoading={isFetching} />
           </CardContent>
         </Card>
       )}
 
-      {/* Details Tab */}
       {activeTab === 'details' && (
-        <div className="grid gap-4 text-sm">
-          <div className="rounded-lg border bg-card p-4 space-y-2">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Event ID</span>
-              <span className="font-mono">{monitoring.event_id}</span>
+        <Card>
+          <CardContent className="space-y-2 pt-6 text-sm">
+            <DetailRow label="Session ID" value={monitoring.event_id} mono />
+            <DetailRow label="Status" value={monitoring.status} />
+            <div className="flex justify-between gap-4">
+              <span className="text-muted-foreground">Monitoring health</span>
+              <Badge className={HEALTH_STYLE[health].className}>{HEALTH_STYLE[health].label}</Badge>
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Status</span>
-              <Badge variant="outline">{monitoring.status}</Badge>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Health</span>
-              <Badge
-                className={
-                  health === 'healthy'
-                    ? 'bg-green-100 text-green-800'
-                    : health === 'warning'
-                      ? 'bg-yellow-100 text-yellow-800'
-                      : 'bg-red-100 text-red-800'
-                }
-              >
-                {health.charAt(0).toUpperCase() + health.slice(1)}
-              </Badge>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Last Sync</span>
-              <span>{new Date(monitoring.last_sync_time).toLocaleTimeString()}</span>
-            </div>
-          </div>
-        </div>
+            <DetailRow
+              label="Last update"
+              value={lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString() : 'Never'}
+            />
+            <DetailRow label="Presence records" value={String(timeline.length)} />
+            <p className="flex items-start gap-2 border-t pt-3 text-xs text-muted-foreground">
+              <HelpCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Health is derived from the presence records above — participants who stop reporting
+              raise it to Needs attention or Critical. It is an operational hint, not an attendance
+              decision.
+            </p>
+          </CardContent>
+        </Card>
       )}
+    </div>
+  )
+}
+
+function BackToSession({ eventId }: { eventId: string }) {
+  return (
+    <Button asChild variant="ghost" size="sm" className="gap-2">
+      <Link to={`/admin/events/${eventId}`}>
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        Back to session
+      </Link>
+    </Button>
+  )
+}
+
+function StatTile({ label, value, accent }: { label: string; value: number; accent?: string }) {
+  return (
+    <div className="rounded-lg border bg-card p-4">
+      <p className="text-sm font-medium text-muted-foreground">{label}</p>
+      <p className={`text-2xl font-bold ${accent ?? ''}`}>{value}</p>
+    </div>
+  )
+}
+
+function DetailRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <span className="text-muted-foreground">{label}</span>
+      <span className={mono ? 'font-mono text-xs' : 'font-medium'}>{value}</span>
     </div>
   )
 }

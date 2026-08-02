@@ -1,5 +1,5 @@
-import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Timer, AlertCircle } from 'lucide-react'
+import { Link, useParams, useNavigate } from 'react-router-dom'
+import { ArrowLeft, CalendarDays, FileBarChart, Radio, Timer, AlertCircle } from 'lucide-react'
 import { useEvent } from '@/hooks/use-events'
 import { useCloseEvent } from '@/hooks/use-event-mutation'
 import { Button } from '@/components/ui/button'
@@ -60,9 +60,28 @@ export function EventDetailPage() {
 
   return (
     <div className="space-y-6">
-      {/* Nav + close */}
-      <div className="flex items-center justify-between border-b pb-4">
+      {/* Nav + actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-4">
         <BackBar onBack={() => navigate('/admin/events')} />
+        <div className="flex flex-wrap gap-2">
+          {/* The monitoring route existed but nothing linked to it, so live
+              presence was unreachable from the UI. */}
+          <Button asChild variant="outline" size="sm">
+            <Link to={`/admin/events/${event.id}/monitoring`}>
+              <Radio className="mr-2 h-4 w-4" aria-hidden="true" />
+              Live monitoring
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link to={`/admin/events/${event.id}/report`}>
+              <FileBarChart className="mr-2 h-4 w-4" aria-hidden="true" />
+              Report
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex justify-end">
         {event.status === 'open' && (
           <Button
             variant="destructive"

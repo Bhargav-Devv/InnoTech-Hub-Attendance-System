@@ -6,6 +6,7 @@ import { attendanceService } from '@/services/attendance-service'
 import { LocationCapture } from '@/components/attendance/LocationCapture'
 import { CameraCapture } from '@/components/attendance/CameraCapture'
 import { CheckInPreparation } from '@/components/attendance/CheckInPreparation'
+import { PresenceReporter } from '@/components/attendance/PresenceReporter'
 import { EmergencyTicketForm } from '@/components/tickets/EmergencyTicketForm'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -131,6 +132,13 @@ export function MemberCheckInPage() {
       )
     }
 
+    // Presence reporting starts only after a successful check-in, and only
+    // while the session is still open — there is nothing to report once it has
+    // closed, and continuing would be tracking without purpose.
+    const shouldReportPresence =
+      checkInResult.status !== 'rejected' &&
+      isCheckInAllowed(session.start_time, session.end_time, session.grace_period_minutes)
+
     return (
       <div className="space-y-6">
         <PageHeader title="Check-In Submitted" description={session.title} />
@@ -207,6 +215,15 @@ export function MemberCheckInPage() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Feeds the organiser's live monitoring, and shows the member that it
+            is happening. */}
+        {shouldReportPresence && (
+          <PresenceReporter
+            attendanceId={attendanceRecord.id}
+            intervalSeconds={session.gps_update_interval}
+          />
+        )}
       </div>
     )
   }

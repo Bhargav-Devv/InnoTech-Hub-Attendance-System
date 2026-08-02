@@ -524,6 +524,115 @@ app.get('/attendance/history', (req, res) => {
   ]);
 });
 
+// ---------------------------------------------------------------------------
+// Presence monitoring — per API_contract.md:
+//   POST /presence/location       GPS heartbeat from a member's device
+//   GET  /presence?event_id=      presence events for a session
+//   GET  /presence/{attendanceId} presence history for one attendance record
+// There is deliberately no aggregate endpoint, matching the real contract.
+// ---------------------------------------------------------------------------
+
+// attendance_id -> session id, so /presence can filter by event.
+const attendanceToSession = {
+  'att-1': 'sess-1',
+  'att-2': 'sess-1',
+  'att-3': 'sess-3',
+};
+
+const attendanceToName = {
+  'att-1': 'John Member',
+  'att-2': 'Jane Volunteer',
+  'att-3': 'John Member',
+};
+
+// Seeded so the dashboard has something to show before any live heartbeat.
+const presenceEvents = [
+  {
+    id: 'pres-1',
+    attendance_id: 'att-1',
+    status: 'CHECK_IN',
+    inside_boundary: true,
+    captured_at: isoAt(0, 9),
+    latitude: 12.9716,
+    longitude: 77.5946,
+    accuracy: 6,
+    provider: 'gps',
+  },
+  {
+    id: 'pres-2',
+    attendance_id: 'att-1',
+    status: 'PRESENCE_OK',
+    inside_boundary: true,
+    captured_at: new Date(Date.now() - 60 * 1000).toISOString(),
+    latitude: 12.9717,
+    longitude: 77.5947,
+    accuracy: 8,
+    provider: 'gps',
+  },
+  {
+    id: 'pres-3',
+    attendance_id: 'att-2',
+    status: 'LEFT',
+    inside_boundary: false,
+    captured_at: new Date(Date.now() - 120 * 1000).toISOString(),
+    latitude: 12.98,
+    longitude: 77.6,
+    accuracy: 25,
+    provider: 'network',
+  },
+];
+
+let presenceSequence = presenceEvents.length;
+
+function withNames(events) {
+  return events.map((e) => ({ ...e, user_name: attendanceToName[e.attendance_id] }));
+}
+
+app.post('/presence/location', (req, res) => {
+  const { attendance_id, latitude, longitude, accuracy, provider, captured_at } = req.body || {};
+  if (!attendance_id) {
+    return res
+      .status(422)
+      .json({ error: { code: 'VALIDATION_ERROR', message: 'attendance_id is required' } });
+  }
+
+  presenceSequence += 1;
+  const event = {
+    id: `pres-${presenceSequence}`,
+    attendance_id,
+    // A real backend decides this from the session boundary; the mock accepts
+    // the reading and marks it inside so the dashboard has a live datapoint.
+    status: 'PRESENCE_OK',
+    inside_boundary: true,
+    captured_at: captured_at || new Date().toISOString(),
+    latitude,
+    longitude,
+    accuracy,
+    provider: provider || 'gps',
+  };
+  presenceEvents.push(event);
+  res.status(201).json(event);
+});
+
+app.get('/presence', (req, res) => {
+  const { event_id, volunteer_id } = req.query;
+  let events = presenceEvents;
+
+  if (event_id) {
+    events = events.filter((e) => attendanceToSession[e.attendance_id] === event_id);
+  }
+  if (volunteer_id) {
+    events = events.filter((e) => e.attendance_id === volunteer_id);
+  }
+
+  res.json({ success: true, data: withNames(events) });
+});
+
+app.get('/presence/:attendanceId', (req, res) => {
+  const events = presenceEvents.filter((e) => e.attendance_id === req.params.attendanceId);
+  res.json({ success: true, data: withNames(events) });
+});
+
 // GET /reports/attendance.xlsx?session_id= — per-session attendance export.
 // Returns a real (if minimal) file so the client download path is exercisable;
 // the production backend generates the actual workbook.

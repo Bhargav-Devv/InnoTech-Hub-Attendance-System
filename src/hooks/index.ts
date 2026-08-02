@@ -121,11 +121,11 @@ export { useGeolocation } from './use-geolocation'
 export { usePendingEvidenceQuery } from './use-offline-state'
 export { useSynchronization, useAutoSyncOnConnect, useSyncTrigger } from './use-synchronization'
 export {
-  useEventMonitoring,
-  useMonitoringSummary,
-  useMonitoringTimeline,
+  usePresenceMonitoring,
   useParticipantPresenceHistory,
+  MONITORING_REFRESH_INTERVAL,
 } from './use-monitoring'
+export { usePresenceHeartbeat } from './use-presence-heartbeat'
 export {
   useNotifications,
   useUnreadNotifications,

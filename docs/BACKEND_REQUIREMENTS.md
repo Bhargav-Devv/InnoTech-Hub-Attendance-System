@@ -215,6 +215,51 @@ splits attendance records across two ids and corrupts reporting.
 
 ---
 
+---
+
+## 9. Attendance completion (check-out)
+
+**Why not here.** The roadmap's "Attendance Completion" and "Attendance Summary"
+sections describe a member ending their attendance and seeing check-out
+details. `API_contract.md` defines no such endpoint: attendance exposes only
+`POST /attendance/check-in` and `GET /attendance/history`. The contract moved
+early departure to the Emergency Tickets module, so a member can *request
+leave* but cannot *check out*.
+
+This is a roadmap-versus-contract conflict rather than missing frontend work.
+Building a "Check out" button would produce a control with nothing to call.
+
+**Current behaviour.** Attendance ends when the session closes or the session's
+`auto_timeout_minutes` elapses — both decided server-side. The member's
+check-in receipt shows the recorded outcome, and presence heartbeats stop when
+the session leaves its check-in window.
+
+**Required backend change (if check-out is genuinely wanted).**
+- `POST /attendance/{id}/check-out` accepting the same GPS + photo evidence as
+  check-in, returning the completed record with both timestamps.
+- Reject a check-out for an attendance record that is not currently active.
+- Decide, and document, whether a check-out outside the boundary is refused or
+  flagged — the same question check-in already answers with `flag_reason`.
+
+**Frontend already prepared.**
+- `PresenceReporter` / `usePresenceHeartbeat` already stop reporting when the
+  session leaves its window, which is the state a check-out would also produce.
+- The check-in receipt UI (outcome badge, timestamps, distance, accuracy,
+  `flag_reason`) is reusable verbatim for a check-out summary.
+
+**Contract.**
+```http
+POST /attendance/{attendance_id}/check-out
+→ 200 { "id": "...", "check_in_time": "...", "check_out_time": "...",
+        "final_status": "present", "flag_reason": null }
+→ 409 { "error": { "code": "ATTENDANCE_NOT_ACTIVE", "message": "..." } }
+```
+
+**Gain.** A precise departure time rather than an inferred one, which is what
+makes hours-served reporting defensible.
+
+---
+
 ## Priority
 
 | # | Item | Priority |
@@ -227,3 +272,4 @@ splits attendance records across two ids and corrupts reporting.
 | 6 | Expiry / revocation | Medium |
 | 7 | Server aggregation | Medium (scale) |
 | 8 | Session update endpoint | Medium (data quality) |
+| 9 | Attendance check-out | Medium (roadmap/contract conflict — needs a decision) |
