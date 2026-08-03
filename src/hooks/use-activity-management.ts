@@ -164,6 +164,19 @@ export function useActivityAssignments(activityId: string | undefined) {
 }
 
 /**
+ * Members the backend deems eligible to assign to an activity.
+ * Fetched on demand (e.g. only when the assignment dialog opens).
+ */
+export function useEligibleVolunteers(activityId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['activities', 'eligible-volunteers', activityId],
+    queryFn: () => activityManagementService.getEligibleVolunteers(activityId!),
+    enabled: !!activityId && enabled,
+    staleTime: 30000,
+  })
+}
+
+/**
  * Fetch progress tracking for an activity.
  */
 export function useActivityProgress(activityId: string | undefined) {

@@ -162,6 +162,23 @@ export const activityManagementService = {
   },
 
   /**
+   * GET /activities/{id}/eligible-volunteers
+   * Members the backend considers assignable to this activity. The backend
+   * decides eligibility (role, availability, block status) — the client only
+   * displays the list and never invents members. Tolerates either a bare array
+   * or a { data } envelope.
+   */
+  async getEligibleVolunteers(
+    activityId: string,
+  ): Promise<Array<{ id: string; name: string; email: string }>> {
+    const { data } = await api.get<unknown>(`/activities/${activityId}/eligible-volunteers`)
+    const list = Array.isArray(data)
+      ? data
+      : ((data as { data?: unknown })?.data ?? [])
+    return (Array.isArray(list) ? list : []) as Array<{ id: string; name: string; email: string }>
+  },
+
+  /**
    * POST /activities/{id}/assignments
    * Assign a volunteer to an activity (admin only).
    *

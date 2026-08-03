@@ -220,6 +220,50 @@ describe('ticketService', () => {
   })
 })
 
+describe('activityManagementService', () => {
+  it('lists eligible volunteers from the activity endpoint', async () => {
+    const { activityManagementService } = await import('./activity-management-service')
+    mockedApi.get.mockResolvedValue(
+      envelope([{ id: 'u2', name: 'John', email: 'j@x.c' }]),
+    )
+
+    const result = await activityManagementService.getEligibleVolunteers('a1')
+
+    expect(mockedApi.get).toHaveBeenCalledWith('/activities/a1/eligible-volunteers')
+    expect(result).toEqual([{ id: 'u2', name: 'John', email: 'j@x.c' }])
+  })
+
+  it('tolerates a bare array (no envelope) and a malformed body', async () => {
+    const { activityManagementService } = await import('./activity-management-service')
+
+    mockedApi.get.mockResolvedValue({ data: [{ id: 'u1', name: 'A', email: 'a@x.c' }] })
+    expect(await activityManagementService.getEligibleVolunteers('a1')).toHaveLength(1)
+
+    mockedApi.get.mockResolvedValue({ data: null })
+    expect(await activityManagementService.getEligibleVolunteers('a1')).toEqual([])
+  })
+
+  it('posts a bulk assignment and returns the created/failed/errors result', async () => {
+    const { activityManagementService } = await import('./activity-management-service')
+    mockedApi.post.mockResolvedValue({
+      data: {
+        created: [{ id: 'as1' }],
+        failed: ['u2'],
+        errors: [{ user_id: 'u2', reason: 'already assigned' }],
+      },
+    })
+
+    const result = await activityManagementService.assignMultipleVolunteers('a1', ['u1', 'u2'])
+
+    expect(mockedApi.post).toHaveBeenCalledWith(
+      '/activities/a1/assignments/bulk',
+      expect.objectContaining({ user_ids: ['u1', 'u2'] }),
+    )
+    expect(result.created).toHaveLength(1)
+    expect(result.errors[0].reason).toBe('already assigned')
+  })
+})
+
 describe('authService', () => {
   it('logs in via POST /auth/login and validates the response', async () => {
     const { authService } = await import('./auth-service')

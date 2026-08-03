@@ -15,6 +15,7 @@ import {
   usePublishActivity,
   useCancelActivity,
   useArchiveActivity,
+  useEligibleVolunteers,
 } from '@/hooks/use-activity-management'
 import {
   getActivityStatusLabel,
@@ -48,6 +49,8 @@ export function AdminActivityDetailPage() {
   const publishMutation = usePublishActivity(activityId || '')
   const cancelMutation = useCancelActivity(activityId || '')
   const archiveMutation = useArchiveActivity(activityId || '')
+  // Only fetch the eligible-volunteer list once the assignment dialog is open.
+  const eligibleVolunteersQuery = useEligibleVolunteers(activityId, showBulkAssignment)
 
   if (!activityId) {
     return (
@@ -460,14 +463,7 @@ export function AdminActivityDetailPage() {
           activityId={activityId || ''}
           activityTitle={activity.title}
           existingAssignments={activity.assignments}
-          availableMembers={[
-            // Mock data - in real implementation, fetch from API
-            { id: 'user-1', name: 'Alice Johnson', email: 'alice@example.com' },
-            { id: 'user-2', name: 'Bob Smith', email: 'bob@example.com' },
-            { id: 'user-3', name: 'Charlie Davis', email: 'charlie@example.com' },
-            { id: 'user-4', name: 'Diana Wilson', email: 'diana@example.com' },
-            { id: 'user-5', name: 'Eve Martinez', email: 'eve@example.com' },
-          ]}
+          availableMembers={eligibleVolunteersQuery.data ?? []}
           onClose={() => setShowBulkAssignment(false)}
           onSuccess={() => {
             setShowBulkAssignment(false)

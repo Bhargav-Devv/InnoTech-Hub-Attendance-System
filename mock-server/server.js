@@ -244,6 +244,49 @@ app.post('/activities', (req, res) => {
   res.status(201).json(newActivity);
 });
 
+// GET /activities/:id/eligible-volunteers — members the backend allows to be
+// assigned. The frontend never invents this list; it displays what is returned.
+app.get('/activities/:id/eligible-volunteers', (req, res) => {
+  res.json({
+    success: true,
+    data: [
+      { id: 'user-2', name: 'John Member', email: 'member@example.com' },
+      { id: 'user-3', name: 'Jane Volunteer', email: 'jane@example.com' },
+    ],
+  });
+});
+
+// POST /activities/:id/assignments/bulk — bulk assign, with a partial-failure
+// shape. Here, a member who is already assigned is reported as a conflict.
+app.post('/activities/:id/assignments/bulk', (req, res) => {
+  const userIds = (req.body && req.body.user_ids) || [];
+  const activityId = req.params.id;
+  const alreadyAssigned = new Set(
+    assignments.filter((a) => a.activity_id === activityId).map((a) => a.assigned_to_user_id),
+  );
+
+  const created = [];
+  const failed = [];
+  const errors = [];
+  for (const userId of userIds) {
+    if (alreadyAssigned.has(userId)) {
+      failed.push(userId);
+      errors.push({ user_id: userId, reason: 'Member is already assigned to this activity.' });
+      continue;
+    }
+    const assignment = {
+      id: `assign-${assignments.length + created.length + 1}`,
+      activity_id: activityId,
+      assigned_to_user_id: userId,
+      status: 'pending',
+      assigned_date: new Date().toISOString(),
+    };
+    assignments.push(assignment);
+    created.push(assignment);
+  }
+  res.status(201).json({ created, failed, errors });
+});
+
 // PATCH /activities/:id — update. The real backend restricts this to drafts;
 // mirrored here so the client's canEdit guard is exercised against the same
 // rule rather than passing locally and failing in production.
