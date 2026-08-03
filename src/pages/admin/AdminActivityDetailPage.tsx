@@ -28,6 +28,7 @@ import {
   canCancel,
   canArchive,
 } from '@/lib/activity-utils'
+import { isApiError } from '@/lib/api'
 import { BulkAssignmentDialog } from '@/components/BulkAssignmentDialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -129,8 +130,29 @@ export function AdminActivityDetailPage() {
     }
   }
 
+  // A lifecycle action the backend rejected — e.g. an invalid state transition
+  // (409). Previously these were only logged, so the button appeared to do
+  // nothing; now the reason is shown to the administrator.
+  const lifecycleError =
+    (publishMutation.isError && publishMutation.error) ||
+    (cancelMutation.isError && cancelMutation.error) ||
+    (archiveMutation.isError && archiveMutation.error) ||
+    (deleteMutation.isError && deleteMutation.error) ||
+    null
+
   return (
     <div className="space-y-6">
+      {lifecycleError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" aria-hidden="true" />
+          <AlertDescription>
+            {isApiError(lifecycleError)
+              ? lifecycleError.message
+              : 'That action could not be completed. Please try again.'}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
