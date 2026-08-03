@@ -108,6 +108,7 @@ export function AdminActivityPage() {
 
             {/* Status Filter */}
             <select
+              aria-label="Filter by status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value)
@@ -126,6 +127,7 @@ export function AdminActivityPage() {
 
             {/* Priority Filter */}
             <select
+              aria-label="Filter by priority"
               value={priorityFilter}
               onChange={(e) => {
                 setPriorityFilter(e.target.value)
@@ -142,6 +144,7 @@ export function AdminActivityPage() {
 
             {/* Category Filter */}
             <select
+              aria-label="Filter by category"
               value={categoryFilter}
               onChange={(e) => {
                 setCategoryFilter(e.target.value)

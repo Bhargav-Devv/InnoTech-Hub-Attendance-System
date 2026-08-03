@@ -316,9 +316,10 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false }:
                   size="icon"
                   onClick={() => handleRemoveCorner(index)}
                   disabled={disabled}
+                  aria-label={`Remove corner ${index + 1}`}
                   className="text-destructive hover:text-destructive"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </div>
             </CardContent>

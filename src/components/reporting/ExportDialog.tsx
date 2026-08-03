@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertCircle, Download } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
@@ -42,6 +42,16 @@ export function ExportDialog({
     },
   })
 
+  // Escape closes the dialog, the keyboard equivalent of Cancel / backdrop click.
+  useEffect(() => {
+    if (!open) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose?.()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
   if (!open) return null
 
   const formats: { value: ReportFormat; label: string; description: string }[] = [
@@ -50,10 +60,23 @@ export function ExportDialog({
   ]
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-md rounded-lg border bg-card text-card-foreground shadow-lg">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      // Backdrop click dismisses, matching the Cancel button.
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-dialog-title"
+        className="w-full max-w-md rounded-lg border bg-card text-card-foreground shadow-lg"
+        // Stop clicks inside the panel from reaching the dismiss-on-backdrop handler.
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="border-b p-6">
-          <h2 className="text-lg font-semibold">Export attendance report</h2>
+          <h2 id="export-dialog-title" className="text-lg font-semibold">
+            Export attendance report
+          </h2>
           <p className="mt-1 text-sm text-muted-foreground">Choose a format and download.</p>
         </div>
 

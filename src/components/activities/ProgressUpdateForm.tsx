@@ -153,6 +153,7 @@ export function ProgressUpdateForm({
               Status <span className="text-red-600">*</span>
             </label>
             <select
+              aria-label="Progress status"
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value as typeof status)

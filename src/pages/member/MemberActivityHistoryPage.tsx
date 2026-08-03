@@ -68,6 +68,7 @@ export function MemberActivityHistoryPage() {
                 Category
               </label>
               <select
+                aria-label="Filter by category"
                 value={selectedCategory || 'all'}
                 onChange={(e) => {
                   setSelectedCategory(e.target.value === 'all' ? null : e.target.value)

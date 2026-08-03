@@ -141,6 +141,7 @@ export function AdminReviewQueuePage() {
               <p className="text-sm font-medium text-gray-700 mb-2">Sort by</p>
               <div className="flex gap-2">
                 <select
+                  aria-label="Sort submissions by"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as 'submission_date' | 'due_date')}
                   className="px-3 py-2 border border-gray-300 rounded text-sm"

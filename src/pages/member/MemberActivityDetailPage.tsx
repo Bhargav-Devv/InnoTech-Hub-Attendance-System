@@ -508,6 +508,7 @@ export function MemberActivityDetailPage() {
                     />
                     <div className="flex gap-2">
                       <select
+                        aria-label="Progress status"
                         value={progressStatus}
                         onChange={(e) =>
                           setProgressStatus(

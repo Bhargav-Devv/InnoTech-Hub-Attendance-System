@@ -111,6 +111,7 @@ export function MemberActivityPage() {
             <div>
               <label className="block text-sm font-medium mb-2">Category</label>
               <select
+                aria-label="Filter by category"
                 value={category}
                 onChange={(e) => {
                   setCategory((e.target.value as ActivityCategory) || '')
@@ -131,6 +132,7 @@ export function MemberActivityPage() {
             <div>
               <label className="block text-sm font-medium mb-2">Priority</label>
               <select
+                aria-label="Filter by priority"
                 value={priority}
                 onChange={(e) => {
                   setPriority((e.target.value as ActivityPriority) || '')
