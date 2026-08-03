@@ -887,6 +887,84 @@ app.patch('/notifications/:id/read', (req, res) => {
   res.json({ success: true, message: 'Marked read' });
 });
 
+// ---------------------------------------------------------------------------
+// Emergency tickets — per API_contract.md → Emergency Tickets.
+// Responses use the { success, message, data } envelope.
+// ---------------------------------------------------------------------------
+const tickets = [
+  {
+    id: 'tkt-1',
+    attendance_id: 'att-1',
+    event_id: 'sess-1',
+    user_id: 'user-2',
+    volunteer_name: 'John Member',
+    reason: 'Family emergency',
+    description: 'Need to leave to collect a sick child.',
+    status: 'PENDING',
+    created_at: isoMinutesAgo(20),
+  },
+  {
+    id: 'tkt-2',
+    attendance_id: 'att-2',
+    event_id: 'sess-1',
+    user_id: 'user-3',
+    volunteer_name: 'Jane Volunteer',
+    reason: 'Feeling unwell',
+    description: 'Severe headache.',
+    status: 'PENDING',
+    created_at: isoMinutesAgo(45),
+  },
+];
+
+app.get('/tickets', (req, res) => {
+  const { status } = req.query;
+  const list = status ? tickets.filter((t) => t.status === status) : tickets;
+  res.json({ success: true, message: 'ok', data: list });
+});
+
+app.get('/tickets/:id', (req, res) => {
+  const ticket = tickets.find((t) => t.id === req.params.id);
+  if (!ticket) {
+    return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Ticket not found' } });
+  }
+  res.json({ success: true, message: 'ok', data: ticket });
+});
+
+app.post('/tickets/:id/approve', (req, res) => {
+  const ticket = tickets.find((t) => t.id === req.params.id);
+  if (!ticket) {
+    return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Ticket not found' } });
+  }
+  ticket.status = 'APPROVED';
+  res.json({ success: true, message: 'Approved' });
+});
+
+app.post('/tickets/:id/reject', (req, res) => {
+  const ticket = tickets.find((t) => t.id === req.params.id);
+  if (!ticket) {
+    return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Ticket not found' } });
+  }
+  ticket.status = 'REJECTED';
+  res.json({ success: true, message: 'Rejected' });
+});
+
+// Activity submissions awaiting review (admin) — { items, total, skip, limit }.
+app.get('/admin/submissions', (req, res) => {
+  const items = [
+    {
+      id: 'assign-1',
+      activity_id: 'act-1',
+      activity_title: 'Community Cleanup Event',
+      assigned_to_user_id: 'user-2',
+      status: 'submitted',
+      review_status: 'pending',
+      submission_date: isoMinutesAgo(120),
+      activity: { id: 'act-1', title: 'Community Cleanup Event' },
+    },
+  ];
+  res.json({ items, total: items.length, skip: 0, limit: 20 });
+});
+
 // Catch-all for unimplemented endpoints
 app.all('*', (req, res) => {
   console.log(`Unimplemented endpoint: ${req.method} ${req.path}`);
