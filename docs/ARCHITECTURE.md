@@ -16,7 +16,7 @@ services/                   Endpoint shapes. One module per API domain.
         ↓
 lib/api.ts                  The ONLY HTTP client. Auth, timeout, retry, errors.
         ↓
-lib/validation/             Runtime contract enforcement at the boundary.
+lib/api-validation/         Runtime contract enforcement at the boundary.
 ```
 
 **Rule:** no component or hook may call `axios`/`fetch` directly. Everything
@@ -46,11 +46,25 @@ apply uniformly and in one place.
 | `auth/token-storage.ts` | Pluggable credential strategies (memory / localStorage / cookie) |
 | `authz/permissions.ts` | Capability catalog and role→permission map |
 | `http/retry.ts` | Retry policy: idempotent-only, jittered backoff, `Retry-After` |
-| `validation/` | Zod schemas + `parseResponse` boundary enforcement |
+| `api-validation/` | Zod schemas + `parseResponse` boundary enforcement |
 | `observability/` | Error-reporting / analytics / metrics abstractions (no-op by default) |
 | `evidence/file-validation.ts` | Upload type/size/count/duration/duplicate rules |
 | `db/offline-db.ts` | IndexedDB store for offline evidence (holds real Blobs) |
 | `logger.ts` | Level-gated logging with production redaction |
+| `download.ts` | Blob → file download (deferred URL revoke) + export filenames |
+| `motion.ts` | Shared Framer Motion presets; `<MotionConfig reducedMotion="user">` |
+
+Pure, unit-tested **derivation** modules — logic kept out of components and
+services so it is testable without a network or a React tree:
+
+| Module | Derives |
+|---|---|
+| `event-filters.ts` | Event list search / status / date filter / sort / paginate |
+| `event-detail-utils.ts` | Boundary corners + area, attendance summary, event timeline |
+| `attendance-filters.ts` | Attendance record search / status filter / sort |
+| `presence-aggregation.ts` | Raw `/presence` events → monitoring summary, timeline, alerts, health |
+| `notification-categories.ts` | Raw notification types → 7 human categories + criticality |
+| `report-filters.ts` | Volunteer / event report table search |
 
 ## Data flow
 
@@ -99,11 +113,38 @@ submissions?", not "is this user an admin?".
 
 ## Offline evidence
 
-Capture while offline writes the **actual file Blob** to IndexedDB. On
-reconnect, `useSynchronization` rebuilds `File` objects and uploads them through
-the same multipart path used online, then deletes **only** the records the
-server confirmed — identified by explicit `synced_ids`, never by positional
-guessing off a count.
+Capture while offline writes the **actual file Blob** to IndexedDB (persisted as
+an `ArrayBuffer` — Blob-in-IndexedDB is unreliable in WebKit). On reconnect,
+`useSynchronization` rebuilds `File` objects and uploads them through the same
+multipart path used online, then deletes **only** the records the server
+confirmed — identified by explicit `synced_ids`, never by positional guessing
+off a count.
+
+## Presence monitoring
+
+The contract exposes only raw presence events (`GET /presence`) and no aggregate
+endpoint. `usePresenceMonitoring` fetches that list **once** and derives all
+three views (counts, participant groups, timeline) plus alerts and a health
+indicator via `presence-aggregation.ts` — replacing three hooks that each
+re-fetched the same payload. The member's device feeds it through
+`usePresenceHeartbeat` (`POST /presence/location`), which samples location on an
+interval and is surfaced to the member so it is never covert.
+
+## Reporting
+
+`AdminReportingHubPage` surfaces the four report endpoints (events, attendance,
+presence, volunteers) as tabs. Every figure is backend-generated; the client
+computes no authoritative statistic. Export is synchronous
+(`GET /reports/export`) via `useReportExport` + `downloadBlob` — the downloaded
+file is the backend's bytes, never a client re-serialisation.
+
+## Notifications
+
+Raw notification `type` strings map to seven human categories
+(`notification-categories.ts`), which drive the center's filter and grouping.
+`useNotificationToaster` polls unread, suppresses the first-load backlog, toasts
+only genuinely new arrivals, and raises action-required types (blocked, rejected
+leave, changes requested) as **persistent** toasts rather than ones that vanish.
 
 ## Performance
 
@@ -118,7 +159,22 @@ guessing off a count.
 
 - `use-activity-management.ts` (~912 lines) and `activity-management-service.ts`
   (~876) should be split by concern. Deferred: ~40 import sites, low defect risk.
-- `monitoring-service.ts` aggregates presence client-side; needs a server
-  aggregate endpoint to scale (`BACKEND_REQUIREMENTS.md` §7).
-- Runtime response validation covers auth, events, attendance, evidence, and
-  notifications. Activity/template/reporting services still rely on cast types.
+- Presence is aggregated client-side (by design, in `presence-aggregation.ts`)
+  because the contract has no aggregate endpoint; a server one would let a large
+  event scale — see `BACKEND_REQUIREMENTS.md` §7.
+- Runtime response validation covers auth, events, attendance, evidence,
+  notifications and reporting. Activity/template services still rely on cast
+  types.
+- Some activity pages use hardcoded `gray-*` colours instead of design tokens.
+- Several items require the backend and are unbuildable here — cookie auth,
+  server-side authorization, upload scanning, rate limiting, session update,
+  attendance check-out. All are specified in `BACKEND_REQUIREMENTS.md`.
+
+## Testing
+
+638 tests (Vitest + React Testing Library) across utilities, hooks, services,
+route guards and components. `npm run verify` runs typecheck + lint + tests.
+There is **no** automated end-to-end harness (Playwright/Cypress); complete
+member/admin journeys and real-backend integration were verified manually in the
+browser, not automated. A `mock-server/` Express app provides contract-shaped
+responses for local development and browser verification.

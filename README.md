@@ -57,6 +57,7 @@ the failure mode this prevents.
 | [Backend requirements](docs/BACKEND_REQUIREMENTS.md) | What only the server can fix, and the contracts prepared for it |
 | [Security](SECURITY.md) | Token storage, CSP, reporting |
 | [Modernization roadmap](docs/MODERNIZATION_ROADMAP.md) | Audit remediation plan and status |
+| [Changelog](CHANGELOG.md) | What changed, grouped by roadmap section |
 
 ## Security posture (read before relying on the UI)
 
