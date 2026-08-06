@@ -321,12 +321,19 @@ export function useUpdateActivity(activityId: string) {
 
 /**
  * Delete an activity.
+ * 
+ * @deprecated This hook uses an endpoint NOT in the API Contract and will be removed.
+ * The API Contract does not support DELETE /activities/{id}.
+ * Use archive (useArchiveActivity) or cancel (useCancelActivity) functionality instead.
  */
 export function useDeleteActivity() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (activityId: string) => activityManagementService.deleteActivity(activityId),
+    mutationFn: (activityId: string) => {
+      logger.warn('useDeleteActivity is deprecated - not in API Contract. Use useArchiveActivity or useCancelActivity instead.')
+      return activityManagementService.deleteActivity(activityId)
+    },
     onSuccess: () => {
       // Invalidate lists to refetch
       queryClient.invalidateQueries({ queryKey: activityKeys.lists() })

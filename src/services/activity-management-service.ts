@@ -14,6 +14,7 @@
  */
 
 import { api } from '@/lib/api'
+import { logger } from '@/lib/logger'
 import type {
   Activity,
   CreateActivityRequest,
@@ -91,9 +92,14 @@ export const activityManagementService = {
    * DELETE /activities/{id}
    * Delete an activity (admin only, usually only draft activities).
    *
+   * @deprecated This endpoint is NOT in the API Contract and will be removed.
+   * The API Contract does not support deleting activities.
+   * Use archive or cancel functionality instead.
+   *
    * @param activityId - Activity ID
    */
   async deleteActivity(activityId: string): Promise<void> {
+    logger.warn('deleteActivity is deprecated - not in API Contract. Use archive or cancel instead.')
     await api.delete(`/activities/${activityId}`)
   },
 

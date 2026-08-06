@@ -8,10 +8,10 @@
 
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { AlertCircle, Edit2, Archive, Trash2, CheckCircle, XCircle, Loader2, Users } from 'lucide-react'
+import { AlertCircle, Edit2, Archive, CheckCircle, XCircle, Loader2, Users } from 'lucide-react'
 import {
   useActivity,
-  useDeleteActivity,
+  // useDeleteActivity, // REMOVED: Not in API Contract - use useArchiveActivity or useCancelActivity
   usePublishActivity,
   useCancelActivity,
   useArchiveActivity,
@@ -40,12 +40,12 @@ export function AdminActivityDetailPage() {
   const { id: activityId } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
-  const [confirmAction, setConfirmAction] = useState<'cancel' | 'archive' | 'delete' | null>(null)
+  const [confirmAction, setConfirmAction] = useState<'cancel' | 'archive' | null>(null)
   const [showBulkAssignment, setShowBulkAssignment] = useState(false)
 
   // All hooks must be called unconditionally at the top
   const { data: activity, isLoading, error, refetch } = useActivity(activityId)
-  const deleteMutation = useDeleteActivity()
+  // const deleteMutation = useDeleteActivity() // REMOVED: Not in API Contract
   const publishMutation = usePublishActivity(activityId || '')
   const cancelMutation = useCancelActivity(activityId || '')
   const archiveMutation = useArchiveActivity(activityId || '')
@@ -108,10 +108,7 @@ export function AdminActivityDetailPage() {
     setShowConfirmDialog(true)
   }
 
-  const handleDeleteClick = () => {
-    setConfirmAction('delete')
-    setShowConfirmDialog(true)
-  }
+  // handleDeleteClick REMOVED: Delete not in API Contract
 
   const handleConfirmAction = async () => {
     try {
@@ -122,10 +119,7 @@ export function AdminActivityDetailPage() {
         case 'archive':
           await archiveMutation.mutateAsync({})
           break
-        case 'delete':
-          await deleteMutation.mutateAsync(activityId)
-          navigate('/admin/activities')
-          break
+        // 'delete' case REMOVED: Not in API Contract
       }
       setShowConfirmDialog(false)
     } catch (error) {
@@ -140,7 +134,7 @@ export function AdminActivityDetailPage() {
     (publishMutation.isError && publishMutation.error) ||
     (cancelMutation.isError && cancelMutation.error) ||
     (archiveMutation.isError && archiveMutation.error) ||
-    (deleteMutation.isError && deleteMutation.error) ||
+    // deleteMutation removed - not in API Contract
     null
 
   return (
@@ -403,21 +397,7 @@ export function AdminActivityDetailPage() {
             Archive
           </Button>
         )}
-        {isEditable && (
-          <Button
-            variant="outline"
-            onClick={handleDeleteClick}
-            className="text-red-600 hover:text-red-700 ml-auto"
-            disabled={deleteMutation.isPending}
-          >
-            {deleteMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin mr-2" />
-            ) : (
-              <Trash2 className="h-4 w-4 mr-2" />
-            )}
-            Delete
-          </Button>
-        )}
+        {/* Delete button REMOVED: Delete endpoint not in API Contract - use Archive or Cancel instead */}
       </div>
 
       {/* Confirmation Dialog */}
@@ -428,15 +408,12 @@ export function AdminActivityDetailPage() {
               <CardTitle>
                 {confirmAction === 'cancel' && 'Cancel Activity?'}
                 {confirmAction === 'archive' && 'Archive Activity?'}
-                {confirmAction === 'delete' && 'Delete Activity?'}
               </CardTitle>
               <p className="text-sm text-gray-600 mt-2">
                 {confirmAction === 'cancel' &&
                   'This will cancel the activity and mark all active assignments as cancelled.'}
                 {confirmAction === 'archive' &&
                   'This will move the activity to archive status.'}
-                {confirmAction === 'delete' &&
-                  'This action cannot be undone. The activity will be permanently deleted.'}
               </p>
             </CardHeader>
             <CardContent className="flex gap-2 justify-end">
@@ -450,7 +427,7 @@ export function AdminActivityDetailPage() {
                 className="bg-red-600 hover:bg-red-700"
                 onClick={handleConfirmAction}
               >
-                {confirmAction === 'delete' ? 'Delete' : 'Confirm'}
+                Confirm
               </Button>
             </CardContent>
           </Card>

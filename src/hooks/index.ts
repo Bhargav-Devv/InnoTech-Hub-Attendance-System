@@ -58,7 +58,7 @@ export {
   useActivityTemplate,
   useCreateActivity,
   useUpdateActivity,
-  useDeleteActivity,
+  // useDeleteActivity, // REMOVED: Not in API Contract - use useArchiveActivity or useCancelActivity
   usePublishActivity,
   useCancelActivity,
   useArchiveActivity,

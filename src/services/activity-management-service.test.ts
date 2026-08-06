@@ -145,16 +145,6 @@ describe('activityManagementService', () => {
     })
   })
 
-  describe('deleteActivity', () => {
-    it('should delete an activity', async () => {
-      vi.mocked(api.delete).mockResolvedValue({ data: {} })
-
-      await activityManagementService.deleteActivity('act1')
-
-      expect(api.delete).toHaveBeenCalledWith('/activities/act1')
-    })
-  })
-
   describe('publishActivity', () => {
     it('should publish an activity', async () => {
       const mockActivity = {
