@@ -101,12 +101,17 @@ export function useMemberAssignment(
 
 /**
  * Check for conflicts before assigning a member to an activity.
+ * 
+ * @deprecated This hook uses an endpoint NOT in the API Contract and will be removed.
+ * The API Contract does not support GET /activities/{activityId}/conflicts.
+ * Assignment validation should be handled by the backend when creating assignments.
  */
 export function useCheckAssignmentConflicts(
   activityId: string | undefined,
   userId: string | undefined,
   options?: { enabled?: boolean },
 ) {
+  logger.warn('useCheckAssignmentConflicts is deprecated - not in API Contract. Backend handles conflict validation.')
   return useQuery({
     queryKey: memberKeys.conflict(activityId || '', userId || ''),
     queryFn: () =>
@@ -166,8 +171,13 @@ export function useActivityAssignments(activityId: string | undefined) {
 /**
  * Members the backend deems eligible to assign to an activity.
  * Fetched on demand (e.g. only when the assignment dialog opens).
+ * 
+ * @deprecated This hook uses an endpoint NOT in the API Contract and will be removed.
+ * The API Contract does not support GET /activities/{activityId}/eligible-volunteers.
+ * Use member list queries with frontend filtering for assignment candidate selection.
  */
 export function useEligibleVolunteers(activityId: string | undefined, enabled = true) {
+  logger.warn('useEligibleVolunteers is deprecated - not in API Contract. Use member list queries instead.')
   return useQuery({
     queryKey: ['activities', 'eligible-volunteers', activityId],
     queryFn: () => activityManagementService.getEligibleVolunteers(activityId!),
@@ -427,6 +437,7 @@ export function useAssignVolunteer(activityId: string) {
 
 /**
  * Update an assignment.
+ * Note: Service method updated to use flat path /assignments/{assignmentId} per API Contract.
  */
 export function useUpdateAssignment(activityId: string) {
   const queryClient = useQueryClient()
@@ -442,7 +453,7 @@ export function useUpdateAssignment(activityId: string) {
         hours_completed?: number
         notes?: string
       }
-    }) => activityManagementService.updateAssignment(activityId, assignmentId, payload),
+    }) => activityManagementService.updateAssignment(assignmentId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: activityKeys.assignment(activityId) })
     },
@@ -712,6 +723,10 @@ export function useDeleteActivityTemplate() {
 
 /**
  * Bulk assign multiple members to an activity.
+ * 
+ * @deprecated This hook uses an endpoint NOT in the API Contract and will be removed.
+ * The API Contract does not support POST /activities/{activityId}/bulk-assign.
+ * Use useAssignVolunteer() in a loop or sequence for multiple assignments.
  */
 export function useAssignMultiple(activityId: string) {
   const queryClient = useQueryClient()
@@ -722,7 +737,10 @@ export function useAssignMultiple(activityId: string) {
       start_date?: string
       notes?: string
       hours_estimated?: number
-    }) => activityManagementService.assignMultipleVolunteers(activityId, payload.user_ids, payload),
+    }) => {
+      logger.warn('useAssignMultiple is deprecated - not in API Contract. Use useAssignVolunteer() sequentially instead.')
+      return activityManagementService.assignMultipleVolunteers(activityId, payload.user_ids, payload)
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: activityKeys.assignment(activityId) })
       queryClient.invalidateQueries({ queryKey: activityKeys.detail(activityId) })
@@ -735,12 +753,19 @@ export function useAssignMultiple(activityId: string) {
 
 /**
  * Member accepts an assignment.
+ * 
+ * @deprecated This hook uses an endpoint NOT in the API Contract and will be removed.
+ * The API Contract does not support POST /assignments/{assignmentId}/accept.
+ * Assignment acceptance workflow is not required - assignments are auto-accepted.
  */
 export function useAcceptAssignment(assignmentId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: () => activityManagementService.memberAcceptAssignment(assignmentId),
+    mutationFn: () => {
+      logger.warn('useAcceptAssignment is deprecated - not in API Contract. Assignments are auto-accepted.')
+      return activityManagementService.memberAcceptAssignment(assignmentId)
+    },
     onSuccess: (updatedAssignment) => {
       queryClient.setQueryData(memberKeys.detail(assignmentId), updatedAssignment)
       queryClient.invalidateQueries({ queryKey: memberKeys.lists() })
@@ -753,12 +778,19 @@ export function useAcceptAssignment(assignmentId: string) {
 
 /**
  * Member declines an assignment.
+ * 
+ * @deprecated This hook uses an endpoint NOT in the API Contract and will be removed.
+ * The API Contract does not support POST /assignments/{assignmentId}/decline.
+ * Use cancel assignment functionality (POST /assignments/{assignmentId}/cancel) instead.
  */
 export function useDeclineAssignment(assignmentId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: () => activityManagementService.memberDeclineAssignment(assignmentId),
+    mutationFn: () => {
+      logger.warn('useDeclineAssignment is deprecated - not in API Contract. Use cancel assignment instead.')
+      return activityManagementService.memberDeclineAssignment(assignmentId)
+    },
     onSuccess: (updatedAssignment) => {
       queryClient.setQueryData(memberKeys.detail(assignmentId), updatedAssignment)
       queryClient.invalidateQueries({ queryKey: memberKeys.lists() })

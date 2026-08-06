@@ -47,7 +47,7 @@ export {
 // ========================================================================
 
 export {
-  useCheckAssignmentConflicts,
+  useCheckAssignmentConflicts, // DEPRECATED: Not in API Contract
   useActivityList,
   useActivity,
   useActivityAssignments,
@@ -73,7 +73,7 @@ export {
   useCreateActivityTemplate,
   useUpdateActivityTemplate,
   useDeleteActivityTemplate,
-  useAssignMultiple,
+  useAssignMultiple, // DEPRECATED: Not in API Contract - use useAssignVolunteer sequentially
   useActivityTemplatesWithFilters,
   useTemplateDetail,
   useCreateTemplate,
@@ -94,8 +94,8 @@ export {
 export {
   useMemberAssignments,
   useMemberAssignment,
-  useAcceptAssignment,
-  useDeclineAssignment,
+  useAcceptAssignment, // DEPRECATED: Not in API Contract - assignments are auto-accepted
+  useDeclineAssignment, // DEPRECATED: Not in API Contract - use cancel assignment instead
   useSubmitEvidence,
 } from './use-member-assignments'
 

@@ -173,10 +173,14 @@ export const activityManagementService = {
    * decides eligibility (role, availability, block status) — the client only
    * displays the list and never invents members. Tolerates either a bare array
    * or a { data } envelope.
+   * 
+   * @deprecated This endpoint is NOT in the API Contract and will be removed.
+   * The API Contract does not support GET /activities/{id}/eligible-volunteers.
    */
   async getEligibleVolunteers(
     activityId: string,
   ): Promise<Array<{ id: string; name: string; email: string }>> {
+    logger.warn('getEligibleVolunteers is deprecated - not in API Contract')
     const { data } = await api.get<unknown>(`/activities/${activityId}/eligible-volunteers`)
     const list = Array.isArray(data)
       ? data
@@ -209,16 +213,14 @@ export const activityManagementService = {
   },
 
   /**
-   * PATCH /activities/{id}/assignments/{assignmentId}
+   * PATCH /assignments/{assignmentId}
    * Update an assignment (e.g., change status, hours).
    *
-   * @param activityId - Activity ID
    * @param assignmentId - Assignment ID
    * @param payload - Update payload
    * @returns Updated assignment
    */
   async updateAssignment(
-    activityId: string,
     assignmentId: string,
     payload: {
       status?: string
@@ -227,7 +229,7 @@ export const activityManagementService = {
     },
   ): Promise<Assignment> {
     const { data } = await api.patch<Assignment>(
-      `/activities/${activityId}/assignments/${assignmentId}`,
+      `/assignments/${assignmentId}`,
       payload,
     )
     return data
@@ -598,6 +600,10 @@ export const activityManagementService = {
    * POST /activities/{id}/assignments/bulk
    * Assign multiple volunteers to an activity in bulk (admin only).
    * Each member gets an individual assignment record.
+   * 
+   * @deprecated This endpoint is NOT in the API Contract and will be removed.
+   * The API Contract does not support POST /activities/{id}/assignments/bulk.
+   * Assign members one at a time using POST /activities/{activityId}/assignments.
    *
    * @param activityId - Activity ID
    * @param userIds - Array of user IDs to assign
@@ -617,6 +623,7 @@ export const activityManagementService = {
     failed: string[]
     errors: Array<{ user_id: string; reason: string }>
   }> {
+    logger.warn('assignMultipleVolunteers is deprecated - not in API Contract. Assign individually.')
     const { data } = await api.post(
       `/activities/${activityId}/assignments/bulk`,
       {
@@ -631,11 +638,15 @@ export const activityManagementService = {
    * POST /assignments/{id}/accept
    * Member accepts an assignment (member only).
    * Status transitions from 'pending' to 'accepted'.
+   * 
+   * @deprecated This endpoint is NOT in the API Contract and will be removed.
+   * The API Contract does not support POST /assignments/{id}/accept.
    *
    * @param assignmentId - Assignment ID
    * @returns Updated assignment
    */
   async memberAcceptAssignment(assignmentId: string): Promise<Assignment> {
+    logger.warn('memberAcceptAssignment is deprecated - not in API Contract')
     const { data } = await api.post<Assignment>(`/assignments/${assignmentId}/accept`, {})
     return data
   },
@@ -644,11 +655,15 @@ export const activityManagementService = {
    * POST /assignments/{id}/decline
    * Member declines an assignment (member only).
    * Status transitions from 'pending' to 'declined'.
+   * 
+   * @deprecated This endpoint is NOT in the API Contract and will be removed.
+   * The API Contract does not support POST /assignments/{id}/decline.
    *
    * @param assignmentId - Assignment ID
    * @returns Updated assignment
    */
   async memberDeclineAssignment(assignmentId: string): Promise<Assignment> {
+    logger.warn('memberDeclineAssignment is deprecated - not in API Contract')
     const { data } = await api.post<Assignment>(`/assignments/${assignmentId}/decline`, {})
     return data
   },
@@ -657,6 +672,9 @@ export const activityManagementService = {
    * GET /activities/{id}/check-conflicts?user_id={userId}
    * Check for conflicts before assigning a member to an activity.
    * Detects: duplicate assignment, time conflicts, status conflicts.
+   * 
+   * @deprecated This endpoint is NOT in the API Contract and will be removed.
+   * The API Contract does not support GET /activities/{id}/check-conflicts.
    *
    * @param activityId - Activity ID
    * @param userId - User ID to check
@@ -676,7 +694,8 @@ export const activityManagementService = {
       [key: string]: unknown
     }
   }> {
-    const { data } = await api.get(`/activities/${activityId}/check-conflicts`, {
+    logger.warn('getAssignmentConflicts is deprecated - not in API Contract')
+    const { data} = await api.get(`/activities/${activityId}/check-conflicts`, {
       params: { user_id: userId },
     })
     return data

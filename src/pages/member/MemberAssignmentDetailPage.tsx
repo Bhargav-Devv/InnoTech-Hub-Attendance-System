@@ -22,7 +22,7 @@ import {
   Loader2,
 } from 'lucide-react'
 import { useMemberAssignment, useSubmitEvidence } from '@/hooks/use-member-assignments'
-import { useAcceptAssignment, useDeclineAssignment } from '@/hooks/use-member-assignments'
+// import { useAcceptAssignment, useDeclineAssignment } from '@/hooks/use-member-assignments' // DEPRECATED: Not in API Contract
 import {
   getAssignmentStatusLabel,
   getAssignmentStatusColor,
@@ -39,16 +39,16 @@ import { Badge } from '@/components/ui/badge'
 export function MemberAssignmentDetailPage() {
   const { assignmentId } = useParams<{ assignmentId: string }>()
   const navigate = useNavigate()
-  const [declineConfirm, setDeclineConfirm] = useState(false)
+  // const [declineConfirm, setDeclineConfirm] = useState(false) // DEPRECATED: Decline not in API Contract
   const [fileInput, setFileInput] = useState<File | null>(null)
   const [uploadInProgress, setUploadInProgress] = useState(false)
 
   // Query hooks
   const { data: assignment, isLoading, error, refetch } = useMemberAssignment(assignmentId)
 
-  // Mutation hooks
-  const acceptMutation = useAcceptAssignment()
-  const declineMutation = useDeclineAssignment()
+  // Mutation hooks - Accept/Decline DEPRECATED: Not in API Contract
+  // const acceptMutation = useAcceptAssignment()
+  // const declineMutation = useDeclineAssignment()
   const submitEvidenceMutation = useSubmitEvidence()
 
   if (isLoading) {
@@ -72,6 +72,8 @@ export function MemberAssignmentDetailPage() {
     )
   }
 
+  // Accept/decline handlers DEPRECATED: Not in API Contract
+  /*
   const handleAccept = async () => {
     try {
       await acceptMutation.mutateAsync(assignment.id)
@@ -90,6 +92,7 @@ export function MemberAssignmentDetailPage() {
       logger.error('Failed to decline assignment:', err)
     }
   }
+  */
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.currentTarget.files
@@ -124,8 +127,9 @@ export function MemberAssignmentDetailPage() {
     }
   }
 
-  const canAccept = assignment.status === 'pending'
-  const canDecline = assignment.status === 'pending'
+  // Assignment auto-accepted - no manual acceptance required per API Contract
+  // const canAccept = assignment.status === 'pending'
+  // const canDecline = assignment.status === 'pending'
   const progressPercent = assignment.hours_estimated
     ? Math.round(
         ((assignment.hours_completed || 0) / assignment.hours_estimated) * 100,
@@ -332,41 +336,14 @@ export function MemberAssignmentDetailPage() {
         </Card>
       )}
 
-      {/* Action Buttons */}
-      {(canAccept || canDecline) && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Actions</CardTitle>
-          </CardHeader>
-          <CardContent className="flex gap-2">
-            {canAccept && (
-              <Button
-                onClick={handleAccept}
-                disabled={acceptMutation.isPending}
-                className="flex-1 gap-2"
-              >
-                {acceptMutation.isPending && (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                )}
-                <CheckCircle className="h-4 w-4" />
-                Accept Assignment
-              </Button>
-            )}
-            {canDecline && (
-              <Button
-                variant="outline"
-                onClick={() => setDeclineConfirm(true)}
-                disabled={declineMutation.isPending}
-                className="flex-1 gap-2 text-red-600 hover:text-red-700"
-              >
-                {declineMutation.isPending && (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                )}
-                Decline Assignment
-              </Button>
-            )}
-          </CardContent>
-        </Card>
+      {/* Action Buttons REMOVED: Accept/Decline not in API Contract */}
+      {assignment.status === 'pending' && (
+        <Alert>
+          <CheckCircle className="h-4 w-4 text-green-600" />
+          <AlertDescription className="text-green-700">
+            ✓ This assignment has been created. You can start working on it immediately.
+          </AlertDescription>
+        </Alert>
       )}
 
       {assignment.status === 'accepted' && (
@@ -378,35 +355,7 @@ export function MemberAssignmentDetailPage() {
         </Alert>
       )}
 
-      {/* Decline Confirmation Dialog */}
-      {declineConfirm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <Card className="w-full max-w-md mx-4">
-            <CardHeader>
-              <CardTitle>Decline Assignment?</CardTitle>
-              <p className="text-sm text-gray-600 mt-2">
-                Are you sure you want to decline this assignment? This action cannot be undone.
-              </p>
-            </CardHeader>
-            <CardContent className="flex gap-2 justify-end">
-              <Button variant="outline" onClick={() => setDeclineConfirm(false)}>
-                Keep Assignment
-              </Button>
-              <Button
-                className="bg-red-600 hover:bg-red-700"
-                onClick={handleDecline}
-                disabled={declineMutation.isPending}
-              >
-                {declineMutation.isPending && (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                )}
-                Decline
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      {/* Decline Confirmation Dialog REMOVED: Not in API Contract */}
     </div>
   )
 }
-

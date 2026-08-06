@@ -18,7 +18,6 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle,
-  XCircle,
   Clock,
   AlertTriangle,
   Loader2,
@@ -28,10 +27,11 @@ import {
 } from 'lucide-react'
 import { useActivity } from '@/hooks/use-activity-management'
 import { useMemberAssignments } from '@/hooks/use-activity-management'
-import {
-  useAcceptAssignment,
-  useDeclineAssignment,
-} from '@/hooks/use-activity-management'
+// Accept/Decline hooks DEPRECATED: Not in API Contract
+// import {
+//   useAcceptAssignment,
+//   useDeclineAssignment,
+// } from '@/hooks/use-activity-management'
 import { useAuth } from '@/hooks/use-auth'
 import { useEvidenceGalleryQuery } from '@/hooks/use-evidence-upload'
 import { useActivityProgress, useStartActivity, useSubmitProgressUpdate } from '@/hooks'
@@ -66,9 +66,7 @@ export function MemberActivityDetailPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { toast } = useToast()
-  const [showConfirm, setShowConfirm] = useState<'accept' | 'decline' | null>(
-    null,
-  )
+  // const [showConfirm, setShowConfirm] = useState<'accept' | 'decline' | null>(null) // DEPRECATED: Accept/decline not in API Contract
   const [showStartConfirm, setShowStartConfirm] = useState(false)
   const [showProgressForm, setShowProgressForm] = useState(false)
   const [progressDescription, setProgressDescription] = useState('')
@@ -89,9 +87,9 @@ export function MemberActivityDetailPage() {
     (a) => a.activity_id === activityId,
   )
 
-  // Mutations
-  const acceptMutation = useAcceptAssignment(memberAssignment?.id || '')
-  const declineMutation = useDeclineAssignment(memberAssignment?.id || '')
+  // Mutations - Accept/decline DEPRECATED: Not in API Contract
+  // const acceptMutation = useAcceptAssignment(memberAssignment?.id || '')
+  // const declineMutation = useDeclineAssignment(memberAssignment?.id || '')
   const startActivityMutation = useStartActivity(memberAssignment?.id || '')
   const submitProgressMutation = useSubmitProgressUpdate(activityId || '')
 
@@ -177,6 +175,8 @@ export function MemberActivityDetailPage() {
     )
   }
 
+  // Accept/decline handlers DEPRECATED: Not in API Contract
+  /*
   const handleAccept = async () => {
     if (!memberAssignment) return
     try {
@@ -216,6 +216,7 @@ export function MemberActivityDetailPage() {
       })
     }
   }
+  */
 
   const handleStartActivity = async () => {
     if (!memberAssignment) return
@@ -406,84 +407,14 @@ export function MemberActivityDetailPage() {
               </div>
             )}
 
-            {/* Action Buttons */}
+            {/* Action Buttons REMOVED: Accept/decline not in API Contract - assignments auto-accepted */}
             {memberAssignment.status === 'pending' && (
-              <div className="flex gap-3 pt-4 border-t">
-                {showConfirm === null ? (
-                  <>
-                    <Button
-                      onClick={() => setShowConfirm('accept')}
-                      className="bg-green-600 hover:bg-green-700"
-                    >
-                      <CheckCircle className="h-4 w-4 mr-2" />
-                      Accept Assignment
-                    </Button>
-                    <Button
-                      onClick={() => setShowConfirm('decline')}
-                      variant="outline"
-                    >
-                      <XCircle className="h-4 w-4 mr-2" />
-                      Decline Assignment
-                    </Button>
-                  </>
-                ) : showConfirm === 'accept' ? (
-                  <>
-                    <Alert>
-                      <AlertTriangle className="h-4 w-4" />
-                      <AlertDescription>
-                        Are you sure you want to accept this assignment? You
-                        will be committing to complete it by the due date.
-                      </AlertDescription>
-                    </Alert>
-                    <div className="flex gap-2 pt-2">
-                      <Button
-                        onClick={handleAccept}
-                        disabled={acceptMutation.isPending}
-                        className="bg-green-600 hover:bg-green-700"
-                      >
-                        {acceptMutation.isPending && (
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        )}
-                        Confirm Accept
-                      </Button>
-                      <Button
-                        onClick={() => setShowConfirm(null)}
-                        variant="outline"
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <Alert>
-                      <AlertTriangle className="h-4 w-4" />
-                      <AlertDescription>
-                        Are you sure you want to decline this assignment? The
-                        slot may be offered to another member.
-                      </AlertDescription>
-                    </Alert>
-                    <div className="flex gap-2 pt-2">
-                      <Button
-                        onClick={handleDecline}
-                        disabled={declineMutation.isPending}
-                        variant="destructive"
-                      >
-                        {declineMutation.isPending && (
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        )}
-                        Confirm Decline
-                      </Button>
-                      <Button
-                        onClick={() => setShowConfirm(null)}
-                        variant="outline"
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </>
-                )}
-              </div>
+              <Alert>
+                <CheckCircle className="h-4 w-4 text-green-600" />
+                <AlertDescription className="text-green-700">
+                  ✓ This assignment has been created. You can start working on it immediately.
+                </AlertDescription>
+              </Alert>
             )}
 
             {/* Start Activity Button for pending or accepted status */}

@@ -56,13 +56,19 @@ export function useMemberAssignment(
 
 /**
  * Member accepts an assignment (no ID parameter needed).
+ * 
+ * @deprecated This hook uses an endpoint NOT in the API Contract and will be removed.
+ * The API Contract does not support POST /assignments/{assignmentId}/accept.
+ * Assignment acceptance workflow is not required - assignments are auto-accepted.
  */
 export function useAcceptAssignment() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (assignmentId: string) =>
-      activityManagementService.memberAcceptAssignment(assignmentId),
+    mutationFn: (assignmentId: string) => {
+      logger.warn('useAcceptAssignment is deprecated - not in API Contract. Assignments are auto-accepted.')
+      return activityManagementService.memberAcceptAssignment(assignmentId)
+    },
     onSuccess: (updatedAssignment, assignmentId) => {
       queryClient.setQueryData(memberKeys.detail(assignmentId), updatedAssignment)
       queryClient.invalidateQueries({ queryKey: memberKeys.all })
@@ -75,13 +81,19 @@ export function useAcceptAssignment() {
 
 /**
  * Member declines an assignment (no ID parameter needed).
+ * 
+ * @deprecated This hook uses an endpoint NOT in the API Contract and will be removed.
+ * The API Contract does not support POST /assignments/{assignmentId}/decline.
+ * Use cancel assignment functionality (POST /assignments/{assignmentId}/cancel) instead.
  */
 export function useDeclineAssignment() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (assignmentId: string) =>
-      activityManagementService.memberDeclineAssignment(assignmentId),
+    mutationFn: (assignmentId: string) => {
+      logger.warn('useDeclineAssignment is deprecated - not in API Contract. Use cancel assignment instead.')
+      return activityManagementService.memberDeclineAssignment(assignmentId)
+    },
     onSuccess: (updatedAssignment, assignmentId) => {
       queryClient.setQueryData(memberKeys.detail(assignmentId), updatedAssignment)
       queryClient.invalidateQueries({ queryKey: memberKeys.all })

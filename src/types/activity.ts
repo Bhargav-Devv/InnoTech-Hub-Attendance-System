@@ -424,6 +424,9 @@ export interface MemberAssignmentView {
 /**
  * Assignment conflict information.
  * Returned when checking if a member can be assigned.
+ * 
+ * @deprecated This type is for an endpoint NOT in the API Contract and will be removed.
+ * The API Contract does not support GET /activities/{id}/check-conflicts.
  */
 export interface AssignmentConflict {
   has_conflict: boolean
@@ -440,6 +443,10 @@ export interface AssignmentConflict {
 
 /**
  * Bulk assignment request payload.
+ * 
+ * @deprecated This type is for an endpoint NOT in the API Contract and will be removed.
+ * The API Contract does not support POST /activities/{id}/assignments/bulk.
+ * Assign members one at a time using POST /activities/{activityId}/assignments.
  */
 export interface BulkAssignmentRequest {
   user_ids: string[]
@@ -450,6 +457,9 @@ export interface BulkAssignmentRequest {
 
 /**
  * Bulk assignment result.
+ * 
+ * @deprecated This type is for an endpoint NOT in the API Contract and will be removed.
+ * The API Contract does not support POST /activities/{id}/assignments/bulk.
  */
 export interface BulkAssignmentResult {
   created: Assignment[]

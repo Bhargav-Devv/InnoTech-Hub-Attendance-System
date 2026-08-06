@@ -8,14 +8,14 @@
 
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { AlertCircle, Edit2, Archive, CheckCircle, XCircle, Loader2, Users } from 'lucide-react'
+import { AlertCircle, Edit2, Archive, CheckCircle, XCircle, Loader2 } from 'lucide-react'
 import {
   useActivity,
   // useDeleteActivity, // REMOVED: Not in API Contract - use useArchiveActivity or useCancelActivity
   usePublishActivity,
   useCancelActivity,
   useArchiveActivity,
-  useEligibleVolunteers,
+  // useEligibleVolunteers, // DEPRECATED: Not in API Contract
 } from '@/hooks/use-activity-management'
 import {
   getActivityStatusLabel,
@@ -30,7 +30,7 @@ import {
   canArchive,
 } from '@/lib/activity-utils'
 import { isApiError } from '@/lib/api'
-import { BulkAssignmentDialog } from '@/components/BulkAssignmentDialog'
+// import { BulkAssignmentDialog } from '@/components/BulkAssignmentDialog' // DEPRECATED: Not in API Contract
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -41,16 +41,16 @@ export function AdminActivityDetailPage() {
   const navigate = useNavigate()
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
   const [confirmAction, setConfirmAction] = useState<'cancel' | 'archive' | null>(null)
-  const [showBulkAssignment, setShowBulkAssignment] = useState(false)
+  // const [showBulkAssignment, setShowBulkAssignment] = useState(false) // DEPRECATED: Bulk assignment not in API Contract
 
   // All hooks must be called unconditionally at the top
-  const { data: activity, isLoading, error, refetch } = useActivity(activityId)
+  const { data: activity, isLoading, error } = useActivity(activityId)
   // const deleteMutation = useDeleteActivity() // REMOVED: Not in API Contract
   const publishMutation = usePublishActivity(activityId || '')
   const cancelMutation = useCancelActivity(activityId || '')
   const archiveMutation = useArchiveActivity(activityId || '')
-  // Only fetch the eligible-volunteer list once the assignment dialog is open.
-  const eligibleVolunteersQuery = useEligibleVolunteers(activityId, showBulkAssignment)
+  // Eligible volunteers and bulk assignment DEPRECATED: Not in API Contract
+  // const eligibleVolunteersQuery = useEligibleVolunteers(activityId, showBulkAssignment)
 
   if (!activityId) {
     return (
@@ -183,14 +183,7 @@ export function AdminActivityDetailPage() {
               Publish
             </Button>
           )}
-          <Button
-            onClick={() => setShowBulkAssignment(true)}
-            variant="outline"
-            className="gap-2"
-          >
-            <Users className="h-4 w-4" />
-            Assign Members
-          </Button>
+          {/* Bulk Assignment Button REMOVED: Not in API Contract - use individual assignment instead */}
         </div>
       </div>
 
@@ -434,20 +427,7 @@ export function AdminActivityDetailPage() {
         </div>
       )}
 
-      {/* Bulk Assignment Dialog */}
-      {showBulkAssignment && activity && (
-        <BulkAssignmentDialog
-          activityId={activityId || ''}
-          activityTitle={activity.title}
-          existingAssignments={activity.assignments}
-          availableMembers={eligibleVolunteersQuery.data ?? []}
-          onClose={() => setShowBulkAssignment(false)}
-          onSuccess={() => {
-            setShowBulkAssignment(false)
-            refetch()
-          }}
-        />
-      )}
+      {/* Bulk Assignment Dialog REMOVED: Not in API Contract - use individual assignment instead */}
     </div>
   )
 }
