@@ -50,11 +50,16 @@ export function useSynchronization(activityId: string | undefined) {
       // Evict ONLY the records the server confirmed. We delete by explicit
       // local_id — never by positional slicing off a count, which would drop
       // still-unsynced evidence whenever a batch partially fails.
-      for (const localId of result.synced_ids) {
+      //
+      // Lost records (bytes gone, is_lost) are also evicted: they can never be
+      // uploaded, so retaining them would leave a permanent phantom "pending"
+      // item. The member has already been told to capture them again.
+      const lostIds = result.errors.filter((e) => e.is_lost).map((e) => e.file_id)
+      for (const localId of [...result.synced_ids, ...lostIds]) {
         try {
           await deletePendingEvidence(localId)
         } catch (error) {
-          logger.error(`Failed to delete synced evidence ${localId}:`, error)
+          logger.error(`Failed to delete evidence ${localId}:`, error)
         }
       }
 

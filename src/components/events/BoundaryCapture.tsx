@@ -4,12 +4,13 @@
  */
 
 import { useState, useEffect } from 'react'
-import { MapContainer, TileLayer, Polygon, Marker, Popup, useMap } from 'react-leaflet'
+import { MapContainer, TileLayer, Polygon, Marker, Popup, useMap, Circle } from 'react-leaflet'
 import { AlertCircle, MapPin, Navigation, Plus, Trash2, Check, Loader2 } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 
 import { logger } from '@/lib/logger'
+import { useGeolocation } from '@/hooks/use-geolocation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -23,7 +24,7 @@ import {
   calculatePolygonArea,
   formatArea,
 } from '@/lib/geo-utils'
-import type { GeoJSONPolygon } from '@/types/event'
+import type { GeoJSONPolygon, BoundaryType } from '@/types/event'
 
 // Fix for default marker icons in Leaflet
 const iconDefault = L.Icon.Default.prototype as unknown as Record<string, unknown>
@@ -41,6 +42,8 @@ interface BoundaryCaptureProps {
   onChange: (boundary: string) => void
   /** Whether the component is disabled */
   disabled?: boolean
+  /** Which boundary wire format to emit */
+  boundaryType?: BoundaryType
 }
 
 type CaptureMethod = 'manual' | 'gps'
@@ -59,19 +62,69 @@ function MapBoundsUpdater({ corners }: { corners: Corner[] }) {
   return null
 }
 
-export function BoundaryCapture({ initialBoundary, onChange, disabled = false }: BoundaryCaptureProps) {
+export function BoundaryCapture({ initialBoundary, onChange, disabled = false, boundaryType = 'GEOJSON' }: BoundaryCaptureProps) {
   const [method, setMethod] = useState<CaptureMethod>('gps')
   const [corners, setCorners] = useState<Corner[]>([])
   const [isCapturing, setIsCapturing] = useState(false)
   const [gpsError, setGpsError] = useState<string | null>(null)
+  const geo = useGeolocation({ enableHighAccuracy: true, timeout: 30000, maximumAge: 0 })
 
   // Parse initial boundary when component mounts
   useEffect(() => {
     if (initialBoundary && initialBoundary.trim()) {
       try {
-        const parsed = JSON.parse(initialBoundary) as GeoJSONPolygon
-        const parsedCorners = geoJSONToCorners(parsed)
-        setCorners(parsedCorners)
+        const parsed = JSON.parse(initialBoundary)
+
+        // If it's a GeoJSON Polygon
+        if (parsed && typeof parsed === 'object' && parsed.type === 'Polygon') {
+          const parsedCorners = geoJSONToCorners(parsed as GeoJSONPolygon)
+          setCorners(parsedCorners)
+          return
+        }
+
+        // If it's an array of captured points (our CAPTURED_POINTS format)
+        if (Array.isArray(parsed)) {
+          const pts = parsed
+            .map((p: any) => {
+              if (!p) return null
+              if (typeof p === 'object' && 'lat' in p && 'lng' in p) {
+                return {
+                  lat: Number(p.lat),
+                  lng: Number(p.lng),
+                  accuracy: p.accuracy === undefined ? undefined : Number(p.accuracy),
+                  timestamp: p.timestamp === undefined ? undefined : String(p.timestamp),
+                  status: 'captured' as const,
+                }
+              }
+              if (Array.isArray(p) && p.length >= 2) {
+                // assume [lat, lng]
+                return {
+                  lat: Number(p[0]),
+                  lng: Number(p[1]),
+                  status: 'captured' as const,
+                }
+              }
+              return null
+            })
+            .filter((item): item is {
+              lat: number
+              lng: number
+              accuracy?: number
+              timestamp?: string
+              status: 'captured'
+            } => item !== null)
+          if (pts.length > 0) setCorners(pts)
+          return
+        }
+
+        // If it's an object with a `points` array
+        if (parsed && typeof parsed === 'object' && Array.isArray((parsed as any).points)) {
+          const pts = (parsed as any).points
+            .map((p: any) => (p && typeof p === 'object' && 'lat' in p && 'lng' in p ? { lat: Number(p.lat), lng: Number(p.lng), status: 'captured' as const } : null))
+            .filter(Boolean)
+          if (pts.length > 0) setCorners(pts)
+          return
+        }
       } catch (err) {
         // If parsing fails, leave corners empty
         logger.error('Failed to parse initial boundary:', err)
@@ -83,44 +136,50 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false }:
   useEffect(() => {
     if (corners.length >= 3) {
       try {
-        const geoJson = cornersToGeoJSON(corners)
-        onChange(JSON.stringify(geoJson))
+        if (boundaryType === 'CAPTURED_POINTS') {
+          // Emit raw captured points array
+          onChange(JSON.stringify(corners))
+        } else {
+          const geoJson = cornersToGeoJSON(corners)
+          onChange(JSON.stringify(geoJson))
+        }
       } catch (err) {
         logger.error('Failed to generate boundary:', err)
       }
     } else if (corners.length === 0) {
       onChange('')
     }
-  }, [corners, onChange])
+  }, [corners, onChange, boundaryType])
 
   const handleCaptureGPS = async (cornerIndex: number) => {
     setIsCapturing(true)
     setGpsError(null)
 
-    if (!navigator.geolocation) {
-      setGpsError('GPS is not available on this device')
-      setIsCapturing(false)
-      return
-    }
-
     try {
-      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          timeout: 30000,
-          maximumAge: 0,
-        })
-      })
+      // Always request a fresh location (maximumAge=0 in hook)
+      const pos = await geo.captureLocation()
+
+      if (!pos.latitude || !pos.longitude) {
+        setGpsError(pos.error ?? 'Failed to capture location')
+        setIsCapturing(false)
+        return
+      }
+
+      // Enforce accuracy threshold (prefer 5-10 meters)
+      if (pos.accuracy && pos.accuracy > 10) {
+        setGpsError(`Waiting for accurate GPS... Current accuracy: ${Math.round(pos.accuracy)}m`)
+        setIsCapturing(false)
+        return
+      }
 
       const newCorner: Corner = {
-        lat: position.coords.latitude,
-        lng: position.coords.longitude,
-        accuracy: position.coords.accuracy,
-        timestamp: new Date().toISOString(),
+        lat: pos.latitude,
+        lng: pos.longitude,
+        accuracy: pos.accuracy ?? undefined,
+        timestamp: pos.timestamp ?? new Date().toISOString(),
         status: 'captured',
       }
 
-      // Validate the coordinate
       const validation = isValidCoordinate(newCorner.lat, newCorner.lng)
       if (!validation.valid) {
         setGpsError(validation.error)
@@ -128,7 +187,6 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false }:
         return
       }
 
-      // Add or update corner
       setCorners((prev) => {
         const updated = [...prev]
         updated[cornerIndex] = newCorner
@@ -137,23 +195,7 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false }:
 
       setGpsError(null)
     } catch (err) {
-      if (err instanceof GeolocationPositionError) {
-        switch (err.code) {
-          case err.PERMISSION_DENIED:
-            setGpsError('Location permission denied. Please enable location access.')
-            break
-          case err.POSITION_UNAVAILABLE:
-            setGpsError('Location unavailable. Please ensure GPS is enabled.')
-            break
-          case err.TIMEOUT:
-            setGpsError('Location request timed out. Please try again.')
-            break
-          default:
-            setGpsError('Failed to get location')
-        }
-      } else {
-        setGpsError('Failed to capture GPS coordinates')
-      }
+      setGpsError('Failed to capture GPS coordinates')
     } finally {
       setIsCapturing(false)
     }
@@ -180,6 +222,17 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false }:
     setCorners([])
     setGpsError(null)
   }
+
+  // Start real-time watch when in GPS mode, stop when leaving it
+  useEffect(() => {
+    if (method === 'gps') {
+      geo.startWatching()
+      return () => geo.stopWatching()
+    }
+    // stop any existing watch if switching to manual
+    geo.stopWatching()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [method])
 
   // Validate the current polygon
   const validation = corners.length >= 3 ? validatePolygon(corners) : null
@@ -347,6 +400,30 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false }:
       </div>
 
       {/* Map Preview */}
+      {/* Live location panel (shows continuously while GPS mode active) */}
+      {method === 'gps' && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-sm">
+            <span className="font-medium">Current Location</span>
+            <span className="text-muted-foreground">Accuracy: {geo.accuracy ? `±${Math.round(geo.accuracy)}m` : '—'}</span>
+          </div>
+          <div className="p-3 rounded bg-muted text-sm grid grid-cols-3 gap-2">
+            <div>
+              <p className="text-xs text-muted-foreground">Latitude</p>
+              <p className="font-mono font-medium">{geo.latitude ? geo.latitude.toFixed(6) : '—'}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Longitude</p>
+              <p className="font-mono font-medium">{geo.longitude ? geo.longitude.toFixed(6) : '—'}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Status</p>
+              <p className="font-medium">{geo.loading ? 'Acquiring…' : geo.error ? 'Error' : 'Tracking'}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {corners.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-sm">
@@ -394,6 +471,26 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false }:
                     fillOpacity: 0.2,
                   }}
                 />
+              )}
+
+              {/* Live GPS position marker and accuracy circle */}
+              {geo.latitude && geo.longitude && (
+                <>
+                  <Marker position={[geo.latitude, geo.longitude]}>
+                    <Popup>
+                      <div className="text-sm">
+                        <div className="font-semibold">You are here</div>
+                        <div className="text-muted-foreground">
+                          Lat: {geo.latitude.toFixed(6)}
+                          <br />
+                          Lng: {geo.longitude.toFixed(6)}
+                        </div>
+                        {geo.accuracy && <div className="text-muted-foreground">Accuracy: ±{Math.round(geo.accuracy)}m</div>}
+                      </div>
+                    </Popup>
+                  </Marker>
+                  {geo.accuracy && <Circle center={[geo.latitude, geo.longitude]} radius={Math.max(5, geo.accuracy)} pathOptions={{ color: '#3b82f6', fillOpacity: 0.08 }} />}
+                </>
               )}
             </MapContainer>
           </div>

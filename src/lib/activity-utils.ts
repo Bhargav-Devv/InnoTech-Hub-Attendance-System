@@ -154,6 +154,7 @@ export function getReviewStatusLabel(status: ReviewStatus | string): string {
     approved: 'Approved',
     rejected: 'Rejected',
     needs_revision: 'Needs Revision',
+    verified: 'Verified',
   }
   return labels[status] || 'Unknown'
 }
@@ -167,6 +168,7 @@ export function getReviewStatusColor(status: ReviewStatus | string): string {
     approved: 'bg-green-100 text-green-800',
     rejected: 'bg-red-100 text-red-800',
     needs_revision: 'bg-orange-100 text-orange-800',
+    verified: 'bg-green-100 text-green-800',
   }
   return colors[status] || 'bg-gray-100 text-gray-800'
 }

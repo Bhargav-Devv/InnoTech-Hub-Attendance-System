@@ -11,7 +11,7 @@
  * - Submission confirmation
  */
 
-import { AlertCircle, CheckCircle, Clock, AlertTriangle, FileText } from 'lucide-react'
+import { AlertCircle, CheckCircle, Clock, AlertTriangle, FileText, MessageSquare } from 'lucide-react'
 import type { Assignment, Activity } from '@/types/activity'
 import type { Evidence } from '@/types/evidence'
 import { formatActivityDate, formatHours } from '@/lib/activity-utils'
@@ -50,6 +50,9 @@ export function SubmissionPreparation({
 
   const canSubmit = errors.length === 0
 
+  // Resubmission: the admin previously sent this back with required changes.
+  const isResubmission = assignment.review_status === 'needs_revision'
+
   const handleSubmit = () => {
     if (canSubmit) {
       onSubmit({
@@ -63,11 +66,38 @@ export function SubmissionPreparation({
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">Review Before Submitting</h2>
+        <h2 className="text-2xl font-bold tracking-tight">
+          {isResubmission ? 'Review Before Resubmitting' : 'Review Before Submitting'}
+        </h2>
         <p className="text-gray-600 mt-1">
           Please review your submission summary before submitting for review
         </p>
       </div>
+
+      {/* Previous administrator remarks (resubmission) */}
+      {isResubmission && assignment.admin_remarks && (
+        <Card className="border-orange-200 bg-orange-50">
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2 text-orange-900">
+              <MessageSquare className="h-4 w-4" />
+              Changes Requested by Administrator
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-orange-900 whitespace-pre-wrap">
+              {assignment.admin_remarks}
+            </p>
+            {assignment.revision_required_by && (
+              <p className="text-xs text-orange-700 mt-2">
+                Resubmit by: {formatActivityDate(assignment.revision_required_by)}
+              </p>
+            )}
+            <p className="text-xs text-orange-700 mt-2">
+              Make the requested corrections, then resubmit for review.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Activity Summary */}
       <Card>

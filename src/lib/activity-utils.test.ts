@@ -9,6 +9,8 @@ import {
   getAvailableTransitions,
   getCategoryLabel,
   getPriorityLabel,
+  getReviewStatusColor,
+  getReviewStatusLabel,
   validateActivityCreation,
 } from './activity-utils'
 import type { Activity, ActivityStatus } from '@/types/activity'
@@ -134,5 +136,23 @@ describe('label helpers', () => {
 
   it('falls back for an unknown value rather than throwing', () => {
     expect(getCategoryLabel('made_up' as never)).toBe('Unknown')
+  })
+})
+
+describe('review status helpers (Milestone 16)', () => {
+  it('labels the verified state instead of falling back to Unknown', () => {
+    expect(getReviewStatusLabel('verified')).toBe('Verified')
+    expect(getReviewStatusLabel('pending')).toBe('Pending Review')
+    expect(getReviewStatusLabel('needs_revision')).toBe('Needs Revision')
+  })
+
+  it('gives verified a distinct (non-fallback) colour', () => {
+    expect(getReviewStatusColor('verified')).not.toBe('bg-gray-100 text-gray-800')
+    expect(getReviewStatusColor('verified')).toBe(getReviewStatusColor('approved'))
+  })
+
+  it('falls back for an unknown review status', () => {
+    expect(getReviewStatusLabel('made_up')).toBe('Unknown')
+    expect(getReviewStatusColor('made_up')).toBe('bg-gray-100 text-gray-800')
   })
 })

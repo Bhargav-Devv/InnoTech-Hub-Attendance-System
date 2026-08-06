@@ -330,4 +330,123 @@ describe('activityManagementService', () => {
       expect(result).toEqual(mockActivity)
     })
   })
+
+  // ==========================================================================
+  // MILESTONE 14 — Member Activities & Progress Tracking
+  // ==========================================================================
+
+  describe('startActivity', () => {
+    it('should start an assigned activity via the assignment start endpoint', async () => {
+      const mockAssignment = {
+        id: 'assign1',
+        activity_id: 'act1',
+        status: 'in_progress',
+      }
+
+      vi.mocked(api.post).mockResolvedValue({ data: mockAssignment })
+
+      const result = await activityManagementService.startActivity('assign1')
+
+      expect(api.post).toHaveBeenCalledWith('/assignments/assign1/start', {})
+      expect(result).toEqual(mockAssignment)
+      expect(result.status).toBe('in_progress')
+    })
+  })
+
+  describe('getActivityProgress', () => {
+    it('should fetch the progress record for an activity', async () => {
+      const mockProgress = {
+        id: 'prog1',
+        activity_id: 'act1',
+        status: 'in_progress',
+        percent_complete: 50,
+        last_updated: '2026-08-01T10:00:00Z',
+        updated_by_user_id: 'user2',
+        updated_by_name: 'Member User',
+      }
+
+      vi.mocked(api.get).mockResolvedValue({ data: mockProgress })
+
+      const result = await activityManagementService.getActivityProgress('act1')
+
+      expect(api.get).toHaveBeenCalledWith('/activities/act1/progress')
+      expect(result).toEqual(mockProgress)
+    })
+  })
+
+  describe('submitProgressUpdate', () => {
+    it('should submit a progress update through the approved endpoint', async () => {
+      const mockProgress = {
+        id: 'prog1',
+        activity_id: 'act1',
+        status: 'in_progress',
+        percent_complete: 75,
+        last_updated: '2026-08-02T10:00:00Z',
+        updated_by_user_id: 'user2',
+        updated_by_name: 'Member User',
+      }
+
+      vi.mocked(api.post).mockResolvedValue({ data: mockProgress })
+
+      const payload = {
+        status: 'in_progress' as const,
+        description: 'Cleaned the north lot',
+        evidence_ids: ['ev1'],
+        hours_spent: 2,
+        notes: 'Going well',
+      }
+
+      const result = await activityManagementService.submitProgressUpdate('act1', payload)
+
+      expect(api.post).toHaveBeenCalledWith('/activities/act1/progress', payload)
+      expect(result).toEqual(mockProgress)
+    })
+  })
+
+  describe('getActivityHistory', () => {
+    it('should fetch member activity history scoped to the user', async () => {
+      const mockResponse = {
+        items: [
+          {
+            id: 'hist1',
+            activity_id: 'act1',
+            activity_title: 'Community Cleanup Event',
+            category: 'community_service',
+            activity_type: 'ACTIVITY_COMPLETED',
+            title: 'Activity Completed',
+            description: 'Completed the cleanup',
+            timestamp: '2026-08-01T12:00:00Z',
+          },
+        ],
+        total: 1,
+        skip: 0,
+        limit: 20,
+      }
+
+      vi.mocked(api.get).mockResolvedValue({ data: mockResponse })
+
+      const result = await activityManagementService.getActivityHistory('user2')
+
+      expect(api.get).toHaveBeenCalledWith('/activity/user2', { params: undefined })
+      expect(result).toEqual(mockResponse)
+    })
+
+    it('should forward pagination and filter params', async () => {
+      vi.mocked(api.get).mockResolvedValue({
+        data: { items: [], total: 0, skip: 20, limit: 20 },
+      })
+
+      const filters = {
+        skip: 20,
+        limit: 20,
+        category: 'training',
+        start_date: '2026-08-01',
+        end_date: '2026-08-31',
+      }
+
+      await activityManagementService.getActivityHistory('user2', filters)
+
+      expect(api.get).toHaveBeenCalledWith('/activity/user2', { params: filters })
+    })
+  })
 })

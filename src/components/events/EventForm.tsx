@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Form,
@@ -14,6 +17,13 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { createEventSchema, type CreateEventFormValues } from '@/lib/validations/event'
 import { getAuthErrorMessage } from '@/lib/error-messages'
@@ -57,6 +67,14 @@ export function EventForm({ onSubmit, isLoading = false, error }: EventFormProps
   async function handleSubmit(values: CreateEventFormValues) {
     await onSubmit(values)
   }
+
+  const boundaryType = form.watch('boundary_type')
+  const [confirmRawPoints, setConfirmRawPoints] = useState(false)
+
+  // reset confirmation when boundary type changes
+  useEffect(() => {
+    setConfirmRawPoints(false)
+  }, [boundaryType])
 
   const errorMessage = error ? getAuthErrorMessage(error) : null
 
@@ -223,17 +241,40 @@ export function EventForm({ onSubmit, isLoading = false, error }: EventFormProps
               <CardDescription>Define the geographic area using corner points</CardDescription>
             </CardHeader>
             <CardContent>
+                <FormField
+                  control={form.control}
+                  name="boundary_type"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Boundary type</FormLabel>
+                      <FormControl>
+                        <Select onValueChange={field.onChange} value={field.value}>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="GEOJSON">GeoJSON Polygon</SelectItem>
+                            <SelectItem value="CAPTURED_POINTS">Captured points (raw)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </FormControl>
+                      <FormDescription>Choose how the boundary will be sent to the server.</FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
               <FormField
                 control={form.control}
                 name="boundary"
                 render={({ field }) => (
                   <FormItem>
                     <FormControl>
-                      <BoundaryCapture
-                        initialBoundary={field.value}
-                        onChange={field.onChange}
-                        disabled={isLoading}
-                      />
+                        <BoundaryCapture
+                          initialBoundary={field.value}
+                          onChange={field.onChange}
+                          disabled={isLoading}
+                          boundaryType={boundaryType}
+                        />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -330,7 +371,16 @@ export function EventForm({ onSubmit, isLoading = false, error }: EventFormProps
           </Card>
 
           <div className="flex justify-end gap-4">
-            <Button type="submit" disabled={isLoading} loading={isLoading}>
+            <div className="flex items-center gap-3 mr-auto">
+              {boundaryType === 'CAPTURED_POINTS' && (
+                <div className="flex items-center gap-2">
+                  <Checkbox checked={confirmRawPoints} onCheckedChange={(v) => setConfirmRawPoints(Boolean(v))} />
+                  <Label>I confirm sending raw captured points to the server</Label>
+                </div>
+              )}
+            </div>
+
+            <Button type="submit" disabled={isLoading || (boundaryType === 'CAPTURED_POINTS' && !confirmRawPoints)} loading={isLoading}>
               {isLoading ? 'Creating…' : 'Create session'}
             </Button>
           </div>

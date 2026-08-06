@@ -577,8 +577,11 @@ export function useReviewSubmission() {
       payload,
     }: {
       assignmentId: string
+      // Only 'needs_revision' is a valid review outcome from the frontend.
+      // There is deliberately no REJECTED workflow (see Milestone 16), and
+      // verification is a separate action (useVerifyReview).
       payload: {
-        status: 'approved' | 'needs_revision' | 'rejected'
+        status: 'needs_revision'
         remarks: string
         revision_required_by?: string
       }
@@ -588,6 +591,9 @@ export function useReviewSubmission() {
       queryClient.invalidateQueries({ queryKey: ['admin-submissions'] })
       // Invalidate assignment reviews
       queryClient.invalidateQueries({ queryKey: ['assignment-reviews'] })
+      // Refresh the assignment record the review page is showing (its
+      // review_status/admin_remarks just changed).
+      queryClient.invalidateQueries({ queryKey: memberKeys.all })
     },
     onError: (error) => {
       logger.error('Failed to review submission:', normalizeApiError(error))
@@ -613,6 +619,7 @@ export function useVerifyReview() {
     }) => activityManagementService.verifyReview(assignmentId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-submissions'] })
+      queryClient.invalidateQueries({ queryKey: ['assignment-reviews'] })
       queryClient.invalidateQueries({ queryKey: memberKeys.all })
     },
     onError: (error) => {

@@ -211,3 +211,24 @@ export function formatArea(areaInSquareMeters: number): string {
   const areaInSqKm = areaInSquareMeters / 1000000
   return `${areaInSqKm.toFixed(2)} km²`
 }
+
+/**
+ * Determine whether a point lies inside a polygon using the ray-casting algorithm.
+ * Expects polygon corners in order [{lat, lng}, ...].
+ */
+export function isPointInPolygon(lat: number, lng: number, corners: { lat: number; lng: number }[]): boolean {
+  if (corners.length < 3) return false
+
+  let inside = false
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+    const xi = corners[i].lng
+    const yi = corners[i].lat
+    const xj = corners[j].lng
+    const yj = corners[j].lat
+
+    const intersect = ((yi > lat) !== (yj > lat)) && (lng < ((xj - xi) * (lat - yi)) / (yj - yi + 0.0) + xi)
+    if (intersect) inside = !inside
+  }
+
+  return inside
+}

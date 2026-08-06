@@ -12,7 +12,7 @@
  * - Evidence gallery
  */
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
@@ -34,11 +34,14 @@ import {
 } from '@/hooks/use-activity-management'
 import { useAuth } from '@/hooks/use-auth'
 import { useEvidenceGalleryQuery } from '@/hooks/use-evidence-upload'
-import { useOfflineState } from '@/hooks/use-offline-state'
 import { useActivityProgress, useStartActivity, useSubmitProgressUpdate } from '@/hooks'
 import { useToast } from '@/components/ui/toast'
 import { EvidenceGallery } from '@/components/evidence/EvidenceGallery'
-import { OfflinePendingIndicator } from '@/components/evidence/OfflinePendingIndicator'
+import { EvidenceSyncStatus } from '@/components/evidence/EvidenceSyncStatus'
+import {
+  ActivityProgressTimeline,
+  type ProgressTimelineUpdate,
+} from '@/components/activities'
 import {
   getActivityStatusLabel,
   getActivityStatusColor,
@@ -98,7 +101,40 @@ export function MemberActivityDetailPage() {
   // Evidence hooks
   const { data: evidence, isLoading: evidenceLoading, error: evidenceError } =
     useEvidenceGalleryQuery(activityId)
-  const isOffline = useOfflineState()
+
+  // Derive read-only progress timeline entries from the backend Progress record.
+  // Historical entries stay read-only; the frontend never invents progress data.
+  const timelineUpdates = useMemo<ProgressTimelineUpdate[]>(() => {
+    if (!progress) return []
+
+    const milestones = progress.milestone_completions ?? []
+    if (milestones.length > 0) {
+      return milestones.map((milestone, index) => ({
+        id: `${progress.id}-milestone-${index}`,
+        timestamp: milestone.completed_date,
+        description: milestone.notes
+          ? `${milestone.milestone_name} — ${milestone.notes}`
+          : milestone.milestone_name,
+        status: 'completed',
+        created_by_name: progress.updated_by_name,
+      }))
+    }
+
+    // No discrete milestones: surface the single progress record as one entry.
+    if (progress.notes || progress.status) {
+      return [
+        {
+          id: progress.id,
+          timestamp: progress.last_updated,
+          description: progress.notes ?? '',
+          status: progress.status,
+          created_by_name: progress.updated_by_name,
+        },
+      ]
+    }
+
+    return []
+  }, [progress])
 
   if (!activityId) {
     return (
@@ -592,41 +628,14 @@ export function MemberActivityDetailPage() {
       {/* Evidence Section */}
       {memberAssignment && (
         <>
-          {/* Progress Timeline Section (Placeholder) */}
+          {/* Progress Timeline — reusable, read-only chronological view */}
           {memberAssignment.status !== 'pending' && memberAssignment.status !== 'declined' && (
-            <Card className="mt-6">
-              <CardHeader>
-                <CardTitle className="text-base">Progress Timeline</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {progressLoading ? (
-                  <div className="space-y-4">
-                    {[...Array(2)].map((_, i) => (
-                      <div key={i} className="animate-pulse">
-                        <div className="h-4 bg-gray-200 rounded w-3/4 mb-2" />
-                        <div className="h-3 bg-gray-100 rounded w-1/2" />
-                      </div>
-                    ))}
-                  </div>
-                ) : progress && progress.milestone_completions && progress.milestone_completions.length > 0 ? (
-                  <div className="space-y-4">
-                    {progress.milestone_completions.map((milestone, idx) => (
-                      <div key={idx} className="border-l-2 border-green-600 pl-4">
-                        <div className="flex items-center gap-2 mb-1">
-                          <CheckCircle className="h-4 w-4 text-green-600" />
-                          <p className="font-semibold text-sm">{milestone.milestone_name}</p>
-                        </div>
-                        {milestone.notes && (
-                          <p className="text-sm text-gray-600">{milestone.notes}</p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-gray-600 text-sm">No progress updates yet</p>
-                )}
-              </CardContent>
-            </Card>
+            <div className="mt-6">
+              <ActivityProgressTimeline
+                updates={timelineUpdates}
+                isLoading={progressLoading}
+              />
+            </div>
           )}
 
           {/* Review Feedback Section (Placeholder) */}
@@ -646,15 +655,13 @@ export function MemberActivityDetailPage() {
             </Card>
           )}
 
-          {/* Offline indicator */}
-          {isOffline && (
-            <div className="mt-6">
-              <OfflinePendingIndicator
-                isOffline={isOffline}
-                hasPending={false}
-              />
-            </div>
-          )}
+          {/* Offline / pending-evidence synchronization. Renders only when
+              there is something to report (offline, pending, syncing, lost). */}
+          <EvidenceSyncStatus
+            activityId={activityId}
+            onRecapture={() => navigate(`/member/activities/${activityId}/evidence`)}
+            className="mt-6"
+          />
 
           {/* Evidence Gallery */}
           <Card className="mt-6">
@@ -671,7 +678,11 @@ export function MemberActivityDetailPage() {
                     Submit for Review
                   </Button>
                 )}
-                {(memberAssignment.status === 'accepted' || memberAssignment.status === 'submitted') && (
+                {/* Editing evidence is allowed while working (accepted) or after
+                    the admin requested changes (needs_revision). A submission
+                    awaiting review, or a verified one, stays read-only. */}
+                {(memberAssignment.status === 'accepted' ||
+                  memberAssignment.review_status === 'needs_revision') && (
                   <Button
                     onClick={() => navigate(`/member/activities/${activityId}/evidence`)}
                     size="sm"

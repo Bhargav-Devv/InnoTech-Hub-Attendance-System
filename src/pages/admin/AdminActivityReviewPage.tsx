@@ -34,10 +34,13 @@ import { Badge } from '@/components/ui/badge'
 export function AdminActivityReviewPage() {
   const { assignmentId } = useParams<{ assignmentId: string }>()
   const navigate = useNavigate()
-  const [reviewAction, setReviewAction] = useState<'approve' | 'needs_revision' | 'rejected' | null>(null)
+  // Milestone 16: the only two review outcomes are Verify (VERIFIED) and
+  // Needs Changes (NEEDS_CHANGES). There is deliberately no REJECTED workflow.
+  const [reviewAction, setReviewAction] = useState<'verify' | 'needs_revision' | null>(null)
   const [remarks, setRemarks] = useState('')
   const [revisionDeadline, setRevisionDeadline] = useState('')
   const [showConfirm, setShowConfirm] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   // Fetch assignment
   const { data: assignment, isLoading: assignmentLoading, error: assignmentError } =
@@ -101,49 +104,44 @@ export function AdminActivityReviewPage() {
     )
   }
 
-  const handleReview = async () => {
-    if (!reviewAction || !remarks.trim()) {
-      return
-    }
+  const isProcessing = reviewMutation.isPending || verifyMutation.isPending
 
-    const payload = {
-      status: reviewAction as 'approved' | 'needs_revision' | 'rejected',
-      remarks,
-      revision_required_by:
-        reviewAction === 'needs_revision' && revisionDeadline ? revisionDeadline : undefined,
-    }
+  // A single confirmed action dispatches to the right mutation. Both outcomes
+  // require an administrator remark (validated before the dialog can open).
+  const handleConfirm = async () => {
+    if (!reviewAction || !remarks.trim()) return
+    setActionError(null)
 
     try {
-      await reviewMutation.mutateAsync({
-        assignmentId: assignmentId!,
-        payload,
-      })
-      setShowConfirm(false)
-      setReviewAction(null)
-      setRemarks('')
-      setRevisionDeadline('')
-    } catch (error) {
-      logger.error('Failed to review:', error)
-    }
-  }
-
-  const handleVerify = async () => {
-    try {
-      await verifyMutation.mutateAsync({
-        assignmentId: assignmentId!,
-        payload: {
-          remarks: 'Submission verified and complete',
-        },
-      })
+      if (reviewAction === 'verify') {
+        await verifyMutation.mutateAsync({
+          assignmentId: assignmentId!,
+          payload: { remarks: remarks.trim() },
+        })
+      } else {
+        await reviewMutation.mutateAsync({
+          assignmentId: assignmentId!,
+          payload: {
+            status: 'needs_revision',
+            remarks: remarks.trim(),
+            revision_required_by: revisionDeadline || undefined,
+          },
+        })
+      }
       navigate('/admin/review-queue')
     } catch (error) {
-      logger.error('Failed to verify:', error)
+      logger.error('Failed to submit review:', error)
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : 'Failed to submit your review. Please try again.',
+      )
+      setShowConfirm(false)
     }
   }
 
-  const isSubmitted = assignment.review_status === 'pending'
   const isVerified = assignment.review_status === 'verified'
-  const canVerify = assignment.review_status === 'approved'
+  const isPendingReview = assignment.review_status === 'pending'
 
   return (
     <div className="space-y-6">
@@ -295,8 +293,8 @@ export function AdminActivityReviewPage() {
         </Card>
       )}
 
-      {/* Review Form */}
-      {!isVerified && isSubmitted && (
+      {/* Review Form — pending submissions only */}
+      {!isVerified && isPendingReview && (
         <Card className="border-blue-200 bg-blue-50">
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
@@ -305,32 +303,47 @@ export function AdminActivityReviewPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            {actionError && (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{actionError}</AlertDescription>
+              </Alert>
+            )}
+
             <div>
               <p className="text-sm font-medium text-gray-700 mb-2">Review Decision</p>
-              <div className="grid grid-cols-3 gap-2">
-                {(['approve', 'needs_revision', 'rejected'] as const).map((action) => (
-                  <Button
-                    key={action}
-                    variant={reviewAction === action ? 'default' : 'outline'}
-                    onClick={() => setReviewAction(action)}
-                    className="capitalize"
-                  >
-                    {action === 'approve' && '✓ Approve'}
-                    {action === 'needs_revision' && '△ Needs Changes'}
-                    {action === 'rejected' && '✗ Reject'}
-                  </Button>
-                ))}
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant={reviewAction === 'verify' ? 'default' : 'outline'}
+                  onClick={() => setReviewAction('verify')}
+                  className={reviewAction === 'verify' ? 'bg-green-600 hover:bg-green-700' : ''}
+                >
+                  ✓ Verify
+                </Button>
+                <Button
+                  variant={reviewAction === 'needs_revision' ? 'default' : 'outline'}
+                  onClick={() => setReviewAction('needs_revision')}
+                  className={reviewAction === 'needs_revision' ? 'bg-orange-600 hover:bg-orange-700' : ''}
+                >
+                  △ Needs Changes
+                </Button>
               </div>
             </div>
 
             <div>
-              <label className="text-sm font-medium text-gray-700 mb-2 block">
-                Remarks / Feedback
+              <label htmlFor="review-remarks" className="text-sm font-medium text-gray-700 mb-2 block">
+                {reviewAction === 'verify' ? 'Completion Remark' : 'Remarks / Feedback'}
+                <span className="text-red-600"> *</span>
               </label>
               <textarea
+                id="review-remarks"
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
-                placeholder="Provide detailed feedback for the member..."
+                placeholder={
+                  reviewAction === 'verify'
+                    ? 'Add a completion remark for the member...'
+                    : 'Explain what the member needs to change before resubmitting...'
+                }
                 className="w-full px-3 py-2 border border-gray-300 rounded text-sm"
                 rows={4}
               />
@@ -338,10 +351,11 @@ export function AdminActivityReviewPage() {
 
             {reviewAction === 'needs_revision' && (
               <div>
-                <label className="text-sm font-medium text-gray-700 mb-2 block">
-                  Revision Deadline
+                <label htmlFor="revision-deadline" className="text-sm font-medium text-gray-700 mb-2 block">
+                  Revision Deadline (optional)
                 </label>
                 <input
+                  id="revision-deadline"
                   type="date"
                   value={revisionDeadline}
                   onChange={(e) => setRevisionDeadline(e.target.value)}
@@ -356,6 +370,7 @@ export function AdminActivityReviewPage() {
                 onClick={() => {
                   setReviewAction(null)
                   setRemarks('')
+                  setActionError(null)
                 }}
                 className="flex-1"
               >
@@ -363,7 +378,7 @@ export function AdminActivityReviewPage() {
               </Button>
               <Button
                 onClick={() => setShowConfirm(true)}
-                disabled={!reviewAction || !remarks.trim()}
+                disabled={!reviewAction || !remarks.trim() || isProcessing}
                 className="flex-1 bg-blue-600 hover:bg-blue-700"
               >
                 Submit Review
@@ -371,26 +386,6 @@ export function AdminActivityReviewPage() {
             </div>
           </CardContent>
         </Card>
-      )}
-
-      {/* Verify Button (for approved submissions) */}
-      {canVerify && (
-        <Alert className="border-green-200 bg-green-50">
-          <CheckCircle className="h-4 w-4 text-green-600" />
-          <AlertDescription className="text-green-800">
-            <p className="font-semibold mb-2">Submission Approved</p>
-            <p className="text-sm mb-4">
-              Mark this submission as verified to complete the review process.
-            </p>
-            <Button
-              onClick={handleVerify}
-              disabled={verifyMutation.isPending}
-              className="bg-green-600 hover:bg-green-700"
-            >
-              Mark as Verified
-            </Button>
-          </AlertDescription>
-        </Alert>
       )}
 
       {/* Verification Success */}
@@ -416,19 +411,14 @@ export function AdminActivityReviewPage() {
           <Card className="w-full max-w-md mx-4">
             <CardHeader>
               <CardTitle>
-                {reviewAction === 'approve' && 'Approve Submission?'}
-                {reviewAction === 'needs_revision' && 'Request Changes?'}
-                {reviewAction === 'rejected' && 'Reject Submission?'}
+                {reviewAction === 'verify' ? 'Verify Submission?' : 'Request Changes?'}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-sm text-gray-600">
-                {reviewAction === 'approve' &&
-                  'This submission will be marked as approved. The member will be notified.'}
-                {reviewAction === 'needs_revision' &&
-                  'The member will be asked to make changes and resubmit by the specified deadline.'}
-                {reviewAction === 'rejected' &&
-                  'This submission will be rejected. The member will be notified of the rejection.'}
+                {reviewAction === 'verify'
+                  ? 'This submission will be marked as verified and complete. The member will be notified.'
+                  : 'The member will be asked to make changes and resubmit. The submission remains open until they do.'}
               </p>
               <div className="bg-gray-50 p-3 rounded border border-gray-200 max-h-32 overflow-y-auto">
                 <p className="text-xs font-semibold text-gray-700 mb-1">Your Remarks:</p>
@@ -438,21 +428,24 @@ export function AdminActivityReviewPage() {
                 <Button
                   variant="outline"
                   onClick={() => setShowConfirm(false)}
+                  disabled={isProcessing}
                 >
                   Back
                 </Button>
                 <Button
-                  onClick={handleReview}
-                  disabled={reviewMutation.isPending}
+                  onClick={handleConfirm}
+                  disabled={isProcessing}
                   className={
-                    reviewAction === 'approve'
+                    reviewAction === 'verify'
                       ? 'bg-green-600 hover:bg-green-700'
-                      : reviewAction === 'needs_revision'
-                        ? 'bg-orange-600 hover:bg-orange-700'
-                        : 'bg-red-600 hover:bg-red-700'
+                      : 'bg-orange-600 hover:bg-orange-700'
                   }
                 >
-                  {reviewMutation.isPending ? 'Submitting...' : 'Confirm Review'}
+                  {isProcessing
+                    ? 'Submitting...'
+                    : reviewAction === 'verify'
+                      ? 'Confirm Verify'
+                      : 'Confirm Changes'}
                 </Button>
               </div>
             </CardContent>

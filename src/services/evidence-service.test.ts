@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { evidenceService } from './evidence-service'
+import { evidenceService, isPendingEvidenceAvailable } from './evidence-service'
 import { api } from '@/lib/api'
 
 // Mock the API module
@@ -300,6 +300,78 @@ describe('evidenceService', () => {
       await evidenceService.deleteEvidence('ev1')
 
       expect(api.delete).toHaveBeenCalledWith('/evidence/ev1')
+    })
+  })
+
+  describe('isPendingEvidenceAvailable', () => {
+    it('returns true for a non-empty blob', () => {
+      expect(isPendingEvidenceAvailable(new Blob(['x'], { type: 'image/jpeg' }))).toBe(true)
+    })
+
+    it('returns false for a missing or empty blob', () => {
+      expect(isPendingEvidenceAvailable(undefined)).toBe(false)
+      expect(isPendingEvidenceAvailable(null)).toBe(false)
+      expect(isPendingEvidenceAvailable(new Blob([], { type: 'image/jpeg' }))).toBe(false)
+    })
+  })
+
+  describe('synchronizePendingWithFiles — lost evidence (Milestone 15)', () => {
+    it('detects lost evidence, does not upload it, and reports it', async () => {
+      const pending = [
+        {
+          local_id: 'lost1',
+          activity_id: 'activity1',
+          file: new Blob([], { type: 'image/jpeg' }), // bytes gone
+          file_name: 'gone.jpg',
+          mime_type: 'image/jpeg',
+        },
+      ]
+
+      const result = await evidenceService.synchronizePendingWithFiles(pending)
+
+      // Never attempt to upload evidence whose bytes are gone.
+      expect(api.post).not.toHaveBeenCalled()
+      expect(result.lost_evidence_count).toBe(1)
+      expect(result.synced_count).toBe(0)
+      expect(result.success).toBe(false)
+      expect(result.synced_ids).toEqual([])
+      expect(result.errors).toHaveLength(1)
+      expect(result.errors[0].file_id).toBe('lost1')
+      expect(result.errors[0].is_lost).toBe(true)
+    })
+
+    it('uploads available evidence and only flags the lost record', async () => {
+      vi.mocked(api.post).mockResolvedValue({ data: { evidence: [] } })
+
+      const pending = [
+        {
+          local_id: 'ok1',
+          activity_id: 'activity1',
+          file: new Blob(['bytes'], { type: 'image/jpeg' }),
+          file_name: 'ok.jpg',
+          mime_type: 'image/jpeg',
+        },
+        {
+          local_id: 'lost1',
+          activity_id: 'activity1',
+          file: new Blob([], { type: 'image/jpeg' }),
+          file_name: 'gone.jpg',
+          mime_type: 'image/jpeg',
+        },
+      ]
+
+      const result = await evidenceService.synchronizePendingWithFiles(pending)
+
+      // Only the available file is uploaded.
+      expect(api.post).toHaveBeenCalledTimes(1)
+      const formData = vi.mocked(api.post).mock.calls[0][1] as FormData
+      expect(formData.getAll('files')).toHaveLength(1)
+
+      expect(result.synced_count).toBe(1)
+      expect(result.synced_ids).toEqual(['ok1'])
+      expect(result.lost_evidence_count).toBe(1)
+      // The lost record is never treated as synced.
+      expect(result.synced_ids).not.toContain('lost1')
     })
   })
 })

@@ -113,13 +113,17 @@ const assignments = [
     activity_category: 'community_service',
     activity_priority: 'high',
     assigned_to_user_id: 'user-2',
+    assigned_to_name: 'Member User',
     assigned_by_user_id: 'user-1',
-    status: 'pending',
+    // Submitted and awaiting review — demonstrates the Milestone 16 review flow.
+    status: 'submitted',
+    review_status: 'pending',
     assigned_date: '2026-07-20T10:00:00Z',
     start_date: '2026-08-10T09:00:00Z',
     due_date: '2026-08-10T13:00:00Z',
+    submission_date: '2026-08-03T10:00:00Z',
     hours_estimated: 4,
-    hours_completed: 0,
+    hours_completed: 4,
   },
   {
     id: 'assign-2',
@@ -137,6 +141,9 @@ const assignments = [
     hours_completed: 0,
   },
 ];
+
+// Milestone 16 — in-memory review history per assignment (no REJECTED state).
+const reviews = [];
 
 const templates = [
   {
@@ -559,6 +566,25 @@ app.get('/sessions', (req, res) => {
   );
 });
 
+// GET /member/sessions — sessions available for member to check into
+app.get('/member/sessions', (req, res) => {
+  // Return only scheduled and open sessions
+  const availableSessions = sessions
+    .filter(s => s.status === 'scheduled' || s.status === 'open')
+    .map((s) => ({
+      id: s.id,
+      title: s.title,
+      purpose: s.purpose,
+      status: s.status,
+      date: s.date,
+      start_time: s.start_time,
+      end_time: s.end_time,
+      boundary_type: s.boundary_type,
+    }));
+  
+  res.json(availableSessions);
+});
+
 // POST /sessions — create.
 app.post('/sessions', (req, res) => {
   const created = {
@@ -591,16 +617,109 @@ app.patch('/sessions/:id/close', (req, res) => {
   res.json({ id: session.id, status: session.status });
 });
 
+// POST /attendance/check-in — multipart form with session_id, lat, lng, gps_accuracy_meters, photo
+// For demo purposes, always accepts check-ins as "inside boundary" with status 'present'
+app.post('/attendance/check-in', (req, res) => {
+  const { session_id, latitude, longitude, gps_accuracy_meters } = req.body || {};
+  
+  if (!session_id) {
+    return res.status(422).json({ 
+      error: { 
+        code: 'VALIDATION_ERROR', 
+        message: 'session_id is required' 
+      } 
+    });
+  }
+
+  const session = sessions.find((s) => s.id === session_id);
+  if (!session) {
+    return res.status(404).json({ 
+      error: { 
+        code: 'SESSION_NOT_FOUND', 
+        message: 'Session not found' 
+      } 
+    });
+  }
+
+  // Generate new attendance record
+  const attendanceId = `att-${Object.keys(sessionCheckIns).reduce((max, key) => 
+    Math.max(max, sessionCheckIns[key].length), 0) + 1}`;
+  
+  const now = new Date().toISOString();
+  const startTime = new Date(session.start_time);
+  const graceEnd = new Date(startTime.getTime() + session.grace_period_minutes * 60 * 1000);
+  const checkInTime = new Date();
+  
+  // Determine status based on timing
+  let finalStatus = 'present';
+  if (checkInTime > graceEnd) {
+    finalStatus = 'late';
+  }
+
+  // For mock purposes, always accept as inside boundary
+  const checkIn = {
+    id: attendanceId,
+    session_id: session_id,
+    member_id: currentUser?.id || 'user-2',
+    member_name: currentUser?.full_name || 'Demo Member',
+    check_in_time: now,
+    latitude: parseFloat(latitude) || 12.9716,
+    longitude: parseFloat(longitude) || 77.5946,
+    distance_meters: 8.5, // Mock small distance (inside boundary)
+    gps_accuracy_meters: parseFloat(gps_accuracy_meters) || 10,
+    final_status: finalStatus,
+    photo_url: req.file ? `/uploads/${req.file.filename}` : null,
+  };
+
+  // Store check-in
+  if (!sessionCheckIns[session_id]) {
+    sessionCheckIns[session_id] = [];
+  }
+  sessionCheckIns[session_id].push(checkIn);
+
+  // Store mapping for presence tracking
+  attendanceToSession[attendanceId] = session_id;
+  attendanceToName[attendanceId] = checkIn.member_name;
+
+  // Create initial presence event
+  presenceSequence += 1;
+  const presenceEvent = {
+    id: `pres-${presenceSequence}`,
+    attendance_id: attendanceId,
+    status: 'CHECK_IN',
+    inside_boundary: true, // Always inside for demo
+    captured_at: now,
+    latitude: checkIn.latitude,
+    longitude: checkIn.longitude,
+    accuracy: checkIn.gps_accuracy_meters,
+    provider: 'gps',
+  };
+  presenceEvents.push(presenceEvent);
+
+  res.status(201).json(checkIn);
+});
+
 // GET /attendance/history — bare array for the signed-in member.
 app.get('/attendance/history', (req, res) => {
-  res.json([
-    {
-      session_id: 'sess-3',
-      session_title: 'Tree Planting',
-      check_in_time: isoAt(-14, 8),
-      final_status: 'present',
-    },
-  ]);
+  // Return all check-ins for current user
+  const userId = currentUser?.id || 'user-2';
+  const history = [];
+  
+  for (const [sessionId, checkIns] of Object.entries(sessionCheckIns)) {
+    const userCheckIns = checkIns.filter(c => c.member_id === userId);
+    const session = sessions.find(s => s.id === sessionId);
+    
+    userCheckIns.forEach(checkIn => {
+      history.push({
+        session_id: sessionId,
+        session_title: session?.title || 'Unknown Session',
+        check_in_time: checkIn.check_in_time,
+        final_status: checkIn.final_status,
+      });
+    });
+  }
+  
+  res.json(history);
 });
 
 // ---------------------------------------------------------------------------
@@ -999,13 +1118,93 @@ app.get('/admin/submissions', (req, res) => {
       activity_id: 'act-1',
       activity_title: 'Community Cleanup Event',
       assigned_to_user_id: 'user-2',
+      assigned_to_name: 'Member User',
       status: 'submitted',
       review_status: 'pending',
       submission_date: isoMinutesAgo(120),
+      hours_completed: 4,
+      hours_estimated: 4,
+      due_date: '2026-08-10T13:00:00Z',
       activity: { id: 'act-1', title: 'Community Cleanup Event' },
     },
   ];
   res.json({ items, total: items.length, skip: 0, limit: 20 });
+});
+
+// ── Milestone 16: submission → review → verify ──────────────────────────────
+
+// Member submits a completed activity for review.
+app.post('/assignments/:id/submit', (req, res) => {
+  const assignment = assignments.find((a) => a.id === req.params.id);
+  if (!assignment) return res.status(404).json({ error: { message: 'Assignment not found' } });
+  assignment.status = 'submitted';
+  assignment.review_status = 'pending';
+  assignment.submission_date = new Date().toISOString();
+  if (typeof req.body?.hours_completed === 'number') {
+    assignment.hours_completed = req.body.hours_completed;
+  }
+  res.json(assignment);
+});
+
+// Admin reviews a submission. The only supported outcome is 'needs_revision';
+// there is deliberately no REJECTED workflow.
+app.post('/assignments/:id/review', (req, res) => {
+  const assignment = assignments.find((a) => a.id === req.params.id);
+  if (!assignment) return res.status(404).json({ error: { message: 'Assignment not found' } });
+  const { status, remarks, revision_required_by } = req.body || {};
+  if (status !== 'needs_revision') {
+    return res.status(422).json({
+      error: { message: `Unsupported review status "${status}". Only needs_revision is allowed.` },
+    });
+  }
+  if (!remarks || !remarks.trim()) {
+    return res.status(422).json({ error: { message: 'Remarks are required.' } });
+  }
+  assignment.review_status = 'needs_revision';
+  assignment.admin_remarks = remarks;
+  assignment.revision_required_by = revision_required_by;
+  const review = {
+    id: `review-${reviews.length + 1}`,
+    activity_id: assignment.activity_id,
+    assignment_id: assignment.id,
+    reviewed_by_user_id: 'user-1',
+    reviewed_by_name: 'Admin User',
+    status: 'needs_revision',
+    reviewed_date: new Date().toISOString(),
+    remarks,
+    revision_required_by,
+  };
+  reviews.push(review);
+  res.status(201).json(review);
+});
+
+// Admin verifies a submission (terminal success state).
+app.post('/assignments/:id/verify', (req, res) => {
+  const assignment = assignments.find((a) => a.id === req.params.id);
+  if (!assignment) return res.status(404).json({ error: { message: 'Assignment not found' } });
+  const remarks = req.body?.remarks;
+  assignment.review_status = 'verified';
+  assignment.status = 'verified';
+  assignment.verified_date = new Date().toISOString();
+  assignment.verified_by_user_id = 'user-1';
+  assignment.verified_by_name = 'Admin User';
+  if (remarks) assignment.admin_remarks = remarks;
+  reviews.push({
+    id: `review-${reviews.length + 1}`,
+    activity_id: assignment.activity_id,
+    assignment_id: assignment.id,
+    reviewed_by_user_id: 'user-1',
+    reviewed_by_name: 'Admin User',
+    status: 'verified',
+    reviewed_date: new Date().toISOString(),
+    remarks,
+  });
+  res.json(assignment);
+});
+
+// Review history for an assignment — service expects { reviews: [...] }.
+app.get('/assignments/:id/reviews', (req, res) => {
+  res.json({ reviews: reviews.filter((r) => r.assignment_id === req.params.id) });
 });
 
 // Catch-all for unimplemented endpoints

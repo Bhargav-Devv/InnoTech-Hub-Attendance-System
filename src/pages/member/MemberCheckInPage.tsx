@@ -22,6 +22,8 @@ import {
   getCheckInStatusMessage,
   isCheckInAllowed,
 } from '@/lib/attendance-utils'
+import { extractCorners } from '@/lib/event-detail-utils'
+import { isPointInPolygon } from '@/lib/geo-utils'
 import { getCheckInErrorMessage } from '@/lib/error-messages'
 import { useMutation } from '@tanstack/react-query'
 import type { ApiError } from '@/types/api'
@@ -313,11 +315,25 @@ export function MemberCheckInPage() {
       {step === 'location' && (
         <div className="space-y-4">
           <LocationCapture
-            onLocationCapture={(lat, lon, acc) => {
-              setLatitude(lat)
-              setLongitude(lon)
-              setAccuracy(acc)
-            }}
+                onLocationCapture={(lat, lon, acc) => {
+                  setLatitude(lat)
+                  setLongitude(lon)
+                  setAccuracy(acc)
+
+                  // Client-side pre-check: ensure captured point is inside the stored boundary
+                  try {
+                    const corners = extractCorners(session.boundary)
+                    if (corners.length >= 3) {
+                      const inside = isPointInPolygon(lat, lon, corners)
+                      if (!inside) {
+                        setCheckInResult({ status: 'rejected', message: 'Outside boundary' })
+                        setStep('error')
+                      }
+                    }
+                  } catch (e) {
+                    // If unable to interpret boundary, allow server to perform authoritative check
+                  }
+                }}
             disabled={checkInMutation.isPending}
             isLoading={checkInMutation.isPending}
           />

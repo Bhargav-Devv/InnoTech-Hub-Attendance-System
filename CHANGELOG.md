@@ -11,6 +11,37 @@ delivered rather than by released version.
 Roadmap remediation, section by section (`frontend_todo.md`). Each landed as its
 own commit with typecheck + lint + full test suite + production build green.
 
+### Evidence & Offline Synchronization (Milestone 15)
+- **Lost-evidence detection**: `evidenceService.synchronizePendingWithFiles` now
+  detects pending records whose bytes are gone, reports them
+  (`lost_evidence_count` / `is_lost`), never uploads them as placeholders, and
+  evicts them from IndexedDB after informing the member (`useSynchronization`).
+- **Offline → sync loop activated**: new reusable `EvidenceSyncStatus` wires the
+  previously-inert pending indicator + auto-sync-on-reconnect + manual "Sync now"
+  + lost-evidence recapture into `MemberActivityDetailPage` (which had a
+  hard-coded `hasPending={false}` placeholder).
+- **Accessibility**: synchronized `EvidenceGallery` thumbnails are now
+  keyboard-operable buttons (role/tabIndex/Enter-Space/aria-label/focus ring).
+- **Test coverage** added: lost-evidence service behavior, `EvidenceSyncStatus`,
+  `UploadProgress`, and `EvidenceGallery`. Suite: 683 → 705 tests.
+
+### Member Activities & Progress Tracking (Milestone 14)
+- **Reusable Activity Progress Timeline** (`components/activities/ActivityProgressTimeline`)
+  now renders associated evidence per update via `EvidenceDisplay` (additive
+  `evidence` field + exported `ProgressTimelineUpdate` type).
+- **Member Activity Details** now uses that reusable timeline (mapping the backend
+  `Progress` record) instead of a bespoke placeholder block.
+- **My Activities** cards gained an accessible latest-progress bar derived from the
+  assignment's real hours data; the category chip is now correctly labeled; the
+  status badge now uses the assignment-status helpers (was rendering "Unknown"
+  for pending/accepted); and card navigation now targets the activity id (was
+  404-ing the detail fetch).
+- **Test coverage** added for the milestone: `ActivityProgressTimeline`,
+  the member-progress hooks (`useStartActivity`, `useSubmitProgressUpdate`,
+  `useMemberActivities`, `useActivityHistory`), the `MemberActivitiesPage`, and the
+  M14 service methods (`startActivity`, `getActivityProgress`,
+  `submitProgressUpdate`, `getActivityHistory`). Suite: 662 → 683 tests.
+
 ### Foundation & infrastructure (roadmap §1)
 - **Framer Motion** wired for real (was a dependency imported nowhere):
   `lib/motion.ts` presets + app-wide `<MotionConfig reducedMotion="user">`.

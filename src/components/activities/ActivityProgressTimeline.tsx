@@ -6,15 +6,30 @@
 import { Clock, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { EvidenceDisplay } from './EvidenceDisplay'
+
+/**
+ * A single progress update entry rendered on the timeline. Evidence is optional
+ * and only shown when the backend associates evidence with the update.
+ */
+export interface ProgressTimelineUpdate {
+  id: string
+  timestamp: string
+  description: string
+  status?: string
+  created_by_name?: string
+  evidence?: Array<{
+    id: string
+    filename: string
+    file_type: string
+    file_size?: number
+    upload_date?: string
+    url?: string
+  }>
+}
 
 interface ActivityProgressTimelineProps {
-  updates?: Array<{
-    id: string
-    timestamp: string
-    description: string
-    status?: string
-    created_by_name?: string
-  }>
+  updates?: ProgressTimelineUpdate[]
   isLoading?: boolean
   error?: Error | null
   onRefresh?: () => void
@@ -143,6 +158,16 @@ export function ActivityProgressTimeline({
                 <p className="mt-2 text-sm text-gray-700 whitespace-pre-wrap">
                   {update.description}
                 </p>
+
+                {/* Associated evidence (only when the backend provides it) */}
+                {update.evidence && update.evidence.length > 0 && (
+                  <div className="mt-3">
+                    <p className="text-xs font-medium text-gray-500 mb-2">
+                      Evidence ({update.evidence.length})
+                    </p>
+                    <EvidenceDisplay evidence={update.evidence} inline />
+                  </div>
+                )}
               </div>
             </div>
           ))}

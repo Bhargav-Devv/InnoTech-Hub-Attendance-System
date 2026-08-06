@@ -8,17 +8,20 @@ import { useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
   ChevronRight,
-  Calendar,
+  Tag,
   Flag,
   Clock,
+  TrendingUp,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { useMemberActivities } from '@/hooks/use-member-activities'
 import {
-  getActivityStatusLabel,
-  getActivityStatusColor,
+  getAssignmentStatusLabel,
+  getAssignmentStatusColor,
   getPriorityLabel,
   getPriorityColor,
+  getCategoryLabel,
+  calculateAssignmentProgress,
 } from '@/lib/activity-utils'
 import { PageHeader } from '@/pages/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -49,8 +52,10 @@ export function MemberActivitiesPage() {
     return activities.filter((a) => a.status === selectedStatus)
   }, [activities, selectedStatus])
 
-  const handleActivityClick = (_activityId: string, assignmentId: string) => {
-    navigate(`/member/activities/${assignmentId}`)
+  const handleActivityClick = (activityId: string) => {
+    // Route to the activity detail page, which resolves the member's assignment
+    // from the activity id. (The route param is an activity id, not an assignment id.)
+    navigate(`/member/activities/${activityId}`)
   }
 
   const statuses: Array<{ value: AssignmentStatus | 'all'; label: string }> = [
@@ -145,7 +150,7 @@ export function MemberActivitiesPage() {
           {filteredActivities.map((activity) => (
             <Card
               key={activity.id}
-              onClick={() => handleActivityClick(activity.activity_id, activity.id)}
+              onClick={() => handleActivityClick(activity.activity_id)}
               className="cursor-pointer transition-all hover:shadow-md"
             >
               <CardContent className="pt-6">
@@ -156,11 +161,11 @@ export function MemberActivitiesPage() {
 
                     {/* Meta Info */}
                     <div className="flex flex-wrap gap-4 text-sm text-gray-600">
-                      {/* Event (if any) */}
+                      {/* Category */}
                       {activity.activity_category && (
                         <div className="flex items-center gap-1">
-                          <Calendar className="h-4 w-4" />
-                          <span>{activity.activity_category}</span>
+                          <Tag className="h-4 w-4" />
+                          <span>{getCategoryLabel(activity.activity_category)}</span>
                         </div>
                       )}
 
@@ -173,12 +178,43 @@ export function MemberActivitiesPage() {
                       )}
                     </div>
 
+                    {/* Latest progress — derived from backend hours data */}
+                    {typeof activity.hours_estimated === 'number' &&
+                      activity.hours_estimated > 0 && (
+                        <div className="space-y-1 pt-1">
+                          <div className="flex items-center justify-between text-xs text-gray-600">
+                            <span className="flex items-center gap-1">
+                              <TrendingUp className="h-3.5 w-3.5" />
+                              Latest progress
+                            </span>
+                            <span>
+                              {activity.hours_completed ?? 0}/{activity.hours_estimated}h
+                              {' · '}
+                              {calculateAssignmentProgress(activity)}%
+                            </span>
+                          </div>
+                          <div
+                            className="h-1.5 w-full overflow-hidden rounded-full bg-gray-200"
+                            role="progressbar"
+                            aria-valuenow={calculateAssignmentProgress(activity)}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-label="Latest progress"
+                          >
+                            <div
+                              className="h-full bg-blue-600 transition-all"
+                              style={{ width: `${calculateAssignmentProgress(activity)}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
                     {/* Status & Update */}
                     <div className="flex items-center justify-between pt-2">
                       <span
-                        className={`inline-block rounded px-2 py-1 text-xs font-medium ${getActivityStatusColor(activity.status)} text-white`}
+                        className={`inline-block rounded px-2 py-1 text-xs font-medium ${getAssignmentStatusColor(activity.status)}`}
                       >
-                        {getActivityStatusLabel(activity.status)}
+                        {getAssignmentStatusLabel(activity.status)}
                       </span>
                       {activity.start_date && (
                         <span className="text-xs text-gray-500">

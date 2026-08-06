@@ -14,6 +14,20 @@ import { parseResponse } from '@/lib/api-validation/parse-response'
 import { evidenceListResponseSchema } from '@/lib/api-validation/schemas/domain'
 import type { Evidence, UploadProgress, SyncResult } from '@/types/evidence'
 
+/**
+ * A pending record is "lost" when its bytes are no longer available — the Blob
+ * is missing or empty. This happens if IndexedDB persistence failed, storage
+ * was evicted under quota pressure, or the record predates the byte-storing fix.
+ *
+ * Lost evidence cannot be uploaded and must be captured again; it is detected so
+ * the member can be told, never turned into a placeholder or marked as
+ * submitted. Only what we can actually observe on the client is checked here —
+ * the server remains authoritative for anything it does receive.
+ */
+export function isPendingEvidenceAvailable(file: Blob | undefined | null): boolean {
+  return !!file && file.size > 0
+}
+
 export const evidenceService = {
   // ========================================================================
   // EVIDENCE UPLOAD
@@ -114,9 +128,29 @@ export const evidenceService = {
       failed_ids: [],
     }
 
+    // Detect lost evidence before uploading. A record whose bytes are gone
+    // cannot be synced — surface it (is_lost) so the member can recapture, and
+    // never upload it as a placeholder. Lost records are neither synced nor
+    // queued for retry; they are reported and left for the member to re-add.
+    const uploadable: typeof pending = []
+    for (const item of pending) {
+      if (isPendingEvidenceAvailable(item.file)) {
+        uploadable.push(item)
+      } else {
+        result.lost_evidence_count += 1
+        result.success = false
+        result.errors.push({
+          file_id: item.local_id,
+          file_name: item.file_name,
+          reason: 'This evidence is no longer available and must be captured again.',
+          is_lost: true,
+        })
+      }
+    }
+
     // Group by activity_id to batch uploads
     const byActivity = new Map<string, typeof pending>()
-    for (const item of pending) {
+    for (const item of uploadable) {
       const items = byActivity.get(item.activity_id) || []
       items.push(item)
       byActivity.set(item.activity_id, items)

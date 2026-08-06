@@ -119,14 +119,28 @@ export function EvidenceGallery({
           const isPending = item.upload_status === 'pending'
           const isFailed = item.upload_status === 'failed'
           const isSucceeded = item.upload_status === 'succeeded'
+          // Only synchronized items with a server URL can be opened.
+          const canOpen = isSucceeded && !!item.id
+          const openLightbox = () => {
+            if (canOpen) setLightbox({ item, isOpen: true })
+          }
 
           return (
             <Card
               key={item.local_id || item.id}
-              className="overflow-hidden hover:shadow-md transition-shadow cursor-pointer"
-              onClick={() => {
-                if (isSucceeded) {
-                  setLightbox({ item, isOpen: true })
+              className={`overflow-hidden transition-shadow ${
+                canOpen
+                  ? 'cursor-pointer hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
+                  : ''
+              }`}
+              onClick={openLightbox}
+              role={canOpen ? 'button' : undefined}
+              tabIndex={canOpen ? 0 : undefined}
+              aria-label={canOpen ? `View ${item.file_type}: ${item.file_name}` : undefined}
+              onKeyDown={(e) => {
+                if (canOpen && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault()
+                  openLightbox()
                 }
               }}
             >
