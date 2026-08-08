@@ -9,6 +9,7 @@ from app.schemas.auth import LoginRequest, TokenResponse, UserRead
 from app.services import auth_service
 
 router = APIRouter()
+me_router = APIRouter()
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -18,7 +19,7 @@ async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
     return result
 
 
-@router.get("/me", response_model=UserRead)
+@me_router.get("/me", response_model=UserRead)
 async def get_me(current_user = Depends(get_current_user)):
     """Get current user profile."""
     return current_user

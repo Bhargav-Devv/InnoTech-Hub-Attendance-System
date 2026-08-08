@@ -212,3 +212,209 @@ async def get_assignment_details(
             "submitted_at": assignment.submitted_at.isoformat() if assignment.submitted_at else None
         }
     }
+
+
+
+@router.post(
+    "/assignments/{assignment_id}/photos",
+    response_model=dict,
+    status_code=201
+)
+async def upload_photos(
+    assignment_id: UUID,
+    photos: list = None,  # File uploads handled via Form
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Upload live-captured photos as evidence.
+    
+    Contract: POST /assignments/{assignmentId}/photos
+    Only the assigned member can upload evidence.
+    Maximum of 10 photos per assignment.
+    """
+    from fastapi import File, UploadFile, HTTPException, status as http_status
+    
+    # Note: This is a placeholder - actual file upload handling would use UploadFile
+    # For contract alignment, we're documenting the endpoint structure
+    
+    raise HTTPException(
+        status_code=http_status.HTTP_501_NOT_IMPLEMENTED,
+        detail={
+            "code": "NOT_IMPLEMENTED",
+            "message": "Photo upload endpoint requires multipart form implementation"
+        }
+    )
+
+
+@router.post(
+    "/assignments/{assignment_id}/videos",
+    response_model=dict,
+    status_code=201
+)
+async def upload_videos(
+    assignment_id: UUID,
+    videos: list = None,  # File uploads handled via Form
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Upload live-captured videos as evidence.
+    
+    Contract: POST /assignments/{assignmentId}/videos
+    Only live camera recording is permitted.
+    Maximum of 2 videos per activity.
+    Each video must not exceed 1 minute.
+    """
+    from fastapi import HTTPException, status as http_status
+    
+    # Note: This is a placeholder - actual file upload handling would use UploadFile
+    # For contract alignment, we're documenting the endpoint structure
+    
+    raise HTTPException(
+        status_code=http_status.HTTP_501_NOT_IMPLEMENTED,
+        detail={
+            "code": "NOT_IMPLEMENTED",
+            "message": "Video upload endpoint requires multipart form implementation"
+        }
+    )
+
+
+@router.get(
+    "/assignments/{assignment_id}/evidence",
+    response_model=dict
+)
+async def get_evidence(
+    assignment_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Retrieve all evidence associated with an assignment.
+    
+    Contract: GET /assignments/{assignmentId}/evidence
+    """
+    from sqlalchemy import select
+    from sqlalchemy.orm import joinedload
+    from app.models.activity_assignment import ActivityAssignment
+    from app.models.progress_update import ProgressUpdate
+    from fastapi import HTTPException, status as http_status
+    
+    # Fetch assignment with evidence
+    result = await db.execute(
+        select(ActivityAssignment)
+        .where(ActivityAssignment.id == assignment_id)
+        .options(
+            joinedload(ActivityAssignment.activity),
+            joinedload(ActivityAssignment.progress_updates).joinedload(ProgressUpdate.evidence_items)
+        )
+    )
+    assignment = result.unique().scalar_one_or_none()
+    
+    if not assignment:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail={"code": "ASSIGNMENT_NOT_FOUND", "message": "Assignment not found"}
+        )
+    
+    # Check authorization
+    if assignment.user_id != current_user.id and assignment.activity.created_by != current_user.id:
+        raise HTTPException(
+            status_code=http_status.HTTP_403_FORBIDDEN,
+            detail={"code": "NOT_AUTHORIZED", "message": "Not authorized to view this evidence"}
+        )
+    
+    # Collect all evidence from all progress updates
+    photos = []
+    videos = []
+    
+    for progress in assignment.progress_updates:
+        for evidence in sorted(progress.evidence_items, key=lambda e: e.created_at):
+            evidence_item = {
+                "id": str(evidence.id),
+                "url": evidence.file_path,
+                "captured_at": evidence.created_at.isoformat()
+            }
+            
+            if str(evidence.evidence_type) == "PHOTO":
+                photos.append(evidence_item)
+            elif str(evidence.evidence_type) == "VIDEO":
+                evidence_item["duration_seconds"] = None  # Duration not stored in current schema
+                videos.append(evidence_item)
+    
+    return {
+        "success": True,
+        "message": "Evidence retrieved successfully.",
+        "data": {
+            "photos": photos,
+            "videos": videos
+        }
+    }
+
+
+@router.delete(
+    "/evidence/{evidence_id}",
+    response_model=dict
+)
+async def delete_evidence(
+    evidence_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Delete evidence before activity submission.
+    
+    Contract: DELETE /evidence/{evidenceId}
+    Only the member who uploaded the evidence may delete it.
+    Evidence may only be deleted before the activity is submitted for review.
+    """
+    from sqlalchemy import select
+    from sqlalchemy.orm import joinedload
+    from app.models.evidence import Evidence
+    from app.models.progress_update import ProgressUpdate
+    from app.models.activity_assignment import ActivityAssignment, AssignmentStatus
+    from fastapi import HTTPException, status as http_status
+    
+    # Fetch evidence with related assignment
+    result = await db.execute(
+        select(Evidence)
+        .where(Evidence.id == evidence_id)
+        .options(
+            joinedload(Evidence.progress_update).joinedload(ProgressUpdate.assignment)
+        )
+    )
+    evidence = result.unique().scalar_one_or_none()
+    
+    if not evidence:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail={"code": "EVIDENCE_NOT_FOUND", "message": "Evidence not found"}
+        )
+    
+    assignment = evidence.progress_update.assignment
+    
+    # Check authorization
+    if assignment.user_id != current_user.id:
+        raise HTTPException(
+            status_code=http_status.HTTP_403_FORBIDDEN,
+            detail={"code": "NOT_AUTHORIZED", "message": "Only the uploader may delete evidence"}
+        )
+    
+    # Check if already submitted
+    if assignment.status != AssignmentStatus.IN_PROGRESS:
+        raise HTTPException(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "EVIDENCE_LOCKED",
+                "message": "Evidence cannot be deleted after submission"
+            }
+        )
+    
+    # Delete evidence
+    await db.delete(evidence)
+    await db.commit()
+    
+    return {
+        "success": True,
+        "message": "Evidence deleted successfully."
+    }

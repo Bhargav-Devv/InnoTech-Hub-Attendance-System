@@ -55,7 +55,6 @@ class Session(Base):
     creator = relationship("User", back_populates="sessions", foreign_keys=[created_by])
     attendance_records = relationship("AttendanceRecord", back_populates="session", cascade="all, delete-orphan")
     activities = relationship("Activity", back_populates="session")
-    spoofing_events = relationship("SpoofingEvent", back_populates="session")
     
     def __repr__(self):
         return f"<Session(id={self.id}, title={self.title}, status={self.status})>"

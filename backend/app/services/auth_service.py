@@ -8,7 +8,6 @@ from fastapi import HTTPException, status
 from app.models.user import User
 from app.core.security import verify_password, create_access_token
 from app.core.config import settings
-from app.services.rate_limiting_service import RateLimitingService
 
 
 async def authenticate_user(email: str, password: str, db: AsyncSession) -> User:
@@ -54,7 +53,7 @@ async def authenticate_user(email: str, password: str, db: AsyncSession) -> User
 
 async def login(email: str, password: str, db: AsyncSession) -> dict:
     """
-    Login user and create JWT token with rate limiting.
+    Login user and create JWT token.
     
     Args:
         email: User email
@@ -65,11 +64,9 @@ async def login(email: str, password: str, db: AsyncSession) -> dict:
         Dict with access_token, token_type, expires_in_minutes, user
         
     Raises:
-        HTTPException: If authentication fails, account locked, or rate limited
+        HTTPException: If authentication fails
     """
-    rate_limiter = RateLimitingService(db)
-    
-    # Get user by email first
+    # Get user by email
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
     
@@ -82,31 +79,8 @@ async def login(email: str, password: str, db: AsyncSession) -> dict:
             }
         )
     
-    # Check if account is locked
-    if await rate_limiter.check_account_locked(user):
-        raise HTTPException(
-            status_code=status.HTTP_423_LOCKED,
-            detail={
-                "code": "ACCOUNT_LOCKED",
-                "message": "Account temporarily locked due to too many failed login attempts. Please try again later."
-            }
-        )
-    
     # Verify password
     if not verify_password(password, user.password_hash):
-        # Record failed attempt
-        await rate_limiter.record_failed_attempt(user)
-        
-        # Check if this attempt caused account lock
-        if user.failed_login_attempts >= RateLimitingService.MAX_FAILED_ATTEMPTS:
-            raise HTTPException(
-                status_code=status.HTTP_423_LOCKED,
-                detail={
-                    "code": "ACCOUNT_LOCKED",
-                    "message": "Account temporarily locked due to too many failed login attempts. Please try again later."
-                }
-            )
-        
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
@@ -114,9 +88,6 @@ async def login(email: str, password: str, db: AsyncSession) -> dict:
                 "message": "Incorrect email or password."
             }
         )
-    
-    # Reset failed attempts on successful login
-    await rate_limiter.reset_attempts(user)
     
     # Create access token
     access_token = create_access_token(

@@ -9,9 +9,6 @@ from app.models.progress_update import ProgressUpdate
 from app.models.evidence import Evidence
 from app.models.review import Review
 from app.models.activity_template import ActivityTemplate, ActivityTemplateItem
-from app.models.audit_log import AuditLog, AuditActionType
-from app.models.spoofing_event import SpoofingEvent
-from app.models.backup_metadata import BackupMetadata
 
 __all__ = [
     "Base",
@@ -26,8 +23,4 @@ __all__ = [
     "Review",
     "ActivityTemplate",
     "ActivityTemplateItem",
-    "AuditLog",
-    "AuditActionType",
-    "SpoofingEvent",
-    "BackupMetadata",
 ]

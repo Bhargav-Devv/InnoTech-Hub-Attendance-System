@@ -54,7 +54,6 @@ class AttendanceRecord(Base):
     session = relationship("Session", back_populates="attendance_records")
     member = relationship("User", back_populates="attendance_records", foreign_keys=[member_id])
     presence_events = relationship("PresenceEvent", back_populates="attendance_record", cascade="all, delete-orphan")
-    spoofing_events = relationship("SpoofingEvent", back_populates="attendance")
     
     # Constraints
     __table_args__ = (

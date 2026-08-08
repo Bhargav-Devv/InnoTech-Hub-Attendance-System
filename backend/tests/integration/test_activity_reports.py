@@ -155,7 +155,7 @@ async def test_export_activity_report_success(test_db, test_activity_with_data, 
     
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(
-            f"/reports/activity.xlsx?activity_id={activity.id}",
+            f"/reports/activities/{activity.id}.xlsx",
             headers={"Authorization": f"Bearer {admin_token}"}
         )
         
@@ -179,7 +179,7 @@ async def test_export_activity_report_includes_assignments(test_db, test_activit
     
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(
-            f"/reports/activity.xlsx?activity_id={activity.id}",
+            f"/reports/activities/{activity.id}.xlsx",
             headers={"Authorization": f"Bearer {admin_token}"}
         )
         
@@ -203,7 +203,7 @@ async def test_export_activity_report_includes_progress(test_db, test_activity_w
     
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(
-            f"/reports/activity.xlsx?activity_id={activity.id}",
+            f"/reports/activities/{activity.id}.xlsx",
             headers={"Authorization": f"Bearer {admin_token}"}
         )
         
@@ -226,7 +226,7 @@ async def test_export_activity_report_includes_evidence(test_db, test_activity_w
     
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(
-            f"/reports/activity.xlsx?activity_id={activity.id}",
+            f"/reports/activities/{activity.id}.xlsx",
             headers={"Authorization": f"Bearer {admin_token}"}
         )
         
@@ -251,7 +251,7 @@ async def test_export_activity_report_includes_reviews(test_db, test_activity_wi
     
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(
-            f"/reports/activity.xlsx?activity_id={activity.id}",
+            f"/reports/activities/{activity.id}.xlsx",
             headers={"Authorization": f"Bearer {admin_token}"}
         )
         
@@ -273,7 +273,7 @@ async def test_export_activity_report_not_found(test_db, admin_token, override_g
     """Test exporting report for non-existent activity returns 404."""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(
-            f"/reports/activity.xlsx?activity_id={uuid4()}",
+            f"/reports/activities/{uuid4()}",
             headers={"Authorization": f"Bearer {admin_token}"}
         )
         
@@ -287,7 +287,7 @@ async def test_export_activity_report_member_forbidden(test_db, test_activity_wi
     
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(
-            f"/reports/activity.xlsx?activity_id={activity.id}",
+            f"/reports/activities/{activity.id}.xlsx",
             headers={"Authorization": f"Bearer {member_token}"}
         )
         
@@ -315,7 +315,7 @@ async def test_export_activity_report_other_admin_forbidden(test_db, test_activi
     
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(
-            f"/reports/activity.xlsx?activity_id={activity.id}",
+            f"/reports/activities/{activity.id}.xlsx",
             headers={"Authorization": f"Bearer {other_admin_token}"}
         )
         
@@ -329,7 +329,7 @@ async def test_export_activity_report_counts_evidence_correctly(test_db, test_ac
     
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(
-            f"/reports/activity.xlsx?activity_id={activity.id}",
+            f"/reports/activities/{activity.id}.xlsx",
             headers={"Authorization": f"Bearer {admin_token}"}
         )
         
@@ -360,7 +360,7 @@ async def test_export_activity_report_with_no_data(test_db, test_admin_user, adm
     
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(
-            f"/reports/activity.xlsx?activity_id={activity.id}",
+            f"/reports/activities/{activity.id}.xlsx",
             headers={"Authorization": f"Bearer {admin_token}"}
         )
         

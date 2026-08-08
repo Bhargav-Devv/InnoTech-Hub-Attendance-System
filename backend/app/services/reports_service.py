@@ -351,3 +351,249 @@ async def generate_activity_report_excel(activity_id: UUID, admin_id: UUID, db: 
     output.seek(0)
     
     return output
+
+
+
+async def generate_activities_bulk_excel(
+    admin_id: UUID,
+    db: AsyncSession,
+    event_id: UUID = None,
+    category: str = None,
+    priority: str = None,
+    status: str = None
+) -> BytesIO:
+    """
+    Generate bulk activities report with optional filters.
+    
+    Contract: GET /reports/activities.xlsx
+    """
+    
+    # Build query with filters
+    query = select(Activity).where(Activity.created_by == admin_id)
+    
+    if event_id:
+        query = query.where(Activity.session_id == event_id)
+    if category:
+        query = query.where(Activity.category == category)
+    if priority:
+        from app.models.activity import ActivityPriority
+        try:
+            priority_enum = ActivityPriority[priority.upper()]
+            query = query.where(Activity.priority == priority_enum)
+        except KeyError:
+            pass  # Invalid priority, ignore filter
+    if status:
+        from app.models.activity import ActivityStatus
+        try:
+            status_enum = ActivityStatus[status.upper()]
+            query = query.where(Activity.status == status_enum)
+        except KeyError:
+            pass  # Invalid status, ignore filter
+    
+    query = query.order_by(Activity.created_at.desc())
+    
+    result = await db.execute(query)
+    activities = result.scalars().all()
+    
+    # Create workbook
+    wb = Workbook()
+    
+    # === Sheet 1: Activity Summary ===
+    ws1 = wb.active
+    ws1.title = "Activity Summary"
+    
+    # Headers
+    headers = [
+        "Activity ID", "Title", "Category", "Priority", "Status",
+        "Created At", "Updated At", "Session ID"
+    ]
+    ws1.append(headers)
+    
+    # Style headers
+    for cell in ws1[1]:
+        cell.font = Font(bold=True)
+        cell.alignment = Alignment(horizontal='center')
+    
+    # Data rows
+    for activity in activities:
+        ws1.append([
+            str(activity.id),
+            activity.title,
+            activity.category,
+            activity.priority.value,
+            activity.status.value,
+            str(activity.created_at),
+            str(activity.updated_at),
+            str(activity.session_id) if activity.session_id else ""
+        ])
+    
+    # === Sheet 2: Assignment Summary ===
+    ws2 = wb.create_sheet("Assignment Summary")
+    
+    # Headers
+    assignment_headers = [
+        "Activity ID", "Activity Title", "Assignment ID", "Member Email",
+        "Status", "Assigned At", "Started At", "Submitted At"
+    ]
+    ws2.append(assignment_headers)
+    
+    # Style headers
+    for cell in ws2[1]:
+        cell.font = Font(bold=True)
+        cell.alignment = Alignment(horizontal='center')
+    
+    # Get all assignments for these activities
+    for activity in activities:
+        assignments_result = await db.execute(
+            select(ActivityAssignment)
+            .where(ActivityAssignment.activity_id == activity.id)
+            .options(joinedload(ActivityAssignment.member))
+            .order_by(ActivityAssignment.created_at)
+        )
+        assignments = assignments_result.unique().scalars().all()
+        
+        for assignment in assignments:
+            ws2.append([
+                str(activity.id),
+                activity.title,
+                str(assignment.id),
+                assignment.member.email,
+                assignment.status.value,
+                str(assignment.created_at),
+                str(assignment.started_at) if assignment.started_at else "",
+                str(assignment.submitted_at) if assignment.submitted_at else ""
+            ])
+    
+    # === Sheet 3: Evidence Summary ===
+    ws3 = wb.create_sheet("Evidence Summary")
+    
+    # Headers
+    evidence_headers = [
+        "Activity ID", "Activity Title", "Assignment ID", "Member Email",
+        "Evidence Type", "File Path", "Created At"
+    ]
+    ws3.append(evidence_headers)
+    
+    # Style headers
+    for cell in ws3[1]:
+        cell.font = Font(bold=True)
+        cell.alignment = Alignment(horizontal='center')
+    
+    # Get evidence for all activities
+    for activity in activities:
+        assignments_result = await db.execute(
+            select(ActivityAssignment)
+            .where(ActivityAssignment.activity_id == activity.id)
+            .options(
+                joinedload(ActivityAssignment.member),
+                joinedload(ActivityAssignment.progress_updates).joinedload(ProgressUpdate.evidence_items)
+            )
+        )
+        assignments = assignments_result.unique().scalars().all()
+        
+        for assignment in assignments:
+            for progress in assignment.progress_updates:
+                for evidence in progress.evidence_items:
+                    ws3.append([
+                        str(activity.id),
+                        activity.title,
+                        str(assignment.id),
+                        assignment.member.email,
+                        str(evidence.evidence_type),
+                        evidence.file_path,
+                        str(evidence.created_at)
+                    ])
+    
+    # === Sheet 4: Review Summary ===
+    ws4 = wb.create_sheet("Review Summary")
+    
+    # Headers
+    review_headers = [
+        "Activity ID", "Activity Title", "Assignment ID", "Member Email",
+        "Reviewer Email", "Decision", "Reviewed At"
+    ]
+    ws4.append(review_headers)
+    
+    # Style headers
+    for cell in ws4[1]:
+        cell.font = Font(bold=True)
+        cell.alignment = Alignment(horizontal='center')
+    
+    # Get reviews for all activities
+    for activity in activities:
+        assignments_result = await db.execute(
+            select(ActivityAssignment)
+            .where(ActivityAssignment.activity_id == activity.id)
+            .options(
+                joinedload(ActivityAssignment.member),
+                joinedload(ActivityAssignment.reviews).joinedload(Review.reviewer)
+            )
+        )
+        assignments = assignments_result.unique().scalars().all()
+        
+        for assignment in assignments:
+            for review in assignment.reviews:
+                ws4.append([
+                    str(activity.id),
+                    activity.title,
+                    str(assignment.id),
+                    assignment.member.email,
+                    review.reviewer.email,
+                    review.decision.value,
+                    str(review.reviewed_at)
+                ])
+    
+    # === Sheet 5: Activity Statistics ===
+    ws5 = wb.create_sheet("Activity Statistics")
+    
+    # Calculate statistics
+    from collections import Counter
+    status_counts = Counter(a.status.value for a in activities)
+    priority_counts = Counter(a.priority.value for a in activities)
+    category_counts = Counter(a.category for a in activities)
+    
+    # Statistics headers
+    ws5.append(["Metric", "Value"])
+    ws5[1][0].font = Font(bold=True)
+    ws5[1][1].font = Font(bold=True)
+    
+    ws5.append(["Total Activities", len(activities)])
+    ws5.append([])
+    
+    ws5.append(["Status Breakdown", ""])
+    ws5[len(ws5['A']) - 1][0].font = Font(bold=True)
+    for status, count in status_counts.items():
+        ws5.append([f"  {status}", count])
+    
+    ws5.append([])
+    ws5.append(["Priority Breakdown", ""])
+    ws5[len(ws5['A']) - 1][0].font = Font(bold=True)
+    for priority, count in priority_counts.items():
+        ws5.append([f"  {priority}", count])
+    
+    ws5.append([])
+    ws5.append(["Category Breakdown", ""])
+    ws5[len(ws5['A']) - 1][0].font = Font(bold=True)
+    for category, count in category_counts.items():
+        ws5.append([f"  {category}", count])
+    
+    # Auto-adjust column widths for all sheets
+    for ws in [ws1, ws2, ws3, ws4, ws5]:
+        for column in ws.columns:
+            max_length = 0
+            column_letter = column[0].column_letter
+            for cell in column:
+                try:
+                    if len(str(cell.value)) > max_length:
+                        max_length = len(str(cell.value))
+                except:
+                    pass
+            adjusted_width = min(max_length + 2, 50)
+            ws.column_dimensions[column_letter].width = adjusted_width
+    
+    # Save to BytesIO
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
+    
+    return output

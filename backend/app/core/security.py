@@ -35,11 +35,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     else:
         expire = datetime.now(timezone.utc) + timedelta(minutes=settings.JWT_EXPIRATION_MINUTES)
     
-    # Add issued-at timestamp for revocation checking
-    to_encode.update({
-        "exp": expire,
-        "iat": datetime.now(timezone.utc)
-    })
+    to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
     return encoded_jwt
 
@@ -64,7 +60,6 @@ async def get_current_user(
     """Get the current authenticated user from JWT token."""
     from uuid import UUID  # Import UUID for type conversion
     from app.models.user import User  # Import here to avoid circular dependency
-    from app.services.jwt_revocation_service import JWTRevocationService
     
     token = credentials.credentials
     payload = decode_access_token(token)
@@ -75,18 +70,6 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials"
         )
-    
-    # Check if token has been revoked
-    revocation_service = JWTRevocationService(db)
-    iat = payload.get("iat")
-    if iat is not None:
-        # Convert timestamp to datetime
-        token_issued_at = datetime.fromtimestamp(iat, tz=timezone.utc)
-        if revocation_service.is_token_revoked(user_id_str, token_issued_at):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token has been revoked"
-            )
     
     # Convert string to UUID for SQLAlchemy
     try:

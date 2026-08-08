@@ -1,6 +1,7 @@
 """Reports API routes."""
 
 from uuid import UUID
+from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,9 +29,39 @@ async def export_attendance(
     )
 
 
-@router.get("/activity.xlsx")
+@router.get("/activities.xlsx")
+async def export_activities_report(
+    event_id: Optional[UUID] = Query(None, description="Filter by event"),
+    category: Optional[str] = Query(None, description="Filter by category"),
+    priority: Optional[str] = Query(None, description="Filter by priority"),
+    status: Optional[str] = Query(None, description="Filter by activity status"),
+    current_user = Depends(require_admin),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Export bulk activities report as Excel with optional filters.
+    
+    Contract: GET /reports/activities.xlsx
+    """
+    excel_file = await reports_service.generate_activities_bulk_excel(
+        admin_id=current_user.id,
+        db=db,
+        event_id=event_id,
+        category=category,
+        priority=priority,
+        status=status
+    )
+    
+    return StreamingResponse(
+        excel_file,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=activities_report.xlsx"}
+    )
+
+
+@router.get("/activities/{activity_id}.xlsx")
 async def export_activity_report(
-    activity_id: UUID = Query(..., description="Activity ID to generate report for"),
+    activity_id: UUID,
     current_user = Depends(require_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -39,7 +70,7 @@ async def export_activity_report(
     
     Includes assignments, progress history, evidence references, and review history.
     
-    Milestone 17: Activity Reporting
+    Contract: GET /reports/activities/{activityId}.xlsx
     """
     excel_file = await reports_service.generate_activity_report_excel(activity_id, current_user.id, db)
     
