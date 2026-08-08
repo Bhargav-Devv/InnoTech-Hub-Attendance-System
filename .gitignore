@@ -1,0 +1,39 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+dist-ssr
+
+# Local env files (keep .env / .env.example committed; secrets never belong in frontend)
+*.local
+.env.local
+
+# Editor / OS
+.DS_Store
+.idea
+.vscode/*
+!.vscode/extensions.json
+
+# Logs
+*.log
+logs
+
+# Test / cache
+coverage
+.vite
+
+# Documentation and mock server
+docs/
+mock-server/
+
+# Audit and verification reports (temporary documentation)
+*_AUDIT.md
+*_REPORT.md
+*_SUMMARY.md
+final_audit_report.md
+
+
+.env
+.env.*
+!.env.example

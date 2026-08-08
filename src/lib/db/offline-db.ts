@@ -1,0 +1,409 @@
+/**
+ * Offline Database — Milestone 15 Phase 5 + Issue #2 & #8 Fixes
+ *
+ * IndexedDB utilities for storing pending evidence and updates locally.
+ * Handles:
+ * - Pending evidence file storage (including Blob data)
+ * - Pending progress update storage
+ * - Query and retrieval
+ * - Data clearing after sync
+ *
+ * Issue #2 Fix: Now stores actual Blob data, not just metadata.
+ * Issue #8 Fix: Proper transaction and connection handling to prevent leaks and errors.
+ */
+
+import type { Evidence, PendingEvidenceRecord } from '@/types/evidence'
+import { logger } from '@/lib/logger'
+
+const DB_NAME = 'ith-volunteering-offline'
+const DB_VERSION = 2 // v2: evidence keyed by assignment_id instead of activity_id
+const PENDING_EVIDENCE_STORE = 'pending_evidence'
+const PENDING_UPDATES_STORE = 'pending_updates'
+
+// Issue #8 Fix: Reuse single connection instance
+let dbInstance: IDBDatabase | null = null
+let dbPromise: Promise<IDBDatabase> | null = null
+
+/**
+ * Initialize IndexedDB and create object stores (Issue #8 Fix).
+ * Reuses existing connection to prevent connection leaks.
+ */
+async function initializeDB(): Promise<IDBDatabase> {
+  // Return existing connection if available
+  if (dbInstance && !dbInstance.objectStoreNames.length) {
+    // Connection was closed, reset
+    dbInstance = null
+    dbPromise = null
+  }
+
+  if (dbInstance) {
+    return dbInstance
+  }
+
+  // Return in-progress connection promise if available
+  if (dbPromise) {
+    return dbPromise
+  }
+
+  // Create new connection
+  dbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION)
+
+    request.onerror = () => {
+      dbPromise = null
+      reject(new Error('Failed to open IndexedDB'))
+    }
+
+    request.onsuccess = () => {
+      dbInstance = request.result
+
+      // Handle unexpected close events
+      dbInstance.onclose = () => {
+        logger.warn('IndexedDB connection closed unexpectedly')
+        dbInstance = null
+        dbPromise = null
+      }
+
+      // Handle version change (another tab upgraded schema)
+      dbInstance.onversionchange = () => {
+        logger.warn('IndexedDB version changed, closing connection')
+        dbInstance?.close()
+        dbInstance = null
+        dbPromise = null
+      }
+
+      resolve(dbInstance)
+    }
+
+    request.onupgradeneeded = (event) => {
+      const db = (event.target as IDBOpenDBRequest).result
+      const oldVersion = event.oldVersion
+
+      // v1→v2: drop old activity_id-indexed stores and recreate with assignment_id
+      if (oldVersion < 2) {
+        if (db.objectStoreNames.contains(PENDING_EVIDENCE_STORE)) {
+          db.deleteObjectStore(PENDING_EVIDENCE_STORE)
+        }
+        if (db.objectStoreNames.contains(PENDING_UPDATES_STORE)) {
+          db.deleteObjectStore(PENDING_UPDATES_STORE)
+        }
+      }
+
+      // Create pending evidence store (assignment-scoped)
+      if (!db.objectStoreNames.contains(PENDING_EVIDENCE_STORE)) {
+        const store = db.createObjectStore(PENDING_EVIDENCE_STORE, { keyPath: 'local_id' })
+        store.createIndex('assignment_id', 'assignment_id', { unique: false })
+        store.createIndex('created_at', 'created_at', { unique: false })
+      }
+
+      // Create pending updates store
+      if (!db.objectStoreNames.contains(PENDING_UPDATES_STORE)) {
+        const store = db.createObjectStore(PENDING_UPDATES_STORE, { keyPath: 'local_id' })
+        store.createIndex('assignment_id', 'assignment_id', { unique: false })
+        store.createIndex('status', 'status', { unique: false })
+      }
+    }
+  })
+
+  return dbPromise
+}
+
+/**
+ * Close the database connection (for cleanup/testing).
+ * Issue #8 Fix: Explicit connection management.
+ */
+export async function closeDB(): Promise<void> {
+  if (dbInstance) {
+    dbInstance.close()
+    dbInstance = null
+    dbPromise = null
+  }
+}
+
+/**
+ * Store pending evidence to IndexedDB.
+ * @deprecated Use storePendingEvidenceWithBlob instead (Issue #2 fix)
+ */
+export async function storePendingEvidence(evidence: Evidence[]): Promise<void> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readwrite')
+    const store = tx.objectStore(PENDING_EVIDENCE_STORE)
+
+    // Issue #8 Fix: Don't await inside transaction loop
+    // Queue all operations first, then wait for transaction completion
+    const requests: IDBRequest[] = []
+    for (const item of evidence) {
+      requests.push(store.put(item))
+    }
+
+    // Wait for transaction to complete (not individual requests)
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(new Error('Transaction aborted'))
+    })
+  } catch (err) {
+    logger.error('Failed to store pending evidence:', err)
+    throw err
+  }
+}
+
+/**
+ * On-disk shape of a pending evidence record.
+ *
+ * The bytes are persisted as an ArrayBuffer rather than a Blob. Storing Blobs
+ * directly is permitted by the IndexedDB spec but has a long history of being
+ * unreliable in practice — WebKit in particular has shipped versions where a
+ * retrieved Blob comes back empty or detached, which for this app would mean
+ * silently losing a volunteer's evidence. ArrayBuffer is a primitive of the
+ * structured-clone algorithm and round-trips dependably everywhere.
+ *
+ * Callers never see this: the public API takes and returns Blobs.
+ */
+type StoredEvidenceRecord = Omit<PendingEvidenceRecord, 'file'> & {
+  file_buffer: ArrayBuffer
+}
+
+/** Read a Blob's bytes, falling back for browsers without Blob.arrayBuffer. */
+async function blobToArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
+  if (typeof blob.arrayBuffer === 'function') {
+    return blob.arrayBuffer()
+  }
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as ArrayBuffer)
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'))
+    reader.readAsArrayBuffer(blob)
+  })
+}
+
+/** Rebuild the caller-facing record, restoring `file` as a Blob. */
+function hydrateRecord(stored: StoredEvidenceRecord): PendingEvidenceRecord {
+  const { file_buffer, ...rest } = stored
+  return {
+    ...rest,
+    file: new Blob([file_buffer], { type: stored.mime_type }),
+  }
+}
+
+/**
+ * Store pending evidence with its actual bytes (Issue #2 & #8 Fix).
+ *
+ * Issue #8: every put is queued synchronously before we await, so the
+ * transaction cannot auto-commit mid-loop.
+ */
+export async function storePendingEvidenceWithBlob(
+  records: PendingEvidenceRecord[],
+): Promise<void> {
+  try {
+    // Read every Blob BEFORE opening the transaction. Awaiting inside a
+    // transaction lets it auto-commit and yields TransactionInactiveError.
+    const serialized: StoredEvidenceRecord[] = await Promise.all(
+      records.map(async ({ file, ...rest }) => ({
+        ...rest,
+        file_buffer: await blobToArrayBuffer(file),
+      })),
+    )
+
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readwrite')
+    const store = tx.objectStore(PENDING_EVIDENCE_STORE)
+
+    for (const record of serialized) {
+      store.put(record)
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(new Error('Transaction aborted'))
+    })
+  } catch (err) {
+    logger.error('Failed to store pending evidence with Blob:', err)
+    throw err
+  }
+}
+
+/**
+ * Retrieve pending evidence from IndexedDB.
+ * @deprecated Use getPendingEvidenceWithBlob instead (Issue #2 fix)
+ */
+export async function getPendingEvidence(assignmentId: string): Promise<Evidence[]> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readonly')
+    const store = tx.objectStore(PENDING_EVIDENCE_STORE)
+    const index = store.index('assignment_id')
+
+    return new Promise<Evidence[]>((resolve, reject) => {
+      const request = index.getAll(assignmentId)
+      request.onsuccess = () => resolve(request.result as Evidence[])
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    logger.error('Failed to retrieve pending evidence:', err)
+    return []
+  }
+}
+
+/**
+ * Retrieve pending evidence with Blob data from IndexedDB (Issue #2 Fix).
+ */
+export async function getPendingEvidenceWithBlob(
+  assignmentId: string,
+): Promise<PendingEvidenceRecord[]> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readonly')
+    const store = tx.objectStore(PENDING_EVIDENCE_STORE)
+    const index = store.index('assignment_id')
+
+    const stored = await new Promise<StoredEvidenceRecord[]>((resolve, reject) => {
+      const request = index.getAll(assignmentId)
+      request.onsuccess = () => resolve(request.result as StoredEvidenceRecord[])
+      request.onerror = () => reject(request.error)
+    })
+
+    return stored.map(hydrateRecord)
+  } catch (err) {
+    logger.error('Failed to retrieve pending evidence with Blob:', err)
+    return []
+  }
+}
+
+/**
+ * Get all pending items across all activities (Issue #2 Fix).
+ */
+export async function getAllPendingEvidenceWithBlob(): Promise<PendingEvidenceRecord[]> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readonly')
+    const store = tx.objectStore(PENDING_EVIDENCE_STORE)
+
+    const stored = await new Promise<StoredEvidenceRecord[]>((resolve, reject) => {
+      const request = store.getAll()
+      request.onsuccess = () => resolve(request.result as StoredEvidenceRecord[])
+      request.onerror = () => reject(request.error)
+    })
+
+    return stored.map(hydrateRecord)
+  } catch (err) {
+    logger.error('Failed to retrieve all pending evidence with Blob:', err)
+    return []
+  }
+}
+
+/**
+ * Clear synchronized evidence from IndexedDB (Issue #8 Fix).
+ * Only removes items marked as succeeded.
+ * Fixed to prevent TransactionInactiveError by queuing operations.
+ */
+export async function clearSynchronizedEvidence(assignmentId: string): Promise<void> {
+  try {
+    const db = await initializeDB()
+
+    // First transaction: Read all evidence
+    const tx1 = db.transaction([PENDING_EVIDENCE_STORE], 'readonly')
+    const store1 = tx1.objectStore(PENDING_EVIDENCE_STORE)
+    const index = store1.index('assignment_id')
+
+    const allEvidence = await new Promise<Evidence[]>((resolve, reject) => {
+      const request = index.getAll(assignmentId)
+      request.onsuccess = () => resolve(request.result as Evidence[])
+      request.onerror = () => reject(request.error)
+    })
+
+    // Issue #8 Fix: Separate transaction for batch deletes
+    // Don't await inside the transaction loop
+    if (allEvidence.length > 0) {
+      const succeededIds = allEvidence
+        .filter((item) => item.upload_status === 'succeeded')
+        .map((item) => item.local_id)
+
+      if (succeededIds.length > 0) {
+        const tx2 = db.transaction([PENDING_EVIDENCE_STORE], 'readwrite')
+        const store2 = tx2.objectStore(PENDING_EVIDENCE_STORE)
+
+        // Queue all delete operations synchronously
+        for (const localId of succeededIds) {
+          store2.delete(localId)
+        }
+
+        // Wait for transaction to complete
+        await new Promise<void>((resolve, reject) => {
+          tx2.oncomplete = () => resolve()
+          tx2.onerror = () => reject(tx2.error)
+          tx2.onabort = () => reject(new Error('Transaction aborted'))
+        })
+      }
+    }
+  } catch (err) {
+    logger.error('Failed to clear synchronized evidence:', err)
+    throw err
+  }
+}
+
+/**
+ * Delete a specific evidence item from IndexedDB (Issue #8 Fix).
+ */
+export async function deletePendingEvidence(localId: string): Promise<void> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readwrite')
+    const store = tx.objectStore(PENDING_EVIDENCE_STORE)
+
+    store.delete(localId)
+
+    // Wait for transaction to complete
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(new Error('Transaction aborted'))
+    })
+  } catch (err) {
+    logger.error('Failed to delete pending evidence:', err)
+    throw err
+  }
+}
+
+/**
+ * Get all pending items across all activities.
+ */
+export async function getAllPendingEvidence(): Promise<Evidence[]> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readonly')
+    const store = tx.objectStore(PENDING_EVIDENCE_STORE)
+
+    return new Promise<Evidence[]>((resolve, reject) => {
+      const request = store.getAll()
+      request.onsuccess = () => resolve(request.result as Evidence[])
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    logger.error('Failed to retrieve all pending evidence:', err)
+    return []
+  }
+}
+
+/**
+ * Clear all pending evidence (for testing or manual reset).
+ */
+export async function clearAllPendingEvidence(): Promise<void> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readwrite')
+    const store = tx.objectStore(PENDING_EVIDENCE_STORE)
+
+    return new Promise<void>((resolve, reject) => {
+      const request = store.clear()
+      request.onsuccess = () => resolve()
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    logger.error('Failed to clear all pending evidence:', err)
+    throw err
+  }
+}
+
