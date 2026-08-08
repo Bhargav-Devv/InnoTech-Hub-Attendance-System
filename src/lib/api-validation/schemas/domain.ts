@@ -158,27 +158,44 @@ export const ticketListSchema = z.array(ticketSchema)
 
 /* ── Evidence ──────────────────────────────────────────────────────────── */
 
-export const evidenceSchema = z
+/**
+ * GET /assignments/{assignmentId}/evidence response shape per API contract:
+ * { success, message, data: { photos: [...], videos: [...] } }
+ */
+const evidencePhotoItemSchema = z
   .object({
-    id: z.string().optional(),
-    local_id: z.string().optional(),
-    activity_id: z.string().optional(),
-    file_name: z.string(),
-    file_type: z.enum(['photo', 'video']).optional(),
-    file_size: z.number().optional(),
-    mime_type: z.string().optional(),
-    url: z.string().optional(),
-    upload_status: z.enum(['pending', 'uploading', 'succeeded', 'failed']).optional(),
-    created_at: z.string().optional(),
+    id: z.string(),
+    url: z.string(),
+    captured_at: z.string(),
+  })
+  .passthrough()
+
+const evidenceVideoItemSchema = z
+  .object({
+    id: z.string(),
+    url: z.string(),
+    duration_seconds: z.number().optional(),
+    captured_at: z.string(),
+  })
+  .passthrough()
+
+export const evidenceListResponseSchema = z
+  .object({
+    data: z
+      .object({
+        photos: z.array(evidencePhotoItemSchema).default([]),
+        videos: z.array(evidenceVideoItemSchema).default([]),
+      })
+      .passthrough(),
   })
   .passthrough()
 
 /**
- * The evidence endpoints wrap their payload as `{ evidence: [...] }`.
- * `.default([])` keeps a missing-but-empty collection from becoming a crash.
+ * POST /assignments/{assignmentId}/photos|videos response shape:
+ * { success, message, data: { uploaded: number } }
  */
-export const evidenceListResponseSchema = z
+export const evidenceUploadResponseSchema = z
   .object({
-    evidence: z.array(evidenceSchema).default([]),
+    data: z.object({ uploaded: z.number() }).passthrough(),
   })
   .passthrough()

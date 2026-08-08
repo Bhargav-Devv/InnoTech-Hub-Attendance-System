@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 
 interface EvidenceSyncStatusProps {
-  activityId: string | undefined
+  assignmentId: string | undefined
   /** Invoked when the member chooses to re-capture lost evidence. */
   onRecapture?: () => void
   /** Extra classes applied only when the component actually renders. */
@@ -32,17 +32,17 @@ interface EvidenceSyncStatusProps {
 }
 
 export function EvidenceSyncStatus({
-  activityId,
+  assignmentId,
   onRecapture,
   className,
 }: EvidenceSyncStatusProps) {
   const isOffline = useOfflineState()
-  const { data: pending = [] } = usePendingEvidenceQuery(activityId)
+  const { data: pending = [] } = usePendingEvidenceQuery(assignmentId)
   const {
     mutate: sync,
     isPending: isSyncing,
     data: syncResult,
-  } = useSynchronization(activityId)
+  } = useSynchronization(assignmentId)
 
   const pendingCount = pending.length
   const hasPending = pendingCount > 0
@@ -57,13 +57,13 @@ export function EvidenceSyncStatus({
       hasTriggered.current = false
       return
     }
-    if (activityId && !isSyncing && !hasTriggered.current) {
+    if (assignmentId && !isSyncing && !hasTriggered.current) {
       hasTriggered.current = true
       sync()
     }
   })
 
-  if (!activityId) return null
+  if (!assignmentId) return null
   // Nothing worth showing: online, nothing pending, not syncing, none lost.
   if (!isOffline && !hasPending && !isSyncing && lostCount === 0) return null
 

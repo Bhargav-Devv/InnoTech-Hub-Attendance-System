@@ -8,13 +8,14 @@
 
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { AlertCircle, Edit2, Archive, CheckCircle, XCircle, Loader2 } from 'lucide-react'
+import { AlertCircle, Edit2, Archive, XCircle, Loader2, Copy } from 'lucide-react'
 import {
   useActivity,
   // useDeleteActivity, // REMOVED: Not in API Contract - use useArchiveActivity or useCancelActivity
   usePublishActivity,
   useCancelActivity,
   useArchiveActivity,
+  useDuplicateActivity,
   // useEligibleVolunteers, // DEPRECATED: Not in API Contract
 } from '@/hooks/use-activity-management'
 import {
@@ -49,6 +50,7 @@ export function AdminActivityDetailPage() {
   const publishMutation = usePublishActivity(activityId || '')
   const cancelMutation = useCancelActivity(activityId || '')
   const archiveMutation = useArchiveActivity(activityId || '')
+  const duplicateMutation = useDuplicateActivity()
   // Eligible volunteers and bulk assignment DEPRECATED: Not in API Contract
   // const eligibleVolunteersQuery = useEligibleVolunteers(activityId, showBulkAssignment)
 
@@ -98,6 +100,15 @@ export function AdminActivityDetailPage() {
     }
   }
 
+  const handleDuplicateClick = async () => {
+    try {
+      await duplicateMutation.mutateAsync(activityId)
+      navigate('/admin/activities')
+    } catch (error) {
+      logger.error('Failed to duplicate activity:', error)
+    }
+  }
+
   const handleCancelClick = () => {
     setConfirmAction('cancel')
     setShowConfirmDialog(true)
@@ -134,7 +145,7 @@ export function AdminActivityDetailPage() {
     (publishMutation.isError && publishMutation.error) ||
     (cancelMutation.isError && cancelMutation.error) ||
     (archiveMutation.isError && archiveMutation.error) ||
-    // deleteMutation removed - not in API Contract
+    (duplicateMutation.isError && duplicateMutation.error) ||
     null
 
   return (
@@ -183,7 +194,19 @@ export function AdminActivityDetailPage() {
               Publish
             </Button>
           )}
-          {/* Bulk Assignment Button REMOVED: Not in API Contract - use individual assignment instead */}
+          <Button
+            onClick={handleDuplicateClick}
+            variant="outline"
+            className="gap-2"
+            disabled={duplicateMutation.isPending}
+          >
+            {duplicateMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Copy className="h-4 w-4" />
+            )}
+            Duplicate
+          </Button>
         </div>
       </div>
 
@@ -317,46 +340,10 @@ export function AdminActivityDetailPage() {
         </Card>
       )}
 
-      {/* Progress Section */}
-      {activity.progress && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Progress</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div>
-                <div className="flex justify-between items-center mb-2">
-                  <p className="text-sm font-medium">Overall Progress</p>
-                  <p className="text-sm font-bold">
-                    {Math.round(activity.progress.percent_complete)}%
-                  </p>
-                </div>
-                <div className="w-full h-4 bg-gray-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-blue-600 transition-all"
-                    style={{ width: `${activity.progress.percent_complete}%` }}
-                  />
-                </div>
-              </div>
-              {activity.progress.milestone_completions &&
-                activity.progress.milestone_completions.length > 0 && (
-                  <div>
-                    <p className="text-sm font-medium mb-2">Milestones</p>
-                    <div className="space-y-2">
-                      {activity.progress.milestone_completions.map((milestone, i) => (
-                        <div key={i} className="flex items-center gap-2 text-sm">
-                          <CheckCircle className="h-4 w-4 text-green-600" />
-                          <span>{milestone.milestone_name}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {/* TODO: Admin progress view - Redesign in future module
+          API Contract Progress is now per-assignment updates, not aggregate.
+          Requires fetching progress per assignment and displaying timeline view. */}
+
 
       {/* Action Buttons */}
       <div className="flex gap-2">

@@ -12,7 +12,7 @@
  * - Evidence gallery
  */
 
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
@@ -23,24 +23,21 @@ import {
   Loader2,
   Plus,
   Play,
-  MessageSquare,
 } from 'lucide-react'
 import { useActivity } from '@/hooks/use-activity-management'
-import { useMemberAssignments } from '@/hooks/use-activity-management'
+import { useMemberAssignments } from '@/hooks/use-member-assignments'
 // Accept/Decline hooks DEPRECATED: Not in API Contract
 // import {
 //   useAcceptAssignment,
 //   useDeclineAssignment,
 // } from '@/hooks/use-activity-management'
-import { useAuth } from '@/hooks/use-auth'
 import { useEvidenceGalleryQuery } from '@/hooks/use-evidence-upload'
-import { useActivityProgress, useStartActivity, useSubmitProgressUpdate } from '@/hooks'
+import { useStartActivity, useAssignmentProgress, useAddProgressUpdate } from '@/hooks'
 import { useToast } from '@/components/ui/toast'
 import { EvidenceGallery } from '@/components/evidence/EvidenceGallery'
 import { EvidenceSyncStatus } from '@/components/evidence/EvidenceSyncStatus'
 import {
   ActivityProgressTimeline,
-  type ProgressTimelineUpdate,
 } from '@/components/activities'
 import {
   getActivityStatusLabel,
@@ -51,7 +48,6 @@ import {
   getAssignmentStatusLabel,
   getAssignmentStatusColor,
   formatActivityDate,
-  formatActivityDateTime,
   formatHours,
   isAssignmentOverdue,
   isAssignmentDueSoon,
@@ -64,23 +60,19 @@ import { Badge } from '@/components/ui/badge'
 export function MemberActivityDetailPage() {
   const { id: activityId } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { user } = useAuth()
   const { toast } = useToast()
   // const [showConfirm, setShowConfirm] = useState<'accept' | 'decline' | null>(null) // DEPRECATED: Accept/decline not in API Contract
   const [showStartConfirm, setShowStartConfirm] = useState(false)
   const [showProgressForm, setShowProgressForm] = useState(false)
+  const [progressTitle, setProgressTitle] = useState('')
   const [progressDescription, setProgressDescription] = useState('')
-  const [progressStatus, setProgressStatus] = useState<'in_progress' | 'completed' | 'needs_revision'>('in_progress')
 
   // Fetch activity details
   const { data: activity, isLoading: activityLoading, error: activityError } =
     useActivity(activityId)
 
   // Fetch member's assignments to find if they're assigned to this activity
-  const { data: assignments } = useMemberAssignments(user?.id, {
-    skip: 0,
-    limit: 100,
-  })
+  const { data: assignments } = useMemberAssignments()
 
   // Find the member's assignment to this activity (if any)
   const memberAssignment = assignments?.find(
@@ -88,51 +80,17 @@ export function MemberActivityDetailPage() {
   )
 
   // Mutations - Accept/decline DEPRECATED: Not in API Contract
-  // const acceptMutation = useAcceptAssignment(memberAssignment?.id || '')
-  // const declineMutation = useDeclineAssignment(memberAssignment?.id || '')
-  const startActivityMutation = useStartActivity(memberAssignment?.id || '')
-  const submitProgressMutation = useSubmitProgressUpdate(activityId || '')
+  // const acceptMutation = useAcceptAssignment(memberAssignment?.assignment_id || '')
+  // const declineMutation = useDeclineAssignment(memberAssignment?.assignment_id || '')
+  const startActivityMutation = useStartActivity(memberAssignment?.assignment_id || '')
+  const submitProgressMutation = useAddProgressUpdate(memberAssignment?.assignment_id || '')
 
   // Progress hooks
-  const { data: progress, isLoading: progressLoading } = useActivityProgress(activityId || '')
+  const { data: progressTimeline, isLoading: progressLoading } = useAssignmentProgress(memberAssignment?.assignment_id || '')
 
-  // Evidence hooks
+  // Evidence hooks — scoped to the member's assignment, not the activity
   const { data: evidence, isLoading: evidenceLoading, error: evidenceError } =
-    useEvidenceGalleryQuery(activityId)
-
-  // Derive read-only progress timeline entries from the backend Progress record.
-  // Historical entries stay read-only; the frontend never invents progress data.
-  const timelineUpdates = useMemo<ProgressTimelineUpdate[]>(() => {
-    if (!progress) return []
-
-    const milestones = progress.milestone_completions ?? []
-    if (milestones.length > 0) {
-      return milestones.map((milestone, index) => ({
-        id: `${progress.id}-milestone-${index}`,
-        timestamp: milestone.completed_date,
-        description: milestone.notes
-          ? `${milestone.milestone_name} — ${milestone.notes}`
-          : milestone.milestone_name,
-        status: 'completed',
-        created_by_name: progress.updated_by_name,
-      }))
-    }
-
-    // No discrete milestones: surface the single progress record as one entry.
-    if (progress.notes || progress.status) {
-      return [
-        {
-          id: progress.id,
-          timestamp: progress.last_updated,
-          description: progress.notes ?? '',
-          status: progress.status,
-          created_by_name: progress.updated_by_name,
-        },
-      ]
-    }
-
-    return []
-  }, [progress])
+    useEvidenceGalleryQuery(memberAssignment?.assignment_id)
 
   if (!activityId) {
     return (
@@ -239,16 +197,14 @@ export function MemberActivityDetailPage() {
   }
 
   const handleSubmitProgress = async () => {
-    if (!activityId || !progressDescription.trim()) return
+    if (!activityId || !progressTitle.trim() || !progressDescription.trim()) return
     try {
       await submitProgressMutation.mutateAsync({
-        status: progressStatus,
+        title: progressTitle,
         description: progressDescription,
-        evidence_ids: [],
-        notes: '',
       })
+      setProgressTitle('')
       setProgressDescription('')
-      setProgressStatus('in_progress')
       setShowProgressForm(false)
       toast({
         title: 'Success',
@@ -373,42 +329,17 @@ export function MemberActivityDetailPage() {
               </Badge>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {memberAssignment.due_time && (
               <div>
-                <p className="text-sm text-gray-600 mb-1">Assigned Date</p>
+                <p className="text-sm text-gray-600 mb-1">Due Date</p>
                 <p className="font-semibold">
-                  {formatActivityDateTime(memberAssignment.assigned_date)}
-                </p>
-              </div>
-              {memberAssignment.due_date && (
-                <div>
-                  <p className="text-sm text-gray-600 mb-1">Due Date</p>
-                  <p className="font-semibold">
-                    {formatActivityDate(memberAssignment.due_date)}
-                  </p>
-                </div>
-              )}
-              {memberAssignment.hours_estimated && (
-                <div>
-                  <p className="text-sm text-gray-600 mb-1">Estimated Hours</p>
-                  <p className="font-semibold">
-                    {formatHours(memberAssignment.hours_estimated)}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {memberAssignment.notes && (
-              <div>
-                <p className="text-sm text-gray-600 mb-1">Notes</p>
-                <p className="text-gray-700 whitespace-pre-wrap">
-                  {memberAssignment.notes}
+                  {formatActivityDate(memberAssignment.due_time)}
                 </p>
               </div>
             )}
 
-            {/* Action Buttons REMOVED: Accept/decline not in API Contract - assignments auto-accepted */}
-            {memberAssignment.status === 'pending' && (
+            {/* ASSIGNED: assignment is ready to start */}
+            {memberAssignment.status === 'ASSIGNED' && (
               <Alert>
                 <CheckCircle className="h-4 w-4 text-green-600" />
                 <AlertDescription className="text-green-700">
@@ -417,8 +348,8 @@ export function MemberActivityDetailPage() {
               </Alert>
             )}
 
-            {/* Start Activity Button for pending or accepted status */}
-            {(memberAssignment.status === 'accepted' || memberAssignment.status === 'pending') && (
+            {/* Start Activity Button — only ASSIGNED assignments may be started per contract */}
+            {memberAssignment.status === 'ASSIGNED' && (
               <div className="flex gap-3 pt-4 border-t">
                 {showStartConfirm ? (
                   <>
@@ -460,11 +391,19 @@ export function MemberActivityDetailPage() {
               </div>
             )}
 
-            {/* Add Progress Update Button for in_progress status */}
-            {memberAssignment.status === 'in_progress' && (
+            {/* Add Progress Update Button — only IN_PROGRESS assignments may receive updates per contract */}
+            {memberAssignment.status === 'IN_PROGRESS' && (
               <div className="flex gap-3 pt-4 border-t">
                 {showProgressForm ? (
                   <div className="w-full space-y-3">
+                    <input
+                      type="text"
+                      placeholder="Update title (e.g., Stage Preparation)"
+                      value={progressTitle}
+                      onChange={(e) => setProgressTitle(e.target.value)}
+                      className="w-full p-2 border rounded-md text-sm"
+                      disabled={submitProgressMutation.isPending}
+                    />
                     <textarea
                       placeholder="Describe your progress..."
                       value={progressDescription}
@@ -474,24 +413,9 @@ export function MemberActivityDetailPage() {
                       disabled={submitProgressMutation.isPending}
                     />
                     <div className="flex gap-2">
-                      <select
-                        aria-label="Progress status"
-                        value={progressStatus}
-                        onChange={(e) =>
-                          setProgressStatus(
-                            e.target.value as 'in_progress' | 'completed' | 'needs_revision',
-                          )
-                        }
-                        className="p-2 border rounded-md text-sm"
-                        disabled={submitProgressMutation.isPending}
-                      >
-                        <option value="in_progress">In Progress</option>
-                        <option value="completed">Completed</option>
-                        <option value="needs_revision">Needs Revision</option>
-                      </select>
                       <Button
                         onClick={handleSubmitProgress}
-                        disabled={!progressDescription.trim() || submitProgressMutation.isPending}
+                        disabled={!progressTitle.trim() || !progressDescription.trim() || submitProgressMutation.isPending}
                         className="bg-green-600 hover:bg-green-700"
                       >
                         {submitProgressMutation.isPending && (
@@ -521,8 +445,7 @@ export function MemberActivityDetailPage() {
             )}
 
             {/* Due date warnings */}
-            {memberAssignment.status !== 'declined' &&
-              memberAssignment.status !== 'completed' && (
+            {memberAssignment.status !== 'VERIFIED' && (
                 <>
                   {isAssignmentOverdue(memberAssignment) && (
                     <Alert variant="destructive">
@@ -560,37 +483,21 @@ export function MemberActivityDetailPage() {
       {memberAssignment && (
         <>
           {/* Progress Timeline — reusable, read-only chronological view */}
-          {memberAssignment.status !== 'pending' && memberAssignment.status !== 'declined' && (
+          {memberAssignment.status !== 'ASSIGNED' && (
             <div className="mt-6">
               <ActivityProgressTimeline
-                updates={timelineUpdates}
+                updates={progressTimeline}
                 isLoading={progressLoading}
               />
             </div>
           )}
 
-          {/* Review Feedback Section (Placeholder) */}
-          {memberAssignment.admin_remarks && (
-            <Card className="mt-6 border-blue-200 bg-blue-50">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <MessageSquare className="h-4 w-4" />
-                  Review Feedback
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="bg-white p-3 rounded border border-blue-200">
-                  <p className="text-sm text-gray-900">{memberAssignment.admin_remarks}</p>
-                </div>
-              </CardContent>
-            </Card>
-          )}
 
           {/* Offline / pending-evidence synchronization. Renders only when
               there is something to report (offline, pending, syncing, lost). */}
           <EvidenceSyncStatus
-            activityId={activityId}
-            onRecapture={() => navigate(`/member/activities/${activityId}/evidence`)}
+            assignmentId={memberAssignment.assignment_id}
+            onRecapture={() => navigate(`/member/assignments/${memberAssignment.assignment_id}/evidence`)}
             className="mt-6"
           />
 
@@ -599,9 +506,9 @@ export function MemberActivityDetailPage() {
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle className="text-base">Evidence</CardTitle>
               <div className="flex gap-2">
-                {memberAssignment.status === 'completed' && !memberAssignment.submission_date && (
+                {memberAssignment.status === 'IN_PROGRESS' && (
                   <Button
-                    onClick={() => navigate(`/member/activities/${memberAssignment.id}/submit`)}
+                    onClick={() => navigate(`/member/activities/${memberAssignment.assignment_id}/submit`)}
                     size="sm"
                     className="bg-green-600 hover:bg-green-700"
                   >
@@ -609,13 +516,10 @@ export function MemberActivityDetailPage() {
                     Submit for Review
                   </Button>
                 )}
-                {/* Editing evidence is allowed while working (accepted) or after
-                    the admin requested changes (needs_revision). A submission
-                    awaiting review, or a verified one, stays read-only. */}
-                {(memberAssignment.status === 'accepted' ||
-                  memberAssignment.review_status === 'needs_revision') && (
+                {(memberAssignment.status === 'IN_PROGRESS' ||
+                  memberAssignment.status === 'NEEDS_CHANGES') && (
                   <Button
-                    onClick={() => navigate(`/member/activities/${activityId}/evidence`)}
+                    onClick={() => navigate(`/member/assignments/${memberAssignment.assignment_id}/evidence`)}
                     size="sm"
                     className="bg-blue-600 hover:bg-blue-700"
                   >
@@ -635,7 +539,9 @@ export function MemberActivityDetailPage() {
           </Card>
 
           {/* Submission Status */}
-          {memberAssignment.review_status && (
+          {(memberAssignment.status === 'UNDER_REVIEW' ||
+            memberAssignment.status === 'VERIFIED' ||
+            memberAssignment.status === 'NEEDS_CHANGES') && (
             <Card className="mt-6 border-blue-200 bg-blue-50">
               <CardHeader>
                 <CardTitle className="text-base">Submission Status</CardTitle>
@@ -643,33 +549,13 @@ export function MemberActivityDetailPage() {
               <CardContent className="space-y-4">
                 <div>
                   <p className="text-sm font-medium text-gray-700 mb-1">Review Status</p>
-                  <Badge
-                    className={memberAssignment.review_status === 'pending' ? 'bg-yellow-100 text-yellow-800' : memberAssignment.review_status === 'verified' ? 'bg-green-100 text-green-800' : 'bg-orange-100 text-orange-800'}
-                  >
-                    {memberAssignment.review_status === 'pending'
-                      ? 'Pending Review'
-                      : memberAssignment.review_status === 'verified'
-                        ? 'Verified'
-                        : 'Needs Changes'}
+                  <Badge className={getAssignmentStatusColor(memberAssignment.status)}>
+                    {getAssignmentStatusLabel(memberAssignment.status)}
                   </Badge>
                 </div>
-                {memberAssignment.submission_date && (
-                  <div>
-                    <p className="text-sm font-medium text-gray-700 mb-1">Submitted</p>
-                    <p className="text-sm text-gray-900">
-                      {formatActivityDateTime(memberAssignment.submission_date)}
-                    </p>
-                  </div>
-                )}
-                {memberAssignment.admin_remarks && (
-                  <div className="bg-white p-3 rounded border border-blue-200">
-                    <p className="text-xs font-semibold text-gray-700 mb-1">Admin Feedback:</p>
-                    <p className="text-sm text-gray-900">{memberAssignment.admin_remarks}</p>
-                  </div>
-                )}
-                {memberAssignment.review_status === 'needs_revision' && (
+                {memberAssignment.status === 'NEEDS_CHANGES' && (
                   <Button
-                    onClick={() => navigate(`/member/activities/${memberAssignment.id}/submit`)}
+                    onClick={() => navigate(`/member/activities/${memberAssignment.assignment_id}/submit`)}
                     className="w-full bg-orange-600 hover:bg-orange-700"
                   >
                     Resubmit with Changes

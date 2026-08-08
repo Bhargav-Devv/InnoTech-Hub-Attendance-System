@@ -51,7 +51,7 @@ export function SubmissionPreparation({
   const canSubmit = errors.length === 0
 
   // Resubmission: the admin previously sent this back with required changes.
-  const isResubmission = assignment.review_status === 'needs_revision'
+  const isResubmission = assignment.status === 'NEEDS_CHANGES'
 
   const handleSubmit = () => {
     if (canSubmit) {

@@ -1,6 +1,10 @@
 import { api } from '@/lib/api'
-import { parseResponseSafe } from '@/lib/api-validation/parse-response'
-import { envelopeSchema, notificationListSchema } from '@/lib/api-validation/schemas/domain'
+import { parseResponse, parseResponseSafe } from '@/lib/api-validation/parse-response'
+import {
+  envelopeSchema,
+  notificationListSchema,
+  notificationSchema,
+} from '@/lib/api-validation/schemas/domain'
 import type { Notification, NotificationFilters } from '@/types/notification'
 
 /**
@@ -14,6 +18,7 @@ import type { Notification, NotificationFilters } from '@/types/notification'
  * than throwing. Correctness-critical endpoints use strict `parseResponse`.
  */
 const notificationEnvelopeSchema = envelopeSchema(notificationListSchema)
+const singleNotificationEnvelopeSchema = envelopeSchema(notificationSchema)
 
 export const notificationService = {
   /** GET /notifications → the authenticated user's notifications (filter: status, type). */
@@ -26,6 +31,22 @@ export const notificationService = {
       { data: [] },
     )
     return parsed.data as Notification[]
+  },
+
+  /**
+   * GET /notifications/{notificationId} → single-notification detail.
+   * Contract does not enumerate detail-only fields; response is validated
+   * against the shared notificationSchema (same fields as list items, extras
+   * allowed via `.passthrough()`).
+   */
+  async get(id: string): Promise<Notification> {
+    const { data } = await api.get<unknown>(`/notifications/${id}`)
+    const parsed = parseResponse(
+      singleNotificationEnvelopeSchema,
+      data,
+      `GET /notifications/${id}`,
+    )
+    return parsed.data as Notification
   },
 
   /** PATCH /notifications/{id}/read → mark one notification READ. */

@@ -21,17 +21,17 @@ import type { SyncResult } from '@/types/evidence'
  * Syncs pending evidence with actual file bytes when connectivity is restored.
  *
  * Usage:
- *   const { mutate: sync, isPending: isSyncing } = useSynchronization(activityId)
+ *   const { mutate: sync, isPending: isSyncing } = useSynchronization(assignmentId)
  */
-export function useSynchronization(activityId: string | undefined) {
+export function useSynchronization(assignmentId: string | undefined) {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: async () => {
-      if (!activityId) throw new Error('Activity ID required')
+      if (!assignmentId) throw new Error('Activity ID required')
 
       // Get pending evidence WITH Blob data (Issue #2 Fix)
-      const pending = await getPendingEvidenceWithBlob(activityId)
+      const pending = await getPendingEvidenceWithBlob(assignmentId)
       if (pending.length === 0) {
         return {
           success: true,
@@ -68,11 +68,11 @@ export function useSynchronization(activityId: string | undefined) {
     onSuccess: () => {
       // Invalidate evidence gallery query
       queryClient.invalidateQueries({
-        queryKey: ['evidence-gallery', activityId],
+        queryKey: ['evidence-gallery', assignmentId],
       })
 
       // Clear pending evidence from cache
-      queryClient.setQueryData(['pending-evidence', activityId], [])
+      queryClient.setQueryData(['pending-evidence', assignmentId], [])
     },
     onError: (error: unknown) => {
       logger.error('Synchronization failed:', error)
@@ -85,14 +85,14 @@ export function useSynchronization(activityId: string | undefined) {
  * Call this at app level to automatically sync when user comes back online.
  *
  * Usage:
- *   useAutoSyncOnConnect(activityId)
+ *   useAutoSyncOnConnect(assignmentId)
  */
-export function useAutoSyncOnConnect(activityId: string | undefined) {
+export function useAutoSyncOnConnect(assignmentId: string | undefined) {
   const [hasAttemptedSync, setHasAttemptedSync] = useState(false)
-  const { mutate: sync, isPending: isSyncing } = useSynchronization(activityId)
+  const { mutate: sync, isPending: isSyncing } = useSynchronization(assignmentId)
 
   useOnConnectivityChange((isOnline) => {
-    if (isOnline && !hasAttemptedSync && !isSyncing && activityId) {
+    if (isOnline && !hasAttemptedSync && !isSyncing && assignmentId) {
       setHasAttemptedSync(true)
       sync()
     }
@@ -107,11 +107,11 @@ export function useAutoSyncOnConnect(activityId: string | undefined) {
  *
  * Usage:
  *   const sync = useSyncTrigger()
- *   sync(activityId)
+ *   sync(assignmentId)
  */
 export function useSyncTrigger() {
-  const [activityId, setActivityId] = useState<string | undefined>(undefined)
-  const { mutate: sync, isPending: isSyncing } = useSynchronization(activityId)
+  const [assignmentId, setActivityId] = useState<string | undefined>(undefined)
+  const { mutate: sync, isPending: isSyncing } = useSynchronization(assignmentId)
 
   const triggerSync = (id: string) => {
     setActivityId(id)

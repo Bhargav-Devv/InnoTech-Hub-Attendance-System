@@ -17,6 +17,15 @@ export function useNotifications(filters?: NotificationFilters) {
   })
 }
 
+/** GET /notifications/{notificationId} — single-notification detail. */
+export function useNotification(id: string | undefined, options?: { enabled?: boolean }) {
+  return useQuery<Notification>({
+    queryKey: ['notifications', 'detail', id ?? ''],
+    queryFn: () => notificationService.get(id as string),
+    enabled: !!id && (options?.enabled !== false),
+  })
+}
+
 /** Polled unread list — powers the header bell badge and the toaster. */
 export function useUnreadNotifications() {
   return useQuery<Notification[]>({

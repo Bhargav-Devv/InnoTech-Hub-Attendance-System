@@ -25,7 +25,7 @@ describe('IndexedDB Transaction Handling - Issue #8 Fix', () => {
     for (let i = 0; i < 20; i++) {
       records.push({
         local_id: `batch-test-${i}`,
-        activity_id: activityId,
+        assignment_id: activityId,
         file: new Blob([`content ${i}`], { type: 'image/jpeg' }),
         file_name: `file${i}.jpg`,
         file_type: 'photo',
@@ -48,7 +48,7 @@ describe('IndexedDB Transaction Handling - Issue #8 Fix', () => {
     // First operation
     const record1: PendingEvidenceRecord = {
       local_id: 'reuse-test-1',
-      activity_id: activityId,
+      assignment_id: activityId,
       file: new Blob(['content 1'], { type: 'image/jpeg' }),
       file_name: 'file1.jpg',
       file_type: 'photo',
@@ -63,7 +63,7 @@ describe('IndexedDB Transaction Handling - Issue #8 Fix', () => {
     // Second operation should reuse connection
     const record2: PendingEvidenceRecord = {
       local_id: 'reuse-test-2',
-      activity_id: activityId,
+      assignment_id: activityId,
       file: new Blob(['content 2'], { type: 'image/jpeg' }),
       file_name: 'file2.jpg',
       file_type: 'photo',
@@ -86,7 +86,7 @@ describe('IndexedDB Transaction Handling - Issue #8 Fix', () => {
     for (let i = 0; i < 5; i++) {
       const record: PendingEvidenceRecord = {
         local_id: `concurrent-test-${i}`,
-        activity_id: activityId,
+        assignment_id: activityId,
         file: new Blob([`concurrent ${i}`], { type: 'image/jpeg' }),
         file_name: `concurrent${i}.jpg`,
         file_type: 'photo',
@@ -105,7 +105,7 @@ describe('IndexedDB Transaction Handling - Issue #8 Fix', () => {
   it('should properly close database connection', async () => {
     const record: PendingEvidenceRecord = {
       local_id: 'close-test-1',
-      activity_id: activityId,
+      assignment_id: activityId,
       file: new Blob(['content'], { type: 'image/jpeg' }),
       file_name: 'file.jpg',
       file_type: 'photo',
@@ -134,7 +134,7 @@ describe('IndexedDB Transaction Handling - Issue #8 Fix', () => {
     for (let i = 0; i < 100; i++) {
       records.push({
         local_id: `large-batch-${i}`,
-        activity_id: activityId,
+        assignment_id: activityId,
         file: new Blob([`large content ${i}`], { type: 'image/jpeg' }),
         file_name: `large${i}.jpg`,
         file_type: 'photo',

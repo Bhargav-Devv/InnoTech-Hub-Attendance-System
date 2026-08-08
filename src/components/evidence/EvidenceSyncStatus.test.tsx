@@ -44,26 +44,26 @@ describe('EvidenceSyncStatus', () => {
   })
 
   it('renders nothing when online with no pending, syncing, or lost items', () => {
-    const { container } = render(<EvidenceSyncStatus activityId="act1" />)
+    const { container } = render(<EvidenceSyncStatus assignmentId="act1" />)
     expect(container).toBeEmptyDOMElement()
   })
 
   it('renders nothing when there is no activity id', () => {
     mockUseOfflineState.mockReturnValue(true)
-    const { container } = render(<EvidenceSyncStatus activityId={undefined} />)
+    const { container } = render(<EvidenceSyncStatus assignmentId={undefined} />)
     expect(container).toBeEmptyDOMElement()
   })
 
   it('shows the offline state', () => {
     mockUseOfflineState.mockReturnValue(true)
-    render(<EvidenceSyncStatus activityId="act1" />)
+    render(<EvidenceSyncStatus assignmentId="act1" />)
     expect(screen.getByText('You are offline')).toBeInTheDocument()
   })
 
   it('shows a manual "Sync now" action when online with pending evidence', async () => {
     const user = userEvent.setup()
     mockUsePendingEvidenceQuery.mockReturnValue({ data: [{ local_id: 'a' }, { local_id: 'b' }] })
-    render(<EvidenceSyncStatus activityId="act1" />)
+    render(<EvidenceSyncStatus assignmentId="act1" />)
 
     const button = screen.getByRole('button', { name: /sync now/i })
     await user.click(button)
@@ -73,13 +73,13 @@ describe('EvidenceSyncStatus', () => {
   it('shows the syncing state', () => {
     mockUsePendingEvidenceQuery.mockReturnValue({ data: [{ local_id: 'a' }] })
     mockUseSynchronization.mockReturnValue({ mutate: mockSync, isPending: true, data: undefined })
-    render(<EvidenceSyncStatus activityId="act1" />)
+    render(<EvidenceSyncStatus assignmentId="act1" />)
     expect(screen.getByText(/Syncing/i)).toBeInTheDocument()
   })
 
   it('automatically syncs when connectivity is restored', () => {
     mockUsePendingEvidenceQuery.mockReturnValue({ data: [{ local_id: 'a' }] })
-    render(<EvidenceSyncStatus activityId="act1" />)
+    render(<EvidenceSyncStatus assignmentId="act1" />)
 
     expect(mockSync).not.toHaveBeenCalled()
     act(() => connectivityCallback?.(true))
@@ -94,7 +94,7 @@ describe('EvidenceSyncStatus', () => {
       isPending: false,
       data: { lost_evidence_count: 2, errors: [], synced_ids: [], failed_ids: [] },
     })
-    render(<EvidenceSyncStatus activityId="act1" onRecapture={onRecapture} />)
+    render(<EvidenceSyncStatus assignmentId="act1" onRecapture={onRecapture} />)
 
     expect(screen.getByText(/must be captured again/i)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /capture again/i }))

@@ -10,6 +10,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { activityManagementService } from '@/services/activity-management-service'
+import { reportingService } from '@/services/reporting-service'
 import type {
   CreateActivityRequest,
   UpdateActivityRequest,
@@ -17,7 +18,6 @@ import type {
   ArchiveActivityRequest,
   CancelActivityRequest,
   ActivityFilters,
-  ReviewStatus,
 } from '@/types/activity'
 import { normalizeApiError } from '@/lib/api'
 import { logger } from '@/lib/logger'
@@ -67,17 +67,14 @@ const memberKeys = {
 // ============================================================================
 
 /**
- * Fetch a member's assignments with optional filters.
+ * Fetch the authenticated member's own assignments.
+ * Per API Contract: GET /assignments/me (auth header identifies user; no userId param).
  */
-export function useMemberAssignments(
-  userId: string | undefined,
-  filters?: { status?: string[]; skip?: number; limit?: number },
-  options?: { enabled?: boolean },
-) {
+export function useMemberAssignments(options?: { enabled?: boolean }) {
   return useQuery({
-    queryKey: memberKeys.list(userId || '', filters),
-    queryFn: () => activityManagementService.getMemberAssignments(userId!, filters),
-    enabled: !!userId && (options?.enabled !== false),
+    queryKey: memberKeys.list('me'),
+    queryFn: () => activityManagementService.getMemberAssignments(),
+    enabled: options?.enabled !== false,
     staleTime: 30000,
     gcTime: 300000,
   })
@@ -187,47 +184,15 @@ export function useEligibleVolunteers(activityId: string | undefined, enabled = 
 }
 
 /**
- * Fetch progress tracking for an activity.
- */
-export function useActivityProgress(activityId: string | undefined) {
-  return useQuery({
-    queryKey: activityKeys.progressDetail(activityId || ''),
-    queryFn: () => activityManagementService.getActivityProgress(activityId!),
-    enabled: !!activityId,
-    staleTime: 30000,
-    gcTime: 300000,
-  })
-}
-
-/**
- * Fetch evidence submissions for an activity.
- */
-export function useActivityEvidence(activityId: string | undefined) {
-  return useQuery({
-    queryKey: activityKeys.evidenceDetail(activityId || ''),
-    queryFn: () => activityManagementService.getActivityEvidence(activityId!),
-    enabled: !!activityId,
-    staleTime: 30000,
-    gcTime: 300000,
-  })
-}
-
-/**
  * Fetch all pending submissions for admin review.
+ * GET /reviews/pending
  */
 export function useSubmissionsForReview(
-  filters?: {
-    skip?: number
-    limit?: number
-    status?: ReviewStatus[]
-    sort_by?: 'submission_date' | 'due_date'
-    sort_order?: 'asc' | 'desc'
-  },
   options?: { enabled?: boolean },
 ) {
   return useQuery({
-    queryKey: ['admin-submissions', filters],
-    queryFn: () => activityManagementService.getSubmissionsForReview(filters),
+    queryKey: ['pending-reviews'],
+    queryFn: () => activityManagementService.getSubmissionsForReview(),
     enabled: options?.enabled !== false,
     staleTime: 30000,
     gcTime: 300000,
@@ -235,15 +200,16 @@ export function useSubmissionsForReview(
 }
 
 /**
- * Fetch review history for an assignment.
+ * Fetch a single submission for admin review.
+ * GET /reviews/{assignmentId}
  */
-export function useAssignmentReviews(
+export function useReviewDetail(
   assignmentId: string | undefined,
   options?: { enabled?: boolean },
 ) {
   return useQuery({
-    queryKey: ['assignment-reviews', assignmentId],
-    queryFn: () => activityManagementService.getAssignmentReviews(assignmentId!),
+    queryKey: ['review-detail', assignmentId],
+    queryFn: () => activityManagementService.getReviewDetail(assignmentId!),
     enabled: !!assignmentId && (options?.enabled !== false),
     staleTime: 30000,
     gcTime: 300000,
@@ -251,16 +217,28 @@ export function useAssignmentReviews(
 }
 
 /**
+ * Fetch completed review history.
+ * GET /reviews/history
+ */
+export function useAssignmentReviews(
+  options?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: ['review-history'],
+    queryFn: () => activityManagementService.getAssignmentReviews(),
+    enabled: options?.enabled !== false,
+    staleTime: 30000,
+    gcTime: 300000,
+  })
+}
+
+/**
  * Fetch all activity templates.
- * Returns items array for backward compatibility.
  */
 export function useActivityTemplates(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: activityKeys.templatesList(),
-    queryFn: async () => {
-      const response = await activityManagementService.listTemplates()
-      return response.items // Extract items for backward compatibility
-    },
+    queryFn: () => activityManagementService.listTemplates(),
     staleTime: 300000, // 5 minutes
     gcTime: 600000, // 10 minutes
     ...options,
@@ -412,6 +390,26 @@ export function useArchiveActivity(activityId: string) {
 }
 
 /**
+ * Duplicate an activity.
+ * POST /activities/{activityId}/duplicate
+ * Copies the activity; does NOT copy assignments, evidence, progress, reviews, or history.
+ */
+export function useDuplicateActivity() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (activityId: string) =>
+      activityManagementService.duplicateActivity(activityId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: activityKeys.lists() })
+    },
+    onError: (error) => {
+      logger.error('Failed to duplicate activity:', normalizeApiError(error))
+    },
+  })
+}
+
+/**
  * Assign a volunteer to an activity.
  */
 export function useAssignVolunteer(activityId: string) {
@@ -419,10 +417,9 @@ export function useAssignVolunteer(activityId: string) {
 
   return useMutation({
     mutationFn: (payload: {
-      user_id: string
-      start_date?: string
+      memberIds: string[]
+      dueDate?: string
       notes?: string
-      hours_estimated?: number
     }) => activityManagementService.assignVolunteer(activityId, payload),
     onSuccess: () => {
       // Refetch assignments and activity detail
@@ -436,8 +433,56 @@ export function useAssignVolunteer(activityId: string) {
 }
 
 /**
+ * Delete (remove) an assignment.
+ * Per API Contract: DELETE /assignments/{assignmentId}
+ */
+export function useDeleteAssignment() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (assignmentId: string) =>
+      activityManagementService.deleteAssignment(assignmentId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: memberKeys.all })
+    },
+    onError: (error) => {
+      logger.error('Failed to delete assignment:', normalizeApiError(error))
+    },
+  })
+}
+
+/**
+ * Cancel an assignment with a reason (admin only).
+ * Per API Contract: POST /assignments/{assignmentId}/cancel
+ * Requires { reason: string } in payload.
+ */
+export function useCancelAssignment() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (payload: { assignmentId: string; reason: string }) =>
+      activityManagementService.cancelAssignment(payload.assignmentId, {
+        reason: payload.reason,
+      }),
+    onSuccess: (_data, variables) => {
+      // Invalidate member assignments and assignment detail
+      queryClient.invalidateQueries({ queryKey: memberKeys.all })
+      queryClient.invalidateQueries({
+        queryKey: memberKeys.detail(variables.assignmentId),
+      })
+      // Also invalidate activity assignments
+      queryClient.invalidateQueries({ queryKey: activityKeys.assignments() })
+    },
+    onError: (error) => {
+      logger.error('Failed to cancel assignment:', normalizeApiError(error))
+    },
+  })
+}
+
+/**
  * Update an assignment.
- * Note: Service method updated to use flat path /assignments/{assignmentId} per API Contract.
+ * Per API Contract: only dueDate and notes can be updated.
+ * PATCH /assignments/{assignmentId} with { dueDate?, notes? }
  */
 export function useUpdateAssignment(activityId: string) {
   const queryClient = useQueryClient()
@@ -449,101 +494,16 @@ export function useUpdateAssignment(activityId: string) {
     }: {
       assignmentId: string
       payload: {
-        status?: string
-        hours_completed?: number
+        dueDate?: string
         notes?: string
       }
     }) => activityManagementService.updateAssignment(assignmentId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: activityKeys.assignment(activityId) })
+      queryClient.invalidateQueries({ queryKey: memberKeys.all })
     },
     onError: (error) => {
       logger.error('Failed to update assignment:', normalizeApiError(error))
-    },
-  })
-}
-
-/**
- * Update activity progress.
- */
-export function useUpdateProgress(activityId: string) {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (payload: {
-      status?: string
-      percent_complete?: number
-      notes?: string
-      milestone_completions?: Array<{
-        milestone_name: string
-        notes?: string
-      }>
-    }) => activityManagementService.updateProgress(activityId, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: activityKeys.progressDetail(activityId) })
-      queryClient.invalidateQueries({ queryKey: activityKeys.detail(activityId) })
-    },
-    onError: (error) => {
-      logger.error('Failed to update progress:', normalizeApiError(error))
-    },
-  })
-}
-
-/**
- * Submit evidence for an activity.
- */
-export function useSubmitEvidence(activityId: string) {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (formData: FormData) => activityManagementService.submitEvidence(activityId, formData),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: activityKeys.evidenceDetail(activityId) })
-      queryClient.invalidateQueries({ queryKey: activityKeys.detail(activityId) })
-    },
-    onError: (error) => {
-      logger.error('Failed to submit evidence:', normalizeApiError(error))
-    },
-  })
-}
-
-/**
- * Delete evidence.
- */
-export function useDeleteEvidence(activityId: string) {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (evidenceId: string) =>
-      activityManagementService.deleteEvidence(activityId, evidenceId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: activityKeys.evidenceDetail(activityId) })
-    },
-    onError: (error) => {
-      logger.error('Failed to delete evidence:', normalizeApiError(error))
-    },
-  })
-}
-
-/**
- * Submit a review (approve/reject evidence or activity).
- */
-export function useSubmitReview(activityId: string) {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (payload: {
-      status: 'approved' | 'rejected' | 'needs_revision'
-      evidence_id?: string
-      comments?: string
-      revision_required_by?: string
-    }) => activityManagementService.submitReview(activityId, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: activityKeys.reviewsDetail(activityId) })
-      queryClient.invalidateQueries({ queryKey: activityKeys.detail(activityId) })
-    },
-    onError: (error) => {
-      logger.error('Failed to submit review:', normalizeApiError(error))
     },
   })
 }
@@ -584,7 +544,8 @@ export function useSubmitActivity() {
 }
 
 /**
- * Admin reviews member submission.
+ * Admin requests changes on a member submission.
+ * POST /reviews/{assignmentId}/needs-changes
  */
 export function useReviewSubmission() {
   const queryClient = useQueryClient()
@@ -595,32 +556,24 @@ export function useReviewSubmission() {
       payload,
     }: {
       assignmentId: string
-      // Only 'needs_revision' is a valid review outcome from the frontend.
-      // There is deliberately no REJECTED workflow (see Milestone 16), and
-      // verification is a separate action (useVerifyReview).
       payload: {
-        status: 'needs_revision'
         remarks: string
-        revision_required_by?: string
       }
     }) => activityManagementService.reviewSubmission(assignmentId, payload),
     onSuccess: () => {
-      // Invalidate submissions list
-      queryClient.invalidateQueries({ queryKey: ['admin-submissions'] })
-      // Invalidate assignment reviews
-      queryClient.invalidateQueries({ queryKey: ['assignment-reviews'] })
-      // Refresh the assignment record the review page is showing (its
-      // review_status/admin_remarks just changed).
+      queryClient.invalidateQueries({ queryKey: ['pending-reviews'] })
+      queryClient.invalidateQueries({ queryKey: ['review-history'] })
       queryClient.invalidateQueries({ queryKey: memberKeys.all })
     },
     onError: (error) => {
-      logger.error('Failed to review submission:', normalizeApiError(error))
+      logger.error('Failed to request review changes:', normalizeApiError(error))
     },
   })
 }
 
 /**
- * Admin verifies/completes a review.
+ * Admin verifies a completed submission.
+ * POST /reviews/{assignmentId}/verify
  */
 export function useVerifyReview() {
   const queryClient = useQueryClient()
@@ -636,8 +589,8 @@ export function useVerifyReview() {
       }
     }) => activityManagementService.verifyReview(assignmentId, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-submissions'] })
-      queryClient.invalidateQueries({ queryKey: ['assignment-reviews'] })
+      queryClient.invalidateQueries({ queryKey: ['pending-reviews'] })
+      queryClient.invalidateQueries({ queryKey: ['review-history'] })
       queryClient.invalidateQueries({ queryKey: memberKeys.all })
     },
     onError: (error) => {
@@ -655,13 +608,8 @@ export function useCreateActivityTemplate() {
   return useMutation({
     mutationFn: (payload: {
       name: string
-      description: string
-      category: string
-      priority: string
-      estimated_hours?: number
-      required_assignments?: number
-      instructions?: string
-      success_criteria?: string[]
+      event_type: string
+      activities: Array<{ title: string; category: string; priority: string }>
     }) => activityManagementService.createTemplate(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: activityKeys.templatesList() })
@@ -679,17 +627,8 @@ export function useUpdateActivityTemplate(templateId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (payload: Partial<{
-      name: string
-      description: string
-      category: string
-      priority: string
-      estimated_hours: number
-      required_assignments: number
-      instructions: string
-      success_criteria: string[]
-      active: boolean
-    }>) => activityManagementService.updateTemplate(templateId, payload),
+    mutationFn: (payload: { name?: string; event_type?: string }) =>
+      activityManagementService.updateTemplate(templateId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: activityKeys.template(templateId) })
       queryClient.invalidateQueries({ queryKey: activityKeys.templatesList() })
@@ -806,9 +745,9 @@ export function useDeclineAssignment(assignmentId: string) {
 // ============================================================================
 
 const templateKeys = {
-  all: ['templates'] as const,
+  all: ['activity-templates'] as const,
   lists: () => [...templateKeys.all, 'list'] as const,
-  list: (filters?: { search?: string; category?: string[]; skip?: number; limit?: number }) =>
+  list: (filters?: { event_type?: string; category?: string; status?: string }) =>
     [...templateKeys.lists(), filters] as const,
   details: () => [...templateKeys.all, 'detail'] as const,
   detail: (id: string) => [...templateKeys.details(), id] as const,
@@ -816,9 +755,10 @@ const templateKeys = {
 
 /**
  * Fetch activity templates with optional filters.
+ * Per API Contract: filters are event_type, category, status.
  */
 export function useActivityTemplatesWithFilters(
-  filters?: { search?: string; category?: string[]; skip?: number; limit?: number },
+  filters?: { event_type?: string; category?: string; status?: string },
   options?: { enabled?: boolean },
 ) {
   return useQuery({
@@ -848,6 +788,7 @@ export function useTemplateDetail(
 
 /**
  * Create a new activity template.
+ * Per API Contract: body is { name, event_type, activities[] }.
  */
 export function useCreateTemplate() {
   const queryClient = useQueryClient()
@@ -855,17 +796,8 @@ export function useCreateTemplate() {
   return useMutation({
     mutationFn: (payload: {
       name: string
-      description: string
-      category: string
-      priority?: string
-      activity_type?: string
-      hours_estimate?: number
-      evidence_requirements?: Array<{
-        type: string
-        required: boolean
-        description?: string
-      }>
-      suggested_guidance?: string
+      event_type: string
+      activities: Array<{ title: string; category: string; priority: string }>
     }) => activityManagementService.createTemplate(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: templateKeys.lists() })
@@ -878,26 +810,14 @@ export function useCreateTemplate() {
 
 /**
  * Update an activity template.
+ * Per API Contract: body accepts name and event_type.
  */
 export function useUpdateTemplate(templateId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (payload: Partial<{
-      name: string
-      description: string
-      category: string
-      priority: string
-      activity_type: string
-      hours_estimate: number
-      evidence_requirements: Array<{
-        type: string
-        required: boolean
-        description?: string
-      }>
-      suggested_guidance: string
-      active: boolean
-    }>) => activityManagementService.updateTemplate(templateId, payload),
+    mutationFn: (payload: { name?: string; event_type?: string }) =>
+      activityManagementService.updateTemplate(templateId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: templateKeys.detail(templateId) })
       queryClient.invalidateQueries({ queryKey: templateKeys.lists() })
@@ -926,22 +846,15 @@ export function useDeleteTemplate() {
 }
 
 /**
- * Apply a template to create an activity.
+ * Apply a template to generate activities.
+ * Per API Contract: templateId is in the path; body is { event_id }.
  */
 export function useApplyTemplate() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (payload: {
-      template_id: string
-      assignment_id?: string
-      customizations?: {
-        title?: string
-        description?: string
-        start_date?: string
-        due_date?: string
-      }
-    }) => activityManagementService.applyTemplate(payload),
+    mutationFn: (payload: { templateId: string; event_id: string }) =>
+      activityManagementService.applyTemplate(payload.templateId, { event_id: payload.event_id }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: activityKeys.lists() })
     },
@@ -952,105 +865,96 @@ export function useApplyTemplate() {
 }
 
 // ============================================================================
-// ACTIVITY REPORTING HOOKS (Milestone 17)
+// ASSIGNMENT PROGRESS TRACKING HOOKS (Module 4 - API Contract)
 // ============================================================================
 
-const reportKeys = {
-  all: ['reports'] as const,
-  lists: () => [...reportKeys.all, 'list'] as const,
-  list: (filters?: { type?: string[]; status?: string[]; skip?: number; limit?: number }) =>
-    [...reportKeys.lists(), filters] as const,
-  details: () => [...reportKeys.all, 'detail'] as const,
-  detail: (id: string) => [...reportKeys.details(), id] as const,
-  status: (id: string) => [...reportKeys.details(), id, 'status'] as const,
+/**
+ * Get progress timeline for an assignment.
+ * Fetches all progress updates for a specific assignment.
+ */
+export function useAssignmentProgress(assignmentId: string | undefined) {
+  return useQuery({
+    queryKey: ['assignment-progress', assignmentId],
+    queryFn: () => activityManagementService.getProgressTimeline(assignmentId!),
+    enabled: !!assignmentId,
+    staleTime: 30000,
+    gcTime: 300000,
+  })
 }
 
 /**
- * Fetch list of generated reports.
+ * Add a progress update to an assignment.
+ * Member submits progress updates to track work completion.
+ * 
+ * Per API Contract: POST /assignments/{assignmentId}/progress
+ * Request: { title, description }
+ * Response: { progress_id }
  */
-export function useReportsList(
-  filters?: { type?: string[]; status?: string[]; skip?: number; limit?: number },
-  options?: { enabled?: boolean },
-) {
+export function useAddProgressUpdate(assignmentId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (payload: {
+      title: string
+      description: string
+    }) => activityManagementService.addProgressUpdate(assignmentId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['assignment-progress', assignmentId] })
+      queryClient.invalidateQueries({ queryKey: memberKeys.detail(assignmentId) })
+    },
+    onError: (error) => {
+      logger.error('Failed to add progress update:', normalizeApiError(error))
+    },
+  })
+}
+
+// ============================================================================
+// ACTIVITY REPORTING HOOKS (Phase 3 — Module 14)
+// ============================================================================
+
+/**
+ * Fetch aggregate activity status statistics.
+ * GET /reports/activity-statistics
+ */
+export function useActivityStatistics(options?: { enabled?: boolean }) {
   return useQuery({
-    queryKey: reportKeys.list(filters),
-    queryFn: () => activityManagementService.listReports(filters),
-    staleTime: 30000,
+    queryKey: ['activity-statistics'],
+    queryFn: () => reportingService.activityStatistics(),
+    staleTime: 60000,
     gcTime: 300000,
     ...options,
   })
 }
 
 /**
- * Poll for report generation status.
+ * Download all activities as an Excel file.
+ * GET /reports/activities.xlsx
  */
-export function useReportStatus(
-  reportId: string | undefined,
-  options?: { enabled?: boolean; refetchInterval?: number },
-) {
-  return useQuery({
-    queryKey: reportKeys.status(reportId || ''),
-    queryFn: () => activityManagementService.getReportStatus(reportId!),
-    enabled: !!reportId && (options?.enabled !== false),
-    refetchInterval: options?.refetchInterval || 5000, // Poll every 5s while generating
-    staleTime: 0,
-    gcTime: 300000,
-  })
-}
-
-/**
- * Generate a new activity report.
- */
-export function useGenerateReport() {
-  const queryClient = useQueryClient()
-
+export function useActivitiesXlsx() {
   return useMutation({
-    mutationFn: (payload: {
-      type: 'completion' | 'performance' | 'member_summary' | 'trend'
-      format?: 'pdf' | 'csv' | 'xlsx'
-      options?: {
-        date_from?: string
-        date_to?: string
-        category?: string
-        priority?: string
-        [key: string]: unknown
-      }
-    }) => activityManagementService.generateReport(payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: reportKeys.lists() })
-    },
+    mutationFn: (params?: {
+      event_id?: string
+      category?: string
+      priority?: string
+      status?: string
+      assigned_member?: string
+      review_status?: string
+    }) => reportingService.activitiesXlsx(params),
     onError: (error) => {
-      logger.error('Failed to generate report:', normalizeApiError(error))
+      logger.error('Failed to download activities report:', normalizeApiError(error))
     },
   })
 }
 
 /**
- * Download a generated report.
+ * Download a single activity's report as an Excel file.
+ * GET /reports/activities/{activityId}.xlsx
  */
-export function useDownloadReport() {
+export function useActivityXlsx() {
   return useMutation({
-    mutationFn: (payload: { reportId: string; format: 'pdf' | 'csv' | 'xlsx' }) =>
-      activityManagementService.downloadReport(payload.reportId, payload.format),
+    mutationFn: (activityId: string) => reportingService.activityXlsx(activityId),
     onError: (error) => {
-      logger.error('Failed to download report:', normalizeApiError(error))
-    },
-  })
-}
-
-/**
- * Delete a report.
- */
-export function useDeleteReport() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (reportId: string) => activityManagementService.deleteReport(reportId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: reportKeys.lists() })
-    },
-    onError: (error) => {
-      logger.error('Failed to delete report:', normalizeApiError(error))
+      logger.error('Failed to download activity report:', normalizeApiError(error))
     },
   })
 }

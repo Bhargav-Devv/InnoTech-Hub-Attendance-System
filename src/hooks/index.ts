@@ -2,7 +2,7 @@
  * Hooks Index — Central export point for all React Query hooks
  * 
  * Re-exports all hooks for convenient importing:
- * import { useMemberActivities, useActivityProgress } from '@/hooks'
+ * import { useMemberActivities } from '@/hooks'
  */
 
 // ========================================================================
@@ -12,8 +12,6 @@
 export { useMemberActivities } from './use-member-activities'
 export type { ActivityFilters } from '@/types/activity'
 
-export { useActivityProgress } from './use-activity-progress'
-
 export { useActivityHistory } from './use-activity-history'
 export type { ActivityHistoryFilters, ActivityHistoryResponse } from './use-activity-history'
 
@@ -22,8 +20,12 @@ export type { ActivityHistoryFilters, ActivityHistoryResponse } from './use-acti
 // ========================================================================
 
 export { useStartActivity } from './use-start-activity'
-export { useSubmitProgressUpdate } from './use-submit-progress-update'
-export type { ProgressUpdatePayload } from './use-submit-progress-update'
+
+// ========================================================================
+// ASSIGNMENT PROGRESS TRACKING HOOKS (Module 4 - API Contract)
+// ========================================================================
+
+export { useAssignmentProgress, useAddProgressUpdate } from './use-activity-management'
 
 // ========================================================================
 // AUTHENTICATION HOOKS
@@ -51,8 +53,8 @@ export {
   useActivityList,
   useActivity,
   useActivityAssignments,
-  useActivityEvidence,
   useSubmissionsForReview,
+  useReviewDetail,
   useAssignmentReviews,
   useActivityTemplates,
   useActivityTemplate,
@@ -62,11 +64,10 @@ export {
   usePublishActivity,
   useCancelActivity,
   useArchiveActivity,
+  useDuplicateActivity,
   useAssignVolunteer,
+  useDeleteAssignment,
   useUpdateAssignment,
-  useUpdateProgress,
-  useDeleteEvidence,
-  useSubmitReview,
   useSubmitActivity,
   useReviewSubmission,
   useVerifyReview,
@@ -80,11 +81,9 @@ export {
   useUpdateTemplate,
   useDeleteTemplate,
   useApplyTemplate,
-  useReportsList,
-  useReportStatus,
-  useGenerateReport,
-  useDownloadReport,
-  useDeleteReport,
+  useActivityStatistics,
+  useActivitiesXlsx,
+  useActivityXlsx,
 } from './use-activity-management'
 
 // ========================================================================
@@ -96,7 +95,6 @@ export {
   useMemberAssignment,
   useAcceptAssignment, // DEPRECATED: Not in API Contract - assignments are auto-accepted
   useDeclineAssignment, // DEPRECATED: Not in API Contract - use cancel assignment instead
-  useSubmitEvidence,
 } from './use-member-assignments'
 
 // ========================================================================
@@ -128,6 +126,7 @@ export {
 export { usePresenceHeartbeat } from './use-presence-heartbeat'
 export {
   useNotifications,
+  useNotification,
   useUnreadNotifications,
   useNotificationToaster,
   useMarkNotificationRead,
@@ -157,3 +156,14 @@ export {
   useRejectTicket,
   useCancelTicket,
 } from './use-tickets'
+
+// ========================================================================
+// VOLUNTEER-BLOCKING HOOKS (Phase 2)
+// ========================================================================
+
+export {
+  useMyBlockStatus,
+  useBlocks,
+  useBlockDetail,
+  useRemoveBlock,
+} from './use-blocks'

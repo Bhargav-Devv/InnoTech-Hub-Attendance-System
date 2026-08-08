@@ -31,6 +31,7 @@ const TemplateEditPage = lazy(() => import('@/pages/admin/TemplateEditPage').the
 const ApplyTemplatePage = lazy(() => import('@/pages/admin/ApplyTemplatePage').then(m => ({ default: m.ApplyTemplatePage })))
 const ActivityReportsPage = lazy(() => import('@/pages/admin/ActivityReportsPage').then(m => ({ default: m.ActivityReportsPage })))
 const AdminReportingHubPage = lazy(() => import('@/pages/admin/AdminReportingHubPage').then(m => ({ default: m.AdminReportingHubPage })))
+const AdminBlocksPage = lazy(() => import('@/pages/admin/AdminBlocksPage').then(m => ({ default: m.AdminBlocksPage })))
 
 // Member pages.
 // NOTE: import each page from its own module, never from the '@/pages/member'
@@ -108,6 +109,7 @@ export function AppRoutes() {
               <Route path="/admin/templates/:templateId/apply" element={<ApplyTemplatePage />} />
               <Route path="/admin/reports" element={<ActivityReportsPage />} />
               <Route path="/admin/reporting" element={<AdminReportingHubPage />} />
+              <Route path="/admin/blocks" element={<AdminBlocksPage />} />
               <Route path="/admin/notifications" element={<NotificationsPage />} />
             </Route>
           </Route>
@@ -122,7 +124,7 @@ export function AppRoutes() {
               <Route path="/member/activities" element={<MemberActivityPage />} />
               <Route path="/member/my-activities" element={<MemberActivitiesPage />} />
               <Route path="/member/activities/:id" element={<MemberActivityDetailPage />} />
-              <Route path="/member/activities/:id/evidence" element={<EvidenceCapture />} />
+              <Route path="/member/assignments/:assignmentId/evidence" element={<EvidenceCapture />} />
               <Route path="/member/activities/:assignmentId/submit" element={<MemberActivitySubmitPage />} />
               <Route path="/member/history" element={<MemberActivityHistoryPage />} />
               <Route path="/member/dashboard" element={<MemberActivityDashboardPage />} />

@@ -28,13 +28,13 @@ export function PendingActionsPanel() {
   const { toast } = useToast()
 
   const ticketsQuery = useTickets({ status: 'PENDING' })
-  const submissionsQuery = useSubmissionsForReview({ status: ['pending'] })
+  const submissionsQuery = useSubmissionsForReview()
 
   const approve = useApproveTicket()
   const reject = useRejectTicket()
 
   const pendingTickets = ticketsQuery.data ?? []
-  const submissionsPending = submissionsQuery.data?.total ?? 0
+  const submissionsPending = submissionsQuery.data?.items.length ?? 0
   const actingId = approve.isPending
     ? approve.variables
     : reject.isPending

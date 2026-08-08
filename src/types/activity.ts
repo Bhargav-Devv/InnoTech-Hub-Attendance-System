@@ -95,7 +95,7 @@ export interface ActivityHistoryFilters {
  * Activity lifecycle status.
  * Defines the state an activity can be in through its lifecycle.
  */
-export type ActivityStatus = 'draft' | 'published' | 'in_progress' | 'completed' | 'cancelled' | 'archived'
+export type ActivityStatus = 'DRAFT' | 'PUBLISHED' | 'CANCELLED' | 'ARCHIVED'
 
 /**
  * Activity priority level.
@@ -114,8 +114,9 @@ export type ActivityCategory =
 
 /**
  * Assignment status for a volunteer assigned to an activity.
+ * Per API Contract § Assignment Status.
  */
-export type AssignmentStatus = 'pending' | 'accepted' | 'in_progress' | 'declined' | 'completed' | 'cancelled' | 'submitted' | 'verified'
+export type AssignmentStatus = 'ASSIGNED' | 'IN_PROGRESS' | 'UNDER_REVIEW' | 'VERIFIED' | 'NEEDS_CHANGES'
 
 /**
  * Progress status for activity completion tracking.
@@ -128,9 +129,11 @@ export type ProgressStatus = 'not_started' | 'in_progress' | 'blocked' | 'comple
 export type EvidenceType = 'document' | 'photo' | 'video' | 'attendance' | 'certification'
 
 /**
- * Review status for activity submissions.
+ * Review decision outcomes. Per API Contract § Review Decision.
+ * The assignment's main status field (AssignmentStatus) carries the full lifecycle;
+ * this type is used only for Review records and the review_status field on Assignment.
  */
-export type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'needs_revision' | 'verified'
+export type ReviewStatus = 'VERIFIED' | 'NEEDS_CHANGES'
 
 /**
  * Submission status for activity assignments.
@@ -159,7 +162,7 @@ export interface Assignment {
   hours_completed?: number
   // Submission & Review fields (Milestone 16)
   submission_date?: string // ISO 8601, when member submitted
-  review_status?: ReviewStatus // 'pending' | 'approved' | 'rejected' | 'needs_revision' | 'verified'
+  review_status?: ReviewStatus
   admin_remarks?: string // Admin feedback on submission/review
   revision_required_by?: string // ISO 8601, deadline to resubmit if needs_revision
   verified_date?: string // ISO 8601, when marked as verified
@@ -174,21 +177,16 @@ export interface Assignment {
 /**
  * Activity progress tracking record.
  * Tracks the progress of an activity toward completion.
+ * 
+ * Per API Contract: Activity Execution section
+ * GET /assignments/{assignmentId}/progress returns items array
+ * POST /assignments/{assignmentId}/progress creates progress update
  */
 export interface Progress {
-  id: string
-  activity_id: string
-  status: ProgressStatus
-  percent_complete: number
-  last_updated: string // ISO 8601
-  updated_by_user_id: string
-  updated_by_name: string
-  notes?: string
-  milestone_completions?: {
-    milestone_name: string
-    completed_date: string // ISO 8601
-    notes?: string
-  }[]
+  progress_id: string
+  title: string
+  description: string
+  created_at: string // ISO 8601
 }
 
 /**
@@ -223,7 +221,7 @@ export interface Review {
   assignment_id: string // Which member's submission
   reviewed_by_user_id: string
   reviewed_by_name: string
-  status: ReviewStatus // 'pending' | 'approved' | 'rejected' | 'needs_revision' | 'verified'
+  status: ReviewStatus
   reviewed_date: string // ISO 8601
   remarks?: string // Detailed admin feedback
   evidence_ids?: string[] // Evidence being reviewed
@@ -233,24 +231,30 @@ export interface Review {
 }
 
 /**
- * Activity template for reusable activity definitions.
- * Templates can be used to quickly create new activities.
+ * Activity template detail returned by GET /activity-templates/{templateId}.
+ * Per API Contract: template has name, event_type, and activities array.
  */
 export interface ActivityTemplate {
-  id: string
+  template_id: string
   name: string
-  description: string
-  category: ActivityCategory
-  priority: ActivityPriority
-  estimated_hours?: number
-  required_assignments?: number
-  instructions?: string
-  success_criteria?: string[]
-  created_by_user_id: string
-  created_by_name: string
-  created_date: string // ISO 8601
-  updated_date: string // ISO 8601
-  active: boolean
+  event_type: string
+  activities: Array<{
+    title: string
+    category: string
+    priority: string
+  }>
+}
+
+/**
+ * Activity template list item returned by GET /activity-templates.
+ * In the list response, activities is a count (number), not an array.
+ */
+export interface ActivityTemplateListItem {
+  template_id: string
+  name: string
+  event_type: string
+  activities: number
+  created_at: string // ISO 8601
 }
 
 /**
@@ -362,13 +366,13 @@ export interface CancelActivityRequest {
 /**
  * Progress update payload for member progress submissions.
  * Submitted by members to track their work on an activity.
+ * 
+ * Per API Contract: POST /assignments/{assignmentId}/progress
+ * Request body: { title, description }
  */
 export interface ProgressUpdatePayload {
-  status: 'in_progress' | 'completed' | 'needs_revision'
+  title: string
   description: string
-  evidence_ids?: string[]
-  hours_spent?: number
-  notes?: string
 }
 
 /**
@@ -419,6 +423,19 @@ export interface MemberAssignmentView {
   hours_completed?: number
   notes?: string
   admin_notes?: string
+}
+
+/**
+ * Member assignment list item from GET /assignments/me.
+ * Per API Contract: 6-field response per assignment in the list.
+ */
+export interface MemberAssignmentListItem {
+  assignment_id: string
+  activity_id: string
+  title: string
+  priority: string
+  status: AssignmentStatus
+  due_time?: string // ISO 8601
 }
 
 /**
@@ -482,102 +499,89 @@ export interface AssignmentFilters {
 }
 
 // ============================================================================
-// TEMPLATE MANAGEMENT TYPES (Phase 3 — Milestone 17)
+// TEMPLATE MANAGEMENT TYPES (Phase 3 — Module 13)
 // ============================================================================
 
 /**
- * Evidence requirement for templates.
- */
-export interface EvidenceRequirement {
-  type: EvidenceType
-  required: boolean
-  description?: string
-}
-
-/**
- * Enhanced template with full metadata for management.
- */
-export interface TemplateManagement {
-  id: string
-  name: string
-  description: string
-  category: ActivityCategory
-  priority: ActivityPriority
-  estimated_hours?: number
-  required_assignments?: number
-  instructions?: string
-  success_criteria?: string[]
-  created_by_user_id: string
-  created_by_name?: string
-  created_date: string // ISO 8601
-  updated_date: string // ISO 8601
-  active: boolean
-  evidence_requirements?: EvidenceRequirement[]
-  suggested_guidance?: string
-  updated_by_user_id?: string
-  updated_by_name?: string
-}
-
-/**
  * Create template request payload.
+ * Per API Contract: POST /activity-templates body.
  */
 export interface CreateTemplateRequest {
   name: string
-  description: string
-  category: ActivityCategory
-  priority?: ActivityPriority
-  activity_type?: string
-  hours_estimate?: number
-  evidence_requirements?: EvidenceRequirement[]
-  suggested_guidance?: string
+  event_type: string
+  activities: Array<{
+    title: string
+    category: string
+    priority: string
+  }>
 }
 
 /**
  * Update template request payload.
+ * Per API Contract: PATCH /activity-templates/{templateId} body.
  */
 export interface UpdateTemplateRequest {
   name?: string
-  description?: string
-  category?: ActivityCategory
-  priority?: ActivityPriority
-  activity_type?: string
-  hours_estimate?: number
-  evidence_requirements?: EvidenceRequirement[]
-  suggested_guidance?: string
-  active?: boolean
-  instructions?: string
-  success_criteria?: string[]
+  event_type?: string
 }
 
 /**
- * Template filters for list queries.
+ * Template filters for GET /activity-templates.
+ * Per API Contract: filters are event_type, category, status.
  */
 export interface TemplateFilters {
-  search?: string
-  category?: ActivityCategory[]
-  priority?: ActivityPriority[]
-  skip?: number
-  limit?: number
-  sort_by?: 'name' | 'created_date' | 'updated_date'
-  sort_order?: 'asc' | 'desc'
-  active_only?: boolean
+  event_type?: string
+  category?: string
+  status?: string
 }
 
 /**
- * Apply template request payload (Milestone 17).
- * Used when applying a template to create a new activity.
+ * Apply template request payload.
+ * Per API Contract: POST /activity-templates/{templateId}/apply body.
  */
 export interface ApplyTemplateRequest {
-  template_id: string
-  customizations?: {
-    title?: string
-    description?: string
-    start_date?: string // ISO 8601
-    due_date?: string // ISO 8601
-    estimated_hours?: number
-    instructions?: string
-    [key: string]: unknown
+  event_id: string
+}
+
+// ============================================================================
+// REVIEW WORKFLOW TYPES (Module 12 — API Contract)
+// ============================================================================
+
+/**
+ * Pending review item returned by GET /reviews/pending.
+ * Represents a submission awaiting administrator review.
+ */
+export interface PendingReviewItem {
+  assignment_id: string
+  activity_title: string
+  member_name: string
+  submitted_at: string // ISO 8601
+  priority: string
+}
+
+/**
+ * Review submission detail returned by GET /reviews/{assignmentId}.
+ * Full submission record for a single assignment under review.
+ */
+export interface ReviewDetail {
+  assignment_id: string
+  activity: {
+    title: string
+    category: string
   }
+  evidence: unknown[]
+  submitted_at: string // ISO 8601
+}
+
+/**
+ * Review history item returned by GET /reviews/history.
+ * Represents a single completed review action in the audit trail.
+ */
+export interface ReviewHistoryItem {
+  assignment_id: string
+  member_name: string
+  review_status: ReviewStatus
+  reviewed_at: string // ISO 8601
 }
 
 // ============================================================================

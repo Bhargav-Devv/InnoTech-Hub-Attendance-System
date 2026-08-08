@@ -1,8 +1,8 @@
 /**
- * Evidence Upload Hook Tests — Issue #7
+ * Evidence Upload Hook Tests — Module 11 (assignment-scoped endpoints)
  *
  * Covers both branches of the upload mutation:
- *  - online  → delegates to evidenceService.uploadEvidence (multipart)
+ *  - online  → delegates to evidenceService.uploadPhotos / uploadVideos
  *  - offline → persists the real Blob to IndexedDB via storePendingEvidenceWithBlob
  */
 
@@ -16,7 +16,8 @@ import { storePendingEvidenceWithBlob } from '@/lib/db/offline-db'
 
 vi.mock('@/services/evidence-service', () => ({
   evidenceService: {
-    uploadEvidence: vi.fn(),
+    uploadPhotos: vi.fn(),
+    uploadVideos: vi.fn(),
   },
 }))
 
@@ -24,8 +25,6 @@ vi.mock('@/lib/db/offline-db', () => ({
   storePendingEvidenceWithBlob: vi.fn().mockResolvedValue(undefined),
 }))
 
-// The hook reads connectivity from '@/lib/connectivity'. Default to ONLINE;
-// individual tests flip this via the exported mock.
 const mockIsOffline = vi.fn(() => false)
 vi.mock('@/lib/connectivity', () => ({
   useOfflineState: () => mockIsOffline(),
@@ -48,47 +47,36 @@ describe('useEvidenceUpload', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockIsOffline.mockReturnValue(false)
+    vi.mocked(evidenceService.uploadPhotos).mockResolvedValue(0)
+    vi.mocked(evidenceService.uploadVideos).mockResolvedValue(0)
   })
 
-  it('should upload evidence files when online', async () => {
-    const mockEvidence = [
-      {
-        id: 'ev1',
-        local_id: 'local1',
-        activity_id: 'activity1',
-        file_name: 'photo.jpg',
-        file_type: 'photo' as const,
-        file_size: 1024,
-        mime_type: 'image/jpeg',
-        upload_status: 'succeeded' as const,
-        created_at: '2026-08-01T00:00:00Z',
-      },
-    ]
+  it('splits files and calls uploadPhotos and uploadVideos when online', async () => {
+    vi.mocked(evidenceService.uploadPhotos).mockResolvedValue(1)
+    vi.mocked(evidenceService.uploadVideos).mockResolvedValue(1)
 
-    vi.mocked(evidenceService.uploadEvidence).mockResolvedValue(mockEvidence)
-
-    const { result } = renderHook(() => useEvidenceUpload('activity1'), {
+    const { result } = renderHook(() => useEvidenceUpload('assign1'), {
       wrapper: createWrapper(),
     })
 
-    const file = new File(['content'], 'photo.jpg', { type: 'image/jpeg' })
+    const photo = new File(['bytes'], 'photo.jpg', { type: 'image/jpeg' })
+    const video = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' })
 
-    result.current.mutate({ files: [file] })
+    result.current.mutate({ files: [photo, video] })
 
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true)
     })
 
-    expect(evidenceService.uploadEvidence).toHaveBeenCalledWith('activity1', [file])
-    expect(result.current.data).toEqual(mockEvidence)
-    // Offline storage must NOT be touched on the online path.
+    expect(evidenceService.uploadPhotos).toHaveBeenCalledWith('assign1', [photo])
+    expect(evidenceService.uploadVideos).toHaveBeenCalledWith('assign1', [video])
     expect(storePendingEvidenceWithBlob).not.toHaveBeenCalled()
   })
 
-  it('should store the actual file bytes in IndexedDB when offline', async () => {
+  it('stores the actual file bytes in IndexedDB with assignment_id when offline', async () => {
     mockIsOffline.mockReturnValue(true)
 
-    const { result } = renderHook(() => useEvidenceUpload('activity1'), {
+    const { result } = renderHook(() => useEvidenceUpload('assign1'), {
       wrapper: createWrapper(),
     })
 
@@ -100,31 +88,28 @@ describe('useEvidenceUpload', () => {
       expect(result.current.isSuccess).toBe(true)
     })
 
-    // No network call while offline.
-    expect(evidenceService.uploadEvidence).not.toHaveBeenCalled()
+    expect(evidenceService.uploadPhotos).not.toHaveBeenCalled()
+    expect(evidenceService.uploadVideos).not.toHaveBeenCalled()
 
-    // The persisted record must carry the real File/Blob — this is the
-    // regression guard for the Issue #2 data-loss bug.
     expect(storePendingEvidenceWithBlob).toHaveBeenCalledTimes(1)
     const [records] = vi.mocked(storePendingEvidenceWithBlob).mock.calls[0]
     expect(records).toHaveLength(1)
     expect(records[0].file).toBe(file)
     expect(records[0].file_name).toBe('photo.jpg')
     expect(records[0].mime_type).toBe('image/jpeg')
-    expect(records[0].activity_id).toBe('activity1')
+    expect(records[0].assignment_id).toBe('assign1')
     expect(records[0].upload_status).toBe('pending')
   })
 
-  it('should handle upload errors', async () => {
+  it('handles upload errors', async () => {
     const error = new Error('Upload failed')
-    vi.mocked(evidenceService.uploadEvidence).mockRejectedValue(error)
+    vi.mocked(evidenceService.uploadPhotos).mockRejectedValue(error)
 
-    const { result } = renderHook(() => useEvidenceUpload('activity1'), {
+    const { result } = renderHook(() => useEvidenceUpload('assign1'), {
       wrapper: createWrapper(),
     })
 
     const file = new File(['content'], 'photo.jpg', { type: 'image/jpeg' })
-
     result.current.mutate({ files: [file] })
 
     await waitFor(() => {
@@ -134,20 +119,16 @@ describe('useEvidenceUpload', () => {
     expect(result.current.error).toEqual(error)
   })
 
-  it('should track pending state during upload', async () => {
-    vi.mocked(evidenceService.uploadEvidence).mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          setTimeout(() => resolve([]), 50)
-        }),
+  it('tracks pending state during upload', async () => {
+    vi.mocked(evidenceService.uploadPhotos).mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(1), 50)),
     )
 
-    const { result } = renderHook(() => useEvidenceUpload('activity1'), {
+    const { result } = renderHook(() => useEvidenceUpload('assign1'), {
       wrapper: createWrapper(),
     })
 
     const file = new File(['content'], 'photo.jpg', { type: 'image/jpeg' })
-
     expect(result.current.isPending).toBe(false)
 
     result.current.mutate({ files: [file] })

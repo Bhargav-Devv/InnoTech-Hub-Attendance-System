@@ -22,6 +22,8 @@ import { useAssignmentReviews, useReviewSubmission, useVerifyReview } from '@/ho
 import {
   getReviewStatusLabel,
   getReviewStatusColor,
+  getAssignmentStatusLabel,
+  getAssignmentStatusColor,
   formatActivityDate,
   formatActivityDateTime,
 } from '@/lib/activity-utils'
@@ -38,7 +40,6 @@ export function AdminActivityReviewPage() {
   // Needs Changes (NEEDS_CHANGES). There is deliberately no REJECTED workflow.
   const [reviewAction, setReviewAction] = useState<'verify' | 'needs_revision' | null>(null)
   const [remarks, setRemarks] = useState('')
-  const [revisionDeadline, setRevisionDeadline] = useState('')
   const [showConfirm, setShowConfirm] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
@@ -52,14 +53,14 @@ export function AdminActivityReviewPage() {
     { enabled: !!assignment?.activity_id },
   )
 
-  // Fetch evidence
+  // Fetch evidence — scoped to the assignment, not the activity
   const { data: evidence, isLoading: evidenceLoading, error: evidenceError } =
-    useEvidenceGalleryQuery(assignment?.activity_id, {
-      enabled: !!assignment?.activity_id,
+    useEvidenceGalleryQuery(assignment?.id, {
+      enabled: !!assignment?.id,
     })
 
   // Fetch review history
-  const { data: reviewHistory = [], isLoading: reviewsLoading } = useAssignmentReviews(assignmentId)
+  const { data: reviewHistory = [], isLoading: reviewsLoading } = useAssignmentReviews()
 
   // Review mutations
   const reviewMutation = useReviewSubmission()
@@ -121,11 +122,7 @@ export function AdminActivityReviewPage() {
       } else {
         await reviewMutation.mutateAsync({
           assignmentId: assignmentId!,
-          payload: {
-            status: 'needs_revision',
-            remarks: remarks.trim(),
-            revision_required_by: revisionDeadline || undefined,
-          },
+          payload: { remarks: remarks.trim() },
         })
       }
       navigate('/admin/review-queue')
@@ -140,8 +137,8 @@ export function AdminActivityReviewPage() {
     }
   }
 
-  const isVerified = assignment.review_status === 'verified'
-  const isPendingReview = assignment.review_status === 'pending'
+  const isVerified = assignment.status === 'VERIFIED'
+  const isPendingReview = assignment.status === 'UNDER_REVIEW'
 
   return (
     <div className="space-y-6">
@@ -168,8 +165,8 @@ export function AdminActivityReviewPage() {
                   : 'Unknown'}
               </p>
             </div>
-            <Badge className={getReviewStatusColor(assignment.review_status || 'pending')}>
-              {getReviewStatusLabel(assignment.review_status || 'pending')}
+            <Badge className={getAssignmentStatusColor(assignment.status)}>
+              {getAssignmentStatusLabel(assignment.status)}
             </Badge>
           </div>
         </CardContent>
@@ -262,30 +259,20 @@ export function AdminActivityReviewPage() {
           <CardContent>
             <div className="space-y-4">
               {reviewHistory.map((review) => (
-                <div key={review.id} className="border-t pt-4 first:border-t-0 first:pt-0">
+                <div key={review.assignment_id + review.reviewed_at} className="border-t pt-4 first:border-t-0 first:pt-0">
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div>
                       <p className="text-sm font-semibold text-gray-900">
-                        {getReviewStatusLabel(review.status)} by {review.reviewed_by_name}
+                        {getReviewStatusLabel(review.review_status)} — {review.member_name}
                       </p>
                       <p className="text-xs text-gray-600 mt-0.5">
-                        {formatActivityDateTime(review.reviewed_date)}
+                        {formatActivityDateTime(review.reviewed_at)}
                       </p>
                     </div>
-                    <Badge className={getReviewStatusColor(review.status)}>
-                      {review.status}
+                    <Badge className={getReviewStatusColor(review.review_status)}>
+                      {review.review_status}
                     </Badge>
                   </div>
-                  {review.remarks && (
-                    <p className="text-sm text-gray-700 bg-gray-50 p-2 rounded border border-gray-200">
-                      {review.remarks}
-                    </p>
-                  )}
-                  {review.revision_required_by && (
-                    <p className="text-xs text-orange-700 mt-2">
-                      Revision required by: {formatActivityDate(review.revision_required_by)}
-                    </p>
-                  )}
                 </div>
               ))}
             </div>
@@ -348,21 +335,6 @@ export function AdminActivityReviewPage() {
                 rows={4}
               />
             </div>
-
-            {reviewAction === 'needs_revision' && (
-              <div>
-                <label htmlFor="revision-deadline" className="text-sm font-medium text-gray-700 mb-2 block">
-                  Revision Deadline (optional)
-                </label>
-                <input
-                  id="revision-deadline"
-                  type="date"
-                  value={revisionDeadline}
-                  onChange={(e) => setRevisionDeadline(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded text-sm"
-                />
-              </div>
-            )}
 
             <div className="flex gap-2 pt-4">
               <Button

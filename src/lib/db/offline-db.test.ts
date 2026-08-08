@@ -58,7 +58,7 @@ describe('Offline Database - Issue #2 Fix', () => {
 
     const record: PendingEvidenceRecord = {
       local_id: 'test-local-1',
-      activity_id: activityId,
+      assignment_id: activityId,
       file: blob,
       file_name: 'test-photo.jpg',
       file_type: 'photo',
@@ -106,7 +106,7 @@ describe('Offline Database - Issue #2 Fix', () => {
 
     const records: PendingEvidenceRecord[] = files.map((file, index) => ({
       local_id: `test-local-${index + 1}`,
-      activity_id: activityId,
+      assignment_id: activityId,
       file: new Blob([file.content], { type: file.type }),
       file_name: file.name,
       file_type: file.type.startsWith('image/') ? 'photo' : 'video',
@@ -138,7 +138,7 @@ describe('Offline Database - Issue #2 Fix', () => {
 
     const record: PendingEvidenceRecord = {
       local_id: 'test-sync-1',
-      activity_id: activityId,
+      assignment_id: activityId,
       file: blob,
       file_name: 'sync-test.png',
       file_type: 'photo',
@@ -172,7 +172,7 @@ describe('Offline Database - Issue #2 Fix', () => {
     const records: PendingEvidenceRecord[] = [
       {
         local_id: 'test-1',
-        activity_id: 'activity-1',
+        assignment_id: 'activity-1',
         file: new Blob(['content 1'], { type: 'image/jpeg' }),
         file_name: 'file1.jpg',
         file_type: 'photo',
@@ -183,7 +183,7 @@ describe('Offline Database - Issue #2 Fix', () => {
       },
       {
         local_id: 'test-2',
-        activity_id: 'activity-2',
+        assignment_id: 'activity-2',
         file: new Blob(['content 2'], { type: 'video/mp4' }),
         file_name: 'file2.mp4',
         file_type: 'video',
@@ -199,8 +199,8 @@ describe('Offline Database - Issue #2 Fix', () => {
     const all = await getAllPendingEvidenceWithBlob()
 
     expect(all).toHaveLength(2)
-    expect(all[0].activity_id).toBe('activity-1')
-    expect(all[1].activity_id).toBe('activity-2')
+    expect(all[0].assignment_id).toBe('activity-1')
+    expect(all[1].assignment_id).toBe('activity-2')
     expect(all[0].file).toBeInstanceOf(Blob)
     expect(all[1].file).toBeInstanceOf(Blob)
   })
@@ -209,7 +209,7 @@ describe('Offline Database - Issue #2 Fix', () => {
     const records: PendingEvidenceRecord[] = [
       {
         local_id: 'test-delete-1',
-        activity_id: activityId,
+        assignment_id: activityId,
         file: new Blob(['content 1'], { type: 'image/jpeg' }),
         file_name: 'file1.jpg',
         file_type: 'photo',
@@ -220,7 +220,7 @@ describe('Offline Database - Issue #2 Fix', () => {
       },
       {
         local_id: 'test-delete-2',
-        activity_id: activityId,
+        assignment_id: activityId,
         file: new Blob(['content 2'], { type: 'image/jpeg' }),
         file_name: 'file2.jpg',
         file_type: 'photo',
@@ -252,7 +252,7 @@ describe('Offline Database - Issue #2 Fix', () => {
 
     const record: PendingEvidenceRecord = {
       local_id: 'test-large-1',
-      activity_id: activityId,
+      assignment_id: activityId,
       file: blob,
       file_name: 'large-photo.jpg',
       file_type: 'photo',

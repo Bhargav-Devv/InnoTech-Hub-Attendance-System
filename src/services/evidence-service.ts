@@ -1,28 +1,27 @@
 /**
- * Evidence Service — Milestone 15: Evidence & Offline Synchronization
+ * Evidence Service — API Contract compliant implementation
  *
- * Provides API integration for evidence capture, upload, synchronization, and offline management.
- * Handles:
- * - Evidence file uploads with progress tracking
- * - Offline pending state management
- * - Automatic synchronization orchestration
- * - Lost evidence detection
+ * Endpoints per contract:
+ *   POST /assignments/{assignmentId}/photos   — upload photos (multipart, field: photos)
+ *   POST /assignments/{assignmentId}/videos   — upload videos (multipart, field: videos)
+ *   GET  /assignments/{assignmentId}/evidence — list evidence
+ *   DELETE /evidence/{evidenceId}            — delete one item
+ *
+ * Provides API integration for evidence upload, retrieval, and offline sync.
  */
 
 import { api } from '@/lib/api'
 import { parseResponse } from '@/lib/api-validation/parse-response'
-import { evidenceListResponseSchema } from '@/lib/api-validation/schemas/domain'
-import type { Evidence, UploadProgress, SyncResult } from '@/types/evidence'
+import {
+  evidenceListResponseSchema,
+  evidenceUploadResponseSchema,
+} from '@/lib/api-validation/schemas/domain'
+import type { Evidence, PendingEvidenceRecord, SyncResult } from '@/types/evidence'
 
 /**
  * A pending record is "lost" when its bytes are no longer available — the Blob
- * is missing or empty. This happens if IndexedDB persistence failed, storage
- * was evicted under quota pressure, or the record predates the byte-storing fix.
- *
- * Lost evidence cannot be uploaded and must be captured again; it is detected so
- * the member can be told, never turned into a placeholder or marked as
- * submitted. Only what we can actually observe on the client is checked here —
- * the server remains authoritative for anything it does receive.
+ * is missing or empty. Lost evidence cannot be uploaded and must be captured
+ * again; it is never turned into a placeholder or marked as submitted.
  */
 export function isPendingEvidenceAvailable(file: Blob | undefined | null): boolean {
   return !!file && file.size > 0
@@ -34,89 +33,118 @@ export const evidenceService = {
   // ========================================================================
 
   /**
-   * POST /activities/:id/evidence
-   * Upload evidence files for an activity with progress tracking.
+   * POST /assignments/{assignmentId}/photos
+   * Upload photos for an assignment.
    *
-   * @param activityId - Activity ID
-   * @param files - Array of File objects to upload
-   * @param onProgress - Callback for progress updates
-   * @returns Array of created evidence records
+   * @returns Number of photos uploaded
    */
-  async uploadEvidence(
-    activityId: string,
-    files: File[],
-  ): Promise<Evidence[]> {
+  async uploadPhotos(assignmentId: string, photos: File[]): Promise<number> {
+    if (photos.length === 0) return 0
     const formData = new FormData()
-    formData.append('activity_id', activityId)
-
-    files.forEach((file) => {
-      formData.append(`files`, file, file.name)
-    })
+    photos.forEach((file) => formData.append('photos', file, file.name))
 
     const { data } = await api.post<unknown>(
-      `/activities/${activityId}/evidence`,
+      `/assignments/${assignmentId}/photos`,
       formData,
-      {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      },
+      { headers: { 'Content-Type': 'multipart/form-data' } },
     )
 
     const parsed = parseResponse(
-      evidenceListResponseSchema,
+      evidenceUploadResponseSchema,
       data,
-      `POST /activities/${activityId}/evidence`,
+      `POST /assignments/${assignmentId}/photos`,
     )
-    return parsed.evidence as Evidence[]
+    return parsed.data.uploaded
   },
 
   /**
-   * GET /activities/:id/evidence
-   * Get all evidence for an activity.
+   * POST /assignments/{assignmentId}/videos
+   * Upload videos for an assignment.
    *
-   * @param activityId - Activity ID
-   * @returns Array of evidence records
+   * @returns Number of videos uploaded
    */
-  async getEvidence(activityId: string): Promise<Evidence[]> {
-    const { data } = await api.get<unknown>(`/activities/${activityId}/evidence`)
+  async uploadVideos(assignmentId: string, videos: File[]): Promise<number> {
+    if (videos.length === 0) return 0
+    const formData = new FormData()
+    videos.forEach((file) => formData.append('videos', file, file.name))
+
+    const { data } = await api.post<unknown>(
+      `/assignments/${assignmentId}/videos`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    )
+
+    const parsed = parseResponse(
+      evidenceUploadResponseSchema,
+      data,
+      `POST /assignments/${assignmentId}/videos`,
+    )
+    return parsed.data.uploaded
+  },
+
+  // ========================================================================
+  // EVIDENCE RETRIEVAL
+  // ========================================================================
+
+  /**
+   * GET /assignments/{assignmentId}/evidence
+   * Get all evidence (photos + videos) for an assignment.
+   *
+   * Maps the contract response `{ data: { photos: [...], videos: [...] } }`
+   * into a flat Evidence[] array for consumption by gallery components.
+   */
+  async getEvidence(assignmentId: string): Promise<Evidence[]> {
+    const { data } = await api.get<unknown>(`/assignments/${assignmentId}/evidence`)
     const parsed = parseResponse(
       evidenceListResponseSchema,
       data,
-      `GET /activities/${activityId}/evidence`,
+      `GET /assignments/${assignmentId}/evidence`,
     )
-    return parsed.evidence as Evidence[]
-  },
 
-  /**
-   * GET /evidence/:id/progress
-   * Get upload progress for ongoing upload (if supported by backend).
-   *
-   * @param uploadId - Upload ID
-   * @returns Upload progress information
-   */
-  async getEvidenceProgress(uploadId: string): Promise<UploadProgress> {
-    const { data } = await api.get<UploadProgress>(`/evidence/${uploadId}/progress`)
-    return data
+    const photos: Evidence[] = parsed.data.photos.map((p) => ({
+      id: p.id,
+      local_id: p.id,
+      file_type: 'photo' as const,
+      file_name: p.url.split('/').pop() || p.id,
+      file_size: 0,
+      mime_type: 'image/jpeg',
+      url: p.url,
+      upload_status: 'succeeded' as const,
+      created_at: p.captured_at,
+      synchronized_at: p.captured_at,
+    }))
+
+    const videos: Evidence[] = parsed.data.videos.map((v) => ({
+      id: v.id,
+      local_id: v.id,
+      file_type: 'video' as const,
+      file_name: v.url.split('/').pop() || v.id,
+      file_size: 0,
+      mime_type: 'video/mp4',
+      url: v.url,
+      duration: v.duration_seconds,
+      upload_status: 'succeeded' as const,
+      created_at: v.captured_at,
+      synchronized_at: v.captured_at,
+    }))
+
+    return [...photos, ...videos]
   },
 
   // ========================================================================
-  // OFFLINE & SYNCHRONIZATION (Issue #2 Fix)
+  // OFFLINE & SYNCHRONIZATION
   // ========================================================================
 
   /**
-   * Synchronize pending evidence with backend (Issue #2 Fix).
-   * Now uploads actual file bytes instead of just metadata.
+   * Synchronize pending evidence with the backend.
+   * Groups records by assignmentId, then splits by file_type and calls
+   * uploadPhotos / uploadVideos as required by the contract.
    *
    * @param pending - Pending evidence records with Blob data
    * @returns Synchronization result
    */
   async synchronizePendingWithFiles(
-    pending: Array<{
-      local_id: string
-      activity_id: string
-      file: Blob
-      file_name: string
-      mime_type: string
-    }>,
+    pending: PendingEvidenceRecord[],
   ): Promise<SyncResult> {
     const result: SyncResult = {
       success: true,
@@ -128,11 +156,8 @@ export const evidenceService = {
       failed_ids: [],
     }
 
-    // Detect lost evidence before uploading. A record whose bytes are gone
-    // cannot be synced — surface it (is_lost) so the member can recapture, and
-    // never upload it as a placeholder. Lost records are neither synced nor
-    // queued for retry; they are reported and left for the member to re-add.
-    const uploadable: typeof pending = []
+    // Detect lost evidence before uploading.
+    const uploadable: PendingEvidenceRecord[] = []
     for (const item of pending) {
       if (isPendingEvidenceAvailable(item.file)) {
         uploadable.push(item)
@@ -148,34 +173,37 @@ export const evidenceService = {
       }
     }
 
-    // Group by activity_id to batch uploads
-    const byActivity = new Map<string, typeof pending>()
+    // Group by assignment_id
+    const byAssignment = new Map<string, PendingEvidenceRecord[]>()
     for (const item of uploadable) {
-      const items = byActivity.get(item.activity_id) || []
+      const items = byAssignment.get(item.assignment_id) || []
       items.push(item)
-      byActivity.set(item.activity_id, items)
+      byAssignment.set(item.assignment_id, items)
     }
 
-    // Upload each activity's pending evidence. A group is atomic: either the
-    // whole multipart request succeeds, or every item in it is still pending.
-    for (const [activityId, items] of byActivity.entries()) {
+    // Upload each assignment's pending evidence, split by file type.
+    for (const [assignmentId, items] of byAssignment.entries()) {
+      const photoItems = items.filter((i) => i.file_type === 'photo')
+      const videoItems = items.filter((i) => i.file_type === 'video')
+
       try {
-        // Rebuild File objects from Blob data
-        const files = items.map(
-          (item) => new File([item.file], item.file_name, { type: item.mime_type }),
+        const photoFiles = photoItems.map(
+          (i) => new File([i.file], i.file_name, { type: i.mime_type }),
+        )
+        const videoFiles = videoItems.map(
+          (i) => new File([i.file], i.file_name, { type: i.mime_type }),
         )
 
-        // Reuse the SAME multipart upload path as online
-        await this.uploadEvidence(activityId, files)
+        await this.uploadPhotos(assignmentId, photoFiles)
+        await this.uploadVideos(assignmentId, videoFiles)
 
         result.synced_count += items.length
-        result.synced_ids.push(...items.map((item) => item.local_id))
+        result.synced_ids.push(...items.map((i) => i.local_id))
       } catch (error) {
         result.failed_count += items.length
         result.success = false
-        result.failed_ids.push(...items.map((item) => item.local_id))
+        result.failed_ids.push(...items.map((i) => i.local_id))
 
-        // Record individual errors
         for (const item of items) {
           result.errors.push({
             file_id: item.local_id,
@@ -189,26 +217,13 @@ export const evidenceService = {
     return result
   },
 
-  /**
-   * POST /evidence/sync
-   * Synchronize pending evidence with backend.
-   * @deprecated Use synchronizePendingWithFiles instead (Issue #2 fix)
-   *
-   * @param pending - Pending evidence to sync
-   * @returns Synchronization result
-   */
-  async synchronizePending(pending: Evidence[]): Promise<SyncResult> {
-    const { data } = await api.post<SyncResult>('/evidence/sync', {
-      pending_evidence: pending,
-    })
-    return data
-  },
+  // ========================================================================
+  // EVIDENCE DELETION
+  // ========================================================================
 
   /**
-   * DELETE /evidence/:id
-   * Delete an evidence item (if needed for recovery).
-   *
-   * @param evidenceId - Evidence ID
+   * DELETE /evidence/{evidenceId}
+   * Delete an evidence item.
    */
   async deleteEvidence(evidenceId: string): Promise<void> {
     await api.delete(`/evidence/${evidenceId}`)

@@ -18,7 +18,7 @@ const activity = {
   description: 'Monthly cleanup',
   category: 'community_service',
   priority: 'high',
-  status: 'published',
+  status: 'PUBLISHED',
   created_by_name: 'Admin',
   created_date: '2026-07-15T00:00:00Z',
 } as Activity
@@ -106,7 +106,7 @@ describe('SubmissionPreparation', () => {
     render(
       <SubmissionPreparation
         assignment={assignment({
-          review_status: 'needs_revision',
+          status: 'NEEDS_CHANGES',
           admin_remarks: 'Please include a wide-angle photo of the cleaned area.',
         })}
         activity={activity}

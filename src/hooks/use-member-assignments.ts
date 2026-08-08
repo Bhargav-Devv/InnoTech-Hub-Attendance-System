@@ -10,7 +10,6 @@ import {
   useMemberAssignments as useActivityMemberAssignments,
   useMemberAssignment as useActivityMemberAssignment,
 } from './use-activity-management'
-import { useAuth } from './use-auth'
 import { activityManagementService } from '@/services/activity-management-service'
 import { normalizeApiError } from '@/lib/api'
 import { logger } from '@/lib/logger'
@@ -30,18 +29,11 @@ const memberKeys = {
 // ============================================================================
 
 /**
- * Fetch current member's assignments.
- * Uses current authenticated user ID automatically.
+ * Fetch current member's own assignments.
+ * Per API Contract: GET /assignments/me — auth header identifies user, no userId needed.
  */
-export function useMemberAssignments(
-  filters?: { status?: string[]; skip?: number; limit?: number },
-  options?: { enabled?: boolean },
-) {
-  // Get current user from auth context
-  const auth = useAuth()
-  const userId = auth.user?.id
-
-  return useActivityMemberAssignments(userId, filters, options)
+export function useMemberAssignments(options?: { enabled?: boolean }) {
+  return useActivityMemberAssignments(options)
 }
 
 /**
@@ -108,40 +100,4 @@ export function useDeclineAssignment() {
 // MEMBER-SPECIFIC MUTATIONS
 // ============================================================================
 
-/**
- * Submit evidence for an assignment.
- * Allows members to upload files proving work completion.
- */
-export function useSubmitEvidence() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: async ({
-      assignmentId,
-      evidence,
-    }: {
-      assignmentId: string
-      evidence: FormData
-    }) => {
-      // Extract activity_id from assignment to use submitEvidence
-      // In real implementation, this would require fetching the assignment first
-      // For now, we'll use a placeholder - the actual implementation should be
-      // in the service layer or we need getAssignment first
-      return activityManagementService.submitEvidence(assignmentId, evidence)
-    },
-    onSuccess: (_result, { assignmentId }) => {
-      // Invalidate assignment detail to refetch with updated evidence
-      queryClient.invalidateQueries({
-        queryKey: memberKeys.detail(assignmentId),
-      })
-      // Invalidate evidence list for the assignment
-      queryClient.invalidateQueries({
-        queryKey: memberKeys.evidence(assignmentId),
-      })
-    },
-    onError: (error) => {
-      logger.error('Failed to submit evidence:', normalizeApiError(error))
-    },
-  })
-}
 

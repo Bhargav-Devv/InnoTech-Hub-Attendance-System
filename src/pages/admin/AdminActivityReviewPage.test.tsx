@@ -37,7 +37,7 @@ vi.mock('@/hooks/use-activity-management', () => ({
     },
     isLoading: false,
   }),
-  useAssignmentReviews: () => ({ data: [], isLoading: false }),
+  useAssignmentReviews: () => ({ data: [], isLoading: false, error: null }),
   useReviewSubmission: () => ({ mutateAsync: mockReviewMutateAsync, isPending: false }),
   useVerifyReview: () => ({ mutateAsync: mockVerifyMutateAsync, isPending: false }),
 }))
@@ -51,7 +51,7 @@ function pendingAssignment() {
     id: 'assign-1',
     activity_id: 'act-1',
     assigned_to_name: 'Member User',
-    review_status: 'pending',
+    status: 'UNDER_REVIEW',
     submission_date: '2026-08-01T10:00:00Z',
     hours_completed: 4,
     hours_estimated: 4,
@@ -113,7 +113,7 @@ describe('AdminActivityReviewPage', () => {
 
     expect(mockReviewMutateAsync).toHaveBeenCalledWith({
       assignmentId: 'assign-1',
-      payload: expect.objectContaining({ status: 'needs_revision', remarks: 'Please add a wide-angle photo.' }),
+      payload: { remarks: 'Please add a wide-angle photo.' },
     })
   })
 
@@ -134,7 +134,7 @@ describe('AdminActivityReviewPage', () => {
   it('shows a read-only verified state with no review form', () => {
     assignmentData = {
       ...pendingAssignment(),
-      review_status: 'verified',
+      status: 'VERIFIED',
       verified_by_name: 'Admin User',
       verified_date: '2026-08-02T10:00:00Z',
       admin_remarks: 'Nicely done.',

@@ -5,30 +5,21 @@
 
 import { useQuery, UseQueryResult } from '@tanstack/react-query'
 import { activityManagementService } from '@/services/activity-management-service'
-import type { Assignment } from '@/types/activity'
+import type { MemberAssignmentListItem } from '@/types/activity'
 
 /**
- * Hook to fetch member's assigned activities with optional filtering.
+ * Hook to fetch the authenticated member's assigned activities.
+ * Per API Contract: GET /assignments/me — auth header identifies user.
  *
- * @param userId - User ID of the member
- * @param filters - Optional filters (status, pagination, etc.)
- * @returns React Query result with activities array
+ * @returns React Query result with member assignment list items
  */
-export function useMemberActivities(
-  userId: string,
-  filters?: {
-    status?: string[]
-    skip?: number
-    limit?: number
-  },
-): UseQueryResult<Assignment[], Error> {
+export function useMemberActivities(): UseQueryResult<MemberAssignmentListItem[], Error> {
   return useQuery({
-    queryKey: ['member-activities', userId, filters],
-    queryFn: () => activityManagementService.getMemberAssignments(userId, filters),
-    staleTime: 30_000, // 30 seconds
-    gcTime: 5 * 60_000, // 5 minutes
+    queryKey: ['member-activities'],
+    queryFn: () => activityManagementService.getMemberAssignments(),
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
     retry: 2,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30_000),
-    enabled: !!userId, // Only run if userId exists
   })
 }

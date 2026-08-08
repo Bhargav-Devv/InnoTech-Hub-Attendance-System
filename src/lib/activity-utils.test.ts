@@ -35,64 +35,53 @@ function activity(status: ActivityStatus): Activity {
  * asserted for every status rather than a happy-path sample.
  */
 describe('lifecycle guards', () => {
-  const statuses: ActivityStatus[] = [
-    'draft',
-    'published',
-    'in_progress',
-    'completed',
-    'cancelled',
-    'archived',
-  ]
+  const statuses: ActivityStatus[] = ['DRAFT', 'PUBLISHED', 'CANCELLED', 'ARCHIVED']
 
-  it('canPublish / canEdit only for draft', () => {
+  it('canPublish / canEdit only for DRAFT', () => {
     for (const s of statuses) {
-      const expected = s === 'draft'
+      const expected = s === 'DRAFT'
       expect(canPublish(activity(s))).toBe(expected)
       expect(canEdit(activity(s))).toBe(expected)
     }
   })
 
-  it('canCancel for anything except completed or archived', () => {
-    expect(canCancel(activity('draft'))).toBe(true)
-    expect(canCancel(activity('published'))).toBe(true)
-    expect(canCancel(activity('in_progress'))).toBe(true)
-    expect(canCancel(activity('completed'))).toBe(false)
-    expect(canCancel(activity('archived'))).toBe(false)
+  it('canCancel only for PUBLISHED', () => {
+    expect(canCancel(activity('PUBLISHED'))).toBe(true)
+    expect(canCancel(activity('DRAFT'))).toBe(false)
+    expect(canCancel(activity('CANCELLED'))).toBe(false)
+    expect(canCancel(activity('ARCHIVED'))).toBe(false)
   })
 
-  it('canArchive only for completed or cancelled', () => {
-    expect(canArchive(activity('completed'))).toBe(true)
-    expect(canArchive(activity('cancelled'))).toBe(true)
-    expect(canArchive(activity('draft'))).toBe(false)
-    expect(canArchive(activity('published'))).toBe(false)
-    expect(canArchive(activity('archived'))).toBe(false)
+  it('canArchive only for CANCELLED', () => {
+    expect(canArchive(activity('CANCELLED'))).toBe(true)
+    expect(canArchive(activity('DRAFT'))).toBe(false)
+    expect(canArchive(activity('PUBLISHED'))).toBe(false)
+    expect(canArchive(activity('ARCHIVED'))).toBe(false)
   })
 
-  it('canAssign only for published or in_progress', () => {
-    expect(canAssign(activity('published'))).toBe(true)
-    expect(canAssign(activity('in_progress'))).toBe(true)
-    expect(canAssign(activity('draft'))).toBe(false)
-    expect(canAssign(activity('completed'))).toBe(false)
+  it('canAssign only for PUBLISHED', () => {
+    expect(canAssign(activity('PUBLISHED'))).toBe(true)
+    expect(canAssign(activity('DRAFT'))).toBe(false)
+    expect(canAssign(activity('CANCELLED'))).toBe(false)
+    expect(canAssign(activity('ARCHIVED'))).toBe(false)
   })
 })
 
 describe('getAvailableTransitions', () => {
-  it('offers publish + delete from draft', () => {
-    expect(getAvailableTransitions('draft').map((t) => t.action)).toEqual(['publish', 'delete'])
+  it('offers publish + delete from DRAFT', () => {
+    expect(getAvailableTransitions('DRAFT').map((t) => t.action)).toEqual(['publish', 'delete'])
   })
 
-  it('offers only cancel from published and in_progress', () => {
-    expect(getAvailableTransitions('published').map((t) => t.action)).toEqual(['cancel'])
-    expect(getAvailableTransitions('in_progress').map((t) => t.action)).toEqual(['cancel'])
+  it('offers only cancel from PUBLISHED', () => {
+    expect(getAvailableTransitions('PUBLISHED').map((t) => t.action)).toEqual(['cancel'])
   })
 
-  it('offers archive from completed and cancelled', () => {
-    expect(getAvailableTransitions('completed').map((t) => t.action)).toEqual(['archive'])
-    expect(getAvailableTransitions('cancelled').map((t) => t.action)).toEqual(['archive'])
+  it('offers archive from CANCELLED', () => {
+    expect(getAvailableTransitions('CANCELLED').map((t) => t.action)).toEqual(['archive'])
   })
 
-  it('offers nothing from archived (a terminal state)', () => {
-    expect(getAvailableTransitions('archived')).toEqual([])
+  it('offers nothing from ARCHIVED (a terminal state)', () => {
+    expect(getAvailableTransitions('ARCHIVED')).toEqual([])
   })
 })
 
@@ -129,7 +118,10 @@ describe('validateActivityCreation', () => {
 
 describe('label helpers', () => {
   it('labels statuses, priorities and categories', () => {
-    expect(getActivityStatusLabel('in_progress')).toBe('In Progress')
+    expect(getActivityStatusLabel('DRAFT')).toBe('Draft')
+    expect(getActivityStatusLabel('PUBLISHED')).toBe('Published')
+    expect(getActivityStatusLabel('CANCELLED')).toBe('Cancelled')
+    expect(getActivityStatusLabel('ARCHIVED')).toBe('Archived')
     expect(getPriorityLabel('urgent')).toBe('Urgent')
     expect(getCategoryLabel('community_service')).toBe('Community Service')
   })
@@ -140,15 +132,16 @@ describe('label helpers', () => {
 })
 
 describe('review status helpers (Milestone 16)', () => {
-  it('labels the verified state instead of falling back to Unknown', () => {
-    expect(getReviewStatusLabel('verified')).toBe('Verified')
-    expect(getReviewStatusLabel('pending')).toBe('Pending Review')
-    expect(getReviewStatusLabel('needs_revision')).toBe('Needs Revision')
+  it('labels contract review outcomes', () => {
+    expect(getReviewStatusLabel('VERIFIED')).toBe('Verified')
+    expect(getReviewStatusLabel('NEEDS_CHANGES')).toBe('Needs Changes')
   })
 
-  it('gives verified a distinct (non-fallback) colour', () => {
-    expect(getReviewStatusColor('verified')).not.toBe('bg-gray-100 text-gray-800')
-    expect(getReviewStatusColor('verified')).toBe(getReviewStatusColor('approved'))
+  it('gives VERIFIED and NEEDS_CHANGES distinct (non-fallback) colours', () => {
+    expect(getReviewStatusColor('VERIFIED')).not.toBe('bg-gray-100 text-gray-800')
+    expect(getReviewStatusColor('NEEDS_CHANGES')).not.toBe('bg-gray-100 text-gray-800')
+    expect(getReviewStatusColor('VERIFIED')).toBe('bg-green-100 text-green-800')
+    expect(getReviewStatusColor('NEEDS_CHANGES')).toBe('bg-orange-100 text-orange-800')
   })
 
   it('falls back for an unknown review status', () => {

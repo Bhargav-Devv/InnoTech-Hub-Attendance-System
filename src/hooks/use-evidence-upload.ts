@@ -1,13 +1,9 @@
 /**
- * Evidence Upload Hook — Milestone 15 + Issue #2 Fix
+ * Evidence Upload Hook — API Contract compliant
  *
- * React Query mutation hook for uploading evidence files with progress tracking.
- * Handles:
- * - File upload initiation (online mode)
- * - Offline storage with Blob data (offline mode - Issue #2 Fix)
- * - Progress tracking (per-file and overall)
- * - Error handling with retry capability
- * - Cache invalidation
+ * useEvidenceUpload(assignmentId) — uploads photos to /assignments/{id}/photos
+ *   and videos to /assignments/{id}/videos. Stores to IndexedDB when offline.
+ * useEvidenceGalleryQuery(assignmentId) — fetches from /assignments/{id}/evidence.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -19,25 +15,25 @@ import { useOfflineState } from '@/lib/connectivity'
 import type { PendingEvidenceRecord } from '@/types/evidence'
 
 /**
- * Evidence upload mutation hook (Issue #2 Fix).
- * Handles both online uploads and offline storage with Blob data.
+ * Evidence upload mutation hook.
+ * Splits files into photos and videos and calls separate contract endpoints.
+ * Falls back to IndexedDB storage when offline.
  *
  * Usage:
- *   const { mutate, isPending } = useEvidenceUpload(activityId)
+ *   const { mutate, isPending } = useEvidenceUpload(assignmentId)
  *   mutate({ files })
  */
-export function useEvidenceUpload(activityId: string) {
+export function useEvidenceUpload(assignmentId: string) {
   const queryClient = useQueryClient()
   const isOffline = useOfflineState()
 
   return useMutation({
     mutationFn: async ({ files }: { files: File[] }) => {
-      // Issue #2 Fix: Store files with Blob data when offline
       if (isOffline) {
         const pendingRecords: PendingEvidenceRecord[] = files.map((file) => ({
           local_id: `evidence-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-          activity_id: activityId,
-          file: file, // Store the actual Blob
+          assignment_id: assignmentId,
+          file,
           file_name: file.name,
           file_type: file.type.startsWith('image/') ? 'photo' : 'video',
           mime_type: file.type,
@@ -47,14 +43,12 @@ export function useEvidenceUpload(activityId: string) {
           progress: 0,
         }))
 
-        // Store in IndexedDB with actual file bytes
         await storePendingEvidenceWithBlob(pendingRecords)
 
-        // Return metadata for UI (but files are stored in IDB)
         return pendingRecords.map((rec) => ({
           id: undefined,
           local_id: rec.local_id,
-          activity_id: rec.activity_id,
+          assignment_id: rec.assignment_id,
           file_type: rec.file_type,
           file_name: rec.file_name,
           file_size: rec.file_size,
@@ -64,17 +58,20 @@ export function useEvidenceUpload(activityId: string) {
         }))
       }
 
-      // Online mode: upload normally
-      return evidenceService.uploadEvidence(activityId, files)
+      // Online: upload photos and videos via separate contract endpoints
+      const photos = files.filter((f) => f.type.startsWith('image/'))
+      const videos = files.filter((f) => f.type.startsWith('video/'))
+
+      await Promise.all([
+        evidenceService.uploadPhotos(assignmentId, photos),
+        evidenceService.uploadVideos(assignmentId, videos),
+      ])
+
+      return []
     },
     onSuccess: () => {
-      // Invalidate evidence gallery query to refresh
-      queryClient.invalidateQueries({
-        queryKey: ['evidence-gallery', activityId],
-      })
-
-      // Clear pending evidence from cache if applicable
-      queryClient.setQueryData(['pending-evidence', activityId], [])
+      queryClient.invalidateQueries({ queryKey: ['evidence-gallery', assignmentId] })
+      queryClient.setQueryData(['pending-evidence', assignmentId], [])
     },
     onError: (error: unknown) => {
       const normalized = normalizeApiError(error)
@@ -85,23 +82,23 @@ export function useEvidenceUpload(activityId: string) {
 
 /**
  * Evidence gallery query hook.
- * Fetch all evidence for an activity.
+ * Fetches all evidence for an assignment from GET /assignments/{assignmentId}/evidence.
+ *
  * Usage:
- *   const { data: evidence, isLoading, error } = useEvidenceGalleryQuery(activityId)
+ *   const { data: evidence, isLoading, error } = useEvidenceGalleryQuery(assignmentId)
  */
 export function useEvidenceGalleryQuery(
-  activityId: string | undefined,
+  assignmentId: string | undefined,
   options?: { enabled?: boolean },
 ) {
   return useQuery({
-    queryKey: ['evidence-gallery', activityId],
+    queryKey: ['evidence-gallery', assignmentId],
     queryFn: async () => {
-      if (!activityId) return []
-      return evidenceService.getEvidence(activityId)
+      if (!assignmentId) return []
+      return evidenceService.getEvidence(assignmentId)
     },
-    enabled: !!activityId && (options?.enabled !== false),
-    staleTime: 30000, // 30 seconds
-    gcTime: 300000, // 5 minutes
+    enabled: !!assignmentId && (options?.enabled !== false),
+    staleTime: 30000,
+    gcTime: 300000,
   })
 }
-

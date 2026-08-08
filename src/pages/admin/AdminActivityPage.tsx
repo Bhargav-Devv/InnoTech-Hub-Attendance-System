@@ -33,14 +33,7 @@ import { Input } from '@/components/ui/input'
 
 const PAGE_SIZE = 10
 
-const STATUS_OPTIONS: ActivityStatus[] = [
-  'draft',
-  'published',
-  'in_progress',
-  'completed',
-  'cancelled',
-  'archived',
-]
+const STATUS_OPTIONS: ActivityStatus[] = ['DRAFT', 'PUBLISHED', 'CANCELLED', 'ARCHIVED']
 const PRIORITY_OPTIONS: ActivityPriority[] = ['low', 'medium', 'high', 'urgent']
 const CATEGORY_OPTIONS: ActivityCategory[] = [
   'training',

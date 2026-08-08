@@ -1,11 +1,15 @@
 /**
  * Progress Update Form Component — Phase 2: Pages & Workflows
  * Milestone 14 — Submit progress updates on assigned activities
+ * 
+ * Module 4: Updated per API Contract
+ * POST /assignments/{assignmentId}/progress
+ * Request: { title: string, description: string }
  */
 
 import { useState } from 'react'
 import { Loader2, AlertCircle, CheckCircle } from 'lucide-react'
-import { useSubmitProgressUpdate, type ProgressUpdatePayload } from '@/hooks/use-submit-progress-update'
+import { useAddProgressUpdate } from '@/hooks'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -13,39 +17,35 @@ import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 
 interface ProgressUpdateFormProps {
-  activityId: string
+  assignmentId: string
   onSuccess?: () => void
 }
 
 export function ProgressUpdateForm({
-  activityId,
+  assignmentId,
   onSuccess,
 }: ProgressUpdateFormProps) {
+  const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [status, setStatus] = useState<'in_progress' | 'completed' | 'needs_revision'>('in_progress')
-  const [hours, setHours] = useState('')
-  const [notes, setNotes] = useState('')
   const [showSuccess, setShowSuccess] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [lastSubmitTime, setLastSubmitTime] = useState(0)
 
-  const mutation = useSubmitProgressUpdate(activityId)
+  const mutation = useAddProgressUpdate(assignmentId)
 
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {}
+
+    if (!title.trim()) {
+      newErrors.title = 'Title is required'
+    } else if (title.trim().length < 3) {
+      newErrors.title = 'Title must be at least 3 characters'
+    }
 
     if (!description.trim()) {
       newErrors.description = 'Description is required'
     } else if (description.trim().length < 5) {
       newErrors.description = 'Description must be at least 5 characters'
-    }
-
-    if (!status) {
-      newErrors.status = 'Status is required'
-    }
-
-    if (hours && isNaN(Number(hours))) {
-      newErrors.hours = 'Hours must be a number'
     }
 
     setErrors(newErrors)
@@ -67,31 +67,28 @@ export function ProgressUpdateForm({
 
     setLastSubmitTime(Date.now())
 
-    const payload: ProgressUpdatePayload = {
-      status,
-      description: description.trim(),
-      hours_spent: hours ? Number(hours) : undefined,
-      notes: notes || undefined,
-    }
-
-    mutation.mutate(payload, {
-      onSuccess: () => {
-        // Reset form and show success
-        setDescription('')
-        setStatus('in_progress')
-        setHours('')
-        setNotes('')
-        setErrors({})
-        setShowSuccess(true)
-        setTimeout(() => setShowSuccess(false), 3000)
-        onSuccess?.()
+    mutation.mutate(
+      {
+        title: title.trim(),
+        description: description.trim(),
       },
-      onError: (error) => {
-        setErrors({
-          submit: error.message || 'Failed to submit progress update. Please try again.',
-        })
-      },
-    })
+      {
+        onSuccess: () => {
+          // Reset form and show success
+          setTitle('')
+          setDescription('')
+          setErrors({})
+          setShowSuccess(true)
+          setTimeout(() => setShowSuccess(false), 3000)
+          onSuccess?.()
+        },
+        onError: (error) => {
+          setErrors({
+            submit: error.message || 'Failed to submit progress update. Please try again.',
+          })
+        },
+      }
+    )
   }
 
   return (
@@ -124,6 +121,29 @@ export function ProgressUpdateForm({
             </Alert>
           )}
 
+          {/* Title */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Title <span className="text-red-600">*</span>
+            </label>
+            <Input
+              type="text"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value)
+                if (errors.title) {
+                  setErrors((prev) => ({ ...prev, title: '' }))
+                }
+              }}
+              placeholder="e.g., Stage Preparation, Equipment Setup"
+              className={errors.title ? 'border-red-500' : ''}
+              disabled={mutation.isPending}
+            />
+            {errors.title && (
+              <p className="text-xs text-red-600 mt-1">{errors.title}</p>
+            )}
+          </div>
+
           {/* Description */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -145,71 +165,6 @@ export function ProgressUpdateForm({
             {errors.description && (
               <p className="text-xs text-red-600 mt-1">{errors.description}</p>
             )}
-          </div>
-
-          {/* Status */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Status <span className="text-red-600">*</span>
-            </label>
-            <select
-              aria-label="Progress status"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value as typeof status)
-                if (errors.status) {
-                  setErrors((prev) => ({ ...prev, status: '' }))
-                }
-              }}
-              className={`w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${errors.status ? 'border-red-500' : 'border-gray-300'} disabled:cursor-not-allowed disabled:opacity-50`}
-              disabled={mutation.isPending}
-            >
-              <option value="in_progress">In Progress</option>
-              <option value="completed">Completed</option>
-              <option value="needs_revision">Needs Revision</option>
-            </select>
-            {errors.status && (
-              <p className="text-xs text-red-600 mt-1">{errors.status}</p>
-            )}
-          </div>
-
-          {/* Hours Spent */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Hours Spent (optional)
-            </label>
-            <Input
-              type="number"
-              value={hours}
-              onChange={(e) => {
-                setHours(e.target.value)
-                if (errors.hours) {
-                  setErrors((prev) => ({ ...prev, hours: '' }))
-                }
-              }}
-              placeholder="e.g., 2.5"
-              step="0.5"
-              min="0"
-              className={errors.hours ? 'border-red-500' : ''}
-              disabled={mutation.isPending}
-            />
-            {errors.hours && (
-              <p className="text-xs text-red-600 mt-1">{errors.hours}</p>
-            )}
-          </div>
-
-          {/* Notes */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Additional Notes (optional)
-            </label>
-            <Textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Any additional context or comments..."
-              rows={3}
-              disabled={mutation.isPending}
-            />
           </div>
 
           {/* Submit Button */}

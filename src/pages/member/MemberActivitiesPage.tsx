@@ -8,20 +8,15 @@ import { useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
   ChevronRight,
-  Tag,
   Flag,
   Clock,
-  TrendingUp,
 } from 'lucide-react'
-import { useAuth } from '@/hooks/use-auth'
 import { useMemberActivities } from '@/hooks/use-member-activities'
 import {
   getAssignmentStatusLabel,
   getAssignmentStatusColor,
   getPriorityLabel,
   getPriorityColor,
-  getCategoryLabel,
-  calculateAssignmentProgress,
 } from '@/lib/activity-utils'
 import { PageHeader } from '@/pages/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -30,10 +25,7 @@ import type { AssignmentStatus } from '@/types/activity'
 
 export function MemberActivitiesPage() {
   const navigate = useNavigate()
-  const { user } = useAuth()
   const [selectedStatus, setSelectedStatus] = useState<AssignmentStatus | 'all'>('all')
-  const [currentPage, setCurrentPage] = useState(0)
-  const itemsPerPage = 10
 
   // Fetch member's activities
   const {
@@ -41,10 +33,7 @@ export function MemberActivitiesPage() {
     isLoading,
     error,
     refetch,
-  } = useMemberActivities(user?.id || '', {
-    skip: currentPage * itemsPerPage,
-    limit: itemsPerPage,
-  })
+  } = useMemberActivities()
 
   // Filter by status if selected
   const filteredActivities = useMemo(() => {
@@ -60,10 +49,11 @@ export function MemberActivitiesPage() {
 
   const statuses: Array<{ value: AssignmentStatus | 'all'; label: string }> = [
     { value: 'all', label: 'All' },
-    { value: 'pending', label: 'Pending' },
-    { value: 'accepted', label: 'Accepted' },
-    { value: 'completed', label: 'Completed' },
-    { value: 'declined', label: 'Declined' },
+    { value: 'ASSIGNED', label: 'Assigned' },
+    { value: 'IN_PROGRESS', label: 'In Progress' },
+    { value: 'UNDER_REVIEW', label: 'Under Review' },
+    { value: 'VERIFIED', label: 'Verified' },
+    { value: 'NEEDS_CHANGES', label: 'Needs Changes' },
   ]
 
   return (
@@ -83,10 +73,7 @@ export function MemberActivitiesPage() {
             {statuses.map((status) => (
               <Button
                 key={status.value}
-                onClick={() => {
-                  setSelectedStatus(status.value)
-                  setCurrentPage(0)
-                }}
+                onClick={() => setSelectedStatus(status.value)}
                 variant={selectedStatus === status.value ? 'default' : 'outline'}
                 size="sm"
               >
@@ -149,7 +136,7 @@ export function MemberActivitiesPage() {
         <div className="space-y-3">
           {filteredActivities.map((activity) => (
             <Card
-              key={activity.id}
+              key={activity.assignment_id}
               onClick={() => handleActivityClick(activity.activity_id)}
               className="cursor-pointer transition-all hover:shadow-md"
             >
@@ -157,70 +144,26 @@ export function MemberActivitiesPage() {
                 <div className="flex items-start justify-between">
                   <div className="flex-1 space-y-2">
                     {/* Title */}
-                    <h3 className="font-semibold">{activity.activity_title}</h3>
+                    <h3 className="font-semibold">{activity.title}</h3>
 
                     {/* Meta Info */}
                     <div className="flex flex-wrap gap-4 text-sm text-gray-600">
-                      {/* Category */}
-                      {activity.activity_category && (
-                        <div className="flex items-center gap-1">
-                          <Tag className="h-4 w-4" />
-                          <span>{getCategoryLabel(activity.activity_category)}</span>
-                        </div>
-                      )}
-
                       {/* Priority */}
-                      {activity.activity_priority && (
+                      {activity.priority && (
                         <div className="flex items-center gap-1">
-                          <Flag className={`h-4 w-4 ${getPriorityColor(activity.activity_priority)}`} />
-                          <span>{getPriorityLabel(activity.activity_priority)}</span>
+                          <Flag className={`h-4 w-4 ${getPriorityColor(activity.priority)}`} />
+                          <span>{getPriorityLabel(activity.priority)}</span>
                         </div>
                       )}
                     </div>
 
-                    {/* Latest progress — derived from backend hours data */}
-                    {typeof activity.hours_estimated === 'number' &&
-                      activity.hours_estimated > 0 && (
-                        <div className="space-y-1 pt-1">
-                          <div className="flex items-center justify-between text-xs text-gray-600">
-                            <span className="flex items-center gap-1">
-                              <TrendingUp className="h-3.5 w-3.5" />
-                              Latest progress
-                            </span>
-                            <span>
-                              {activity.hours_completed ?? 0}/{activity.hours_estimated}h
-                              {' · '}
-                              {calculateAssignmentProgress(activity)}%
-                            </span>
-                          </div>
-                          <div
-                            className="h-1.5 w-full overflow-hidden rounded-full bg-gray-200"
-                            role="progressbar"
-                            aria-valuenow={calculateAssignmentProgress(activity)}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-label="Latest progress"
-                          >
-                            <div
-                              className="h-full bg-blue-600 transition-all"
-                              style={{ width: `${calculateAssignmentProgress(activity)}%` }}
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                    {/* Status & Update */}
+                    {/* Status */}
                     <div className="flex items-center justify-between pt-2">
                       <span
                         className={`inline-block rounded px-2 py-1 text-xs font-medium ${getAssignmentStatusColor(activity.status)}`}
                       >
                         {getAssignmentStatusLabel(activity.status)}
                       </span>
-                      {activity.start_date && (
-                        <span className="text-xs text-gray-500">
-                          Started {new Date(activity.start_date).toLocaleDateString()}
-                        </span>
-                      )}
                     </div>
                   </div>
 
@@ -233,27 +176,6 @@ export function MemberActivitiesPage() {
         </div>
       )}
 
-      {/* Pagination */}
-      {!isLoading && !error && filteredActivities.length >= itemsPerPage && (
-        <div className="flex items-center justify-between pt-4">
-          <Button
-            onClick={() => setCurrentPage(Math.max(0, currentPage - 1))}
-            disabled={currentPage === 0}
-            variant="outline"
-          >
-            Previous
-          </Button>
-          <span className="text-sm text-gray-600">
-            Page {currentPage + 1}
-          </span>
-          <Button
-            onClick={() => setCurrentPage(currentPage + 1)}
-            variant="outline"
-          >
-            Next
-          </Button>
-        </div>
-      )}
     </div>
   )
 }

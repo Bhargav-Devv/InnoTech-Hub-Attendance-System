@@ -1,7 +1,7 @@
 /**
- * Admin Review Queue Tests — Milestone 16
+ * Admin Review Queue Tests — Module 12 (Review Workflow)
  *
- * Verifies the queue lists submissions with member/activity/time/status,
+ * Verifies the queue lists submissions with member/activity/time/priority,
  * shows an empty state, and never exposes a reject action.
  */
 
@@ -13,29 +13,27 @@ vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
 }))
 
-let queueData: { items: unknown[]; total: number }
+let queueData: { items: unknown[] }
 vi.mock('@/hooks/use-activity-management', () => ({
   useSubmissionsForReview: () => ({ data: queueData, isLoading: false, error: null }),
 }))
 
 describe('AdminReviewQueuePage', () => {
   beforeEach(() => {
-    queueData = { items: [], total: 0 }
+    queueData = { items: [] }
   })
 
-  it('lists submissions with member, activity, time and status', () => {
+  it('lists submissions with member, activity, time and priority', () => {
     queueData = {
       items: [
         {
-          id: 'assign-1',
+          assignment_id: 'assign-1',
           activity_title: 'Community Cleanup',
-          assigned_to_name: 'Member User',
-          review_status: 'pending',
-          submission_date: '2026-08-03T10:00:00Z',
-          hours_completed: 4,
+          member_name: 'Member User',
+          submitted_at: '2026-08-03T10:00:00Z',
+          priority: 'HIGH',
         },
       ],
-      total: 1,
     }
     render(<AdminReviewQueuePage />)
 
@@ -53,14 +51,13 @@ describe('AdminReviewQueuePage', () => {
     queueData = {
       items: [
         {
-          id: 'assign-1',
+          assignment_id: 'assign-1',
           activity_title: 'Community Cleanup',
-          assigned_to_name: 'Member User',
-          review_status: 'pending',
-          submission_date: '2026-08-03T10:00:00Z',
+          member_name: 'Member User',
+          submitted_at: '2026-08-03T10:00:00Z',
+          priority: 'HIGH',
         },
       ],
-      total: 1,
     }
     render(<AdminReviewQueuePage />)
     expect(screen.queryByRole('button', { name: /reject/i })).not.toBeInTheDocument()

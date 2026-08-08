@@ -54,3 +54,14 @@ export interface EventReportItem {
   presence_rate: number
   activities_completed: number
 }
+
+/** GET /reports/activity-statistics → aggregate counts by assignment status. */
+export interface ActivityStatistics {
+  total_activities: number
+  assigned: number
+  in_progress: number
+  under_review: number
+  verified: number
+  needs_changes: number
+  cancelled: number
+}

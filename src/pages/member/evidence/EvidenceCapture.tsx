@@ -54,7 +54,7 @@ const EVIDENCE_LIMITS = {
 }
 
 export function EvidenceCapture() {
-  const { id: activityId } = useParams<{ id: string }>()
+  const { assignmentId } = useParams<{ assignmentId: string }>()
   const navigate = useNavigate()
   const isOffline = useOfflineState()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -70,7 +70,7 @@ export function EvidenceCapture() {
   const [overallProgress, setOverallProgress] = useState(0)
 
   const { mutate: uploadEvidence, isPending: isUploading } = useEvidenceUpload(
-    activityId || '',
+    assignmentId || '',
   )
 
   // Check camera support
@@ -80,10 +80,10 @@ export function EvidenceCapture() {
     }
   }, [])
 
-  if (!activityId) {
+  if (!assignmentId) {
     return (
       <div className="text-center py-12">
-        <p className="text-red-600">Activity ID not found</p>
+        <p className="text-red-600">Assignment ID not found</p>
       </div>
     )
   }
@@ -121,10 +121,10 @@ export function EvidenceCapture() {
     return null
   }
 
-  if (!activityId) {
+  if (!assignmentId) {
     return (
       <div className="text-center py-12">
-        <p className="text-red-600">Activity ID not found</p>
+        <p className="text-red-600">Assignment ID not found</p>
       </div>
     )
   }

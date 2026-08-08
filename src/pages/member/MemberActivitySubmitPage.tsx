@@ -41,10 +41,10 @@ export function MemberActivitySubmitPage() {
     { enabled: !!assignment?.activity_id },
   )
 
-  // Fetch evidence
+  // Fetch evidence — scoped to the assignment, not the activity
   const { data: evidence, isLoading: evidenceLoading } =
-    useEvidenceGalleryQuery(assignment?.activity_id, {
-      enabled: !!assignment?.activity_id,
+    useEvidenceGalleryQuery(assignmentId, {
+      enabled: !!assignmentId,
     })
 
   // Submission mutation

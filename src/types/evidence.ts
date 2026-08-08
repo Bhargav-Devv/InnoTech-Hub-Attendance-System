@@ -22,7 +22,7 @@ export type UploadStatus = 'pending' | 'uploading' | 'succeeded' | 'failed'
 export interface Evidence {
   id?: string // Server ID (absent if pending/failed)
   local_id: string // Client-side unique identifier
-  activity_id: string
+  assignment_id?: string // Present for pending items; server responses do not include it
   file_type: EvidenceFileType
   file_name: string
   file_size: number // bytes
@@ -143,7 +143,7 @@ export interface ValidationError {
  */
 export interface PendingEvidenceRecord {
   local_id: string
-  activity_id: string
+  assignment_id: string
   file: Blob // The actual file bytes
   file_name: string
   file_type: EvidenceFileType

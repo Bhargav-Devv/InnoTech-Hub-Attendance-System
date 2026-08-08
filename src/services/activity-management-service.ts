@@ -26,11 +26,14 @@ import type {
   ActivityFilters,
   Assignment,
   Progress,
-  Evidence,
   Review,
-  ReviewStatus,
   ActivityTemplate,
+  ActivityTemplateListItem,
   ActivityListResponse,
+  PendingReviewItem,
+  ReviewDetail,
+  ReviewHistoryItem,
+  MemberAssignmentListItem,
 } from '@/types/activity'
 
 export const activityManagementService = {
@@ -151,6 +154,16 @@ export const activityManagementService = {
     return data
   },
 
+  /**
+   * POST /activities/{activityId}/duplicate
+   * Creates a new activity by copying the selected activity.
+   * Assignments, evidence, progress, reviews, notifications, and history are NOT copied.
+   * Response shape is unspecified in the contract — response is discarded.
+   */
+  async duplicateActivity(activityId: string): Promise<void> {
+    await api.post(`/activities/${activityId}/duplicate`, {})
+  },
+
   // ========================================================================
   // ASSIGNMENT MANAGEMENT
   // ========================================================================
@@ -189,23 +202,23 @@ export const activityManagementService = {
   },
 
   /**
-   * POST /activities/{id}/assignments
-   * Assign a volunteer to an activity (admin only).
+   * POST /activities/{activityId}/assignments
+   * Assign one or more members to an activity (admin only).
+   * Per API Contract: payload uses camelCase memberIds array.
    *
    * @param activityId - Activity ID
-   * @param payload - Assignment request with user_id
-   * @returns Created assignment
+   * @param payload - memberIds array plus optional dueDate and notes
+   * @returns { activityId, assignedCount, message } (HTTP 201)
    */
   async assignVolunteer(
     activityId: string,
     payload: {
-      user_id: string
-      start_date?: string
+      memberIds: string[]
+      dueDate?: string
       notes?: string
-      hours_estimated?: number
     },
-  ): Promise<Assignment> {
-    const { data } = await api.post<Assignment>(
+  ): Promise<{ activityId: string; assignedCount: number; message: string }> {
+    const { data } = await api.post<{ activityId: string; assignedCount: number; message: string }>(
       `/activities/${activityId}/assignments`,
       payload,
     )
@@ -214,107 +227,25 @@ export const activityManagementService = {
 
   /**
    * PATCH /assignments/{assignmentId}
-   * Update an assignment (e.g., change status, hours).
+   * Update an assignment (e.g., change due date, notes).
+   * Per API Contract: only dueDate and notes are updateable.
    *
    * @param assignmentId - Assignment ID
-   * @param payload - Update payload
+   * @param payload - Update payload (dueDate, notes)
    * @returns Updated assignment
    */
   async updateAssignment(
     assignmentId: string,
     payload: {
-      status?: string
-      hours_completed?: number
+      dueDate?: string
       notes?: string
     },
-  ): Promise<Assignment> {
-    const { data } = await api.patch<Assignment>(
+  ): Promise<{ assignmentId: string; message: string }> {
+    const { data } = await api.patch<{ assignmentId: string; message: string }>(
       `/assignments/${assignmentId}`,
       payload,
     )
     return data
-  },
-
-  // ========================================================================
-  // PROGRESS TRACKING
-  // ========================================================================
-
-  /**
-   * GET /activities/{id}/progress
-   * Get progress tracking record for an activity.
-   *
-   * @param activityId - Activity ID
-   * @returns Progress record
-   */
-  async getActivityProgress(activityId: string): Promise<Progress> {
-    const { data } = await api.get<Progress>(`/activities/${activityId}/progress`)
-    return data
-  },
-
-  /**
-   * PATCH /activities/{id}/progress
-   * Update progress tracking.
-   *
-   * @param activityId - Activity ID
-   * @param payload - Progress update
-   * @returns Updated progress record
-   */
-  async updateProgress(
-    activityId: string,
-    payload: {
-      status?: string
-      percent_complete?: number
-      notes?: string
-      milestone_completions?: Array<{
-        milestone_name: string
-        notes?: string
-      }>
-    },
-  ): Promise<Progress> {
-    const { data } = await api.patch<Progress>(`/activities/${activityId}/progress`, payload)
-    return data
-  },
-
-  // ========================================================================
-  // EVIDENCE MANAGEMENT
-  // ========================================================================
-
-  /**
-   * GET /activities/{id}/evidence
-   * Get all evidence submissions for an activity.
-   *
-   * @param activityId - Activity ID
-   * @returns Array of evidence records
-   */
-  async getActivityEvidence(activityId: string): Promise<Evidence[]> {
-    const { data } = await api.get<Evidence[]>(`/activities/${activityId}/evidence`)
-    return data
-  },
-
-  /**
-   * POST /activities/{id}/evidence
-   * Submit evidence for an activity (file, photo, document, etc.).
-   *
-   * @param activityId - Activity ID
-   * @param formData - FormData with file and metadata
-   * @returns Created evidence record
-   */
-  async submitEvidence(activityId: string, formData: FormData): Promise<Evidence> {
-    const { data } = await api.post<Evidence>(`/activities/${activityId}/evidence`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    })
-    return data
-  },
-
-  /**
-   * DELETE /activities/{id}/evidence/{evidenceId}
-   * Delete an evidence submission (usually only before review).
-   *
-   * @param activityId - Activity ID
-   * @param evidenceId - Evidence ID
-   */
-  async deleteEvidence(activityId: string, evidenceId: string): Promise<void> {
-    await api.delete(`/activities/${activityId}/evidence/${evidenceId}`)
   },
 
   // ========================================================================
@@ -360,106 +291,96 @@ export const activityManagementService = {
   },
 
   /**
-   * GET /admin/submissions
-   * Get all pending submissions for admin review (admin only).
+   * GET /reviews/pending
+   * Retrieve all submissions awaiting administrator review (admin only).
    *
-   * @param filters - Filters and pagination
-   * @returns Paginated list of pending submissions
+   * @returns List of pending review items
    */
-  async getSubmissionsForReview(filters?: {
-    skip?: number
-    limit?: number
-    status?: ReviewStatus[]
-    sort_by?: 'submission_date' | 'due_date'
-    sort_order?: 'asc' | 'desc'
-  }): Promise<{
-    items: Array<Assignment & { activity: Activity }>
-    total: number
-    skip: number
-    limit: number
-  }> {
-    const { data } = await api.get('/admin/submissions', { params: filters })
-    return data
+  async getSubmissionsForReview(): Promise<{ items: PendingReviewItem[] }> {
+    const { data } = await api.get<{ success: boolean; message: string; data: { items: PendingReviewItem[] } }>(
+      '/reviews/pending',
+    )
+    return data.data
   },
 
   /**
-   * POST /assignments/{id}/review
-   * Admin reviews submitted activity (admin only).
-   * Can approve, reject, or request revision.
+   * GET /reviews/{assignmentId}
+   * Retrieve a complete submission for review (admin only).
    *
    * @param assignmentId - Assignment ID
-   * @param payload - Review details
-   * @returns Created review record
+   * @returns Full submission record for review
+   */
+  async getReviewDetail(assignmentId: string): Promise<ReviewDetail> {
+    const { data } = await api.get<{ success: boolean; message: string; data: ReviewDetail }>(
+      `/reviews/${assignmentId}`,
+    )
+    return data.data
+  },
+
+  /**
+   * POST /reviews/{assignmentId}/needs-changes
+   * Request corrections before approving an activity (admin only).
+   * Remarks are mandatory per contract.
+   *
+   * @param assignmentId - Assignment ID
+   * @param payload - Remarks explaining required changes
+   * @returns Status confirming changes were requested
    */
   async reviewSubmission(
     assignmentId: string,
     payload: {
-      status: 'approved' | 'needs_revision' | 'rejected'
       remarks: string
-      revision_required_by?: string // ISO 8601, if needs_revision
     },
-  ): Promise<Review> {
-    const { data } = await api.post<Review>(
-      `/assignments/${assignmentId}/review`,
+  ): Promise<{ status: 'NEEDS_CHANGES' }> {
+    const { data } = await api.post<{ success: boolean; message: string; data: { status: 'NEEDS_CHANGES' } }>(
+      `/reviews/${assignmentId}/needs-changes`,
       payload,
     )
-    return data
+    return data.data
   },
 
   /**
-   * POST /activities/{id}/reviews (Legacy endpoint for backward compatibility)
-   * Submit a review (approve/reject evidence or activity) - admin only.
+   * GET /reviews/history
+   * Retrieve completed review history (admin only).
    *
-   * @param activityId - Activity ID
-   * @param payload - Review request
-   * @returns Created review record
+   * @param filters - Optional query filters
+   * @returns List of completed review history items
    */
-  async submitReview(
-    activityId: string,
-    payload: {
-      status: 'approved' | 'rejected' | 'needs_revision'
-      evidence_id?: string
-      comments?: string
-      revision_required_by?: string
-    },
-  ): Promise<Review> {
-    const { data } = await api.post<Review>(`/activities/${activityId}/reviews`, payload)
-    return data
-  },
-
-  /**
-   * GET /assignments/{id}/reviews
-   * Get all reviews for an assignment (review history).
-   *
-   * @param assignmentId - Assignment ID
-   * @returns Array of review records in chronological order
-   */
-  async getAssignmentReviews(assignmentId: string): Promise<Review[]> {
-    const { data } = await api.get<{ reviews: Review[] }>(
-      `/assignments/${assignmentId}/reviews`,
+  async getAssignmentReviews(filters?: {
+    reviewer?: string
+    member?: string
+    event?: string
+    session?: string
+    status?: string
+    category?: string
+  }): Promise<ReviewHistoryItem[]> {
+    const { data } = await api.get<{ success: boolean; message: string; data: { items: ReviewHistoryItem[] } }>(
+      '/reviews/history',
+      { params: filters },
     )
-    return data.reviews
+    return data.data.items
   },
 
   /**
-   * POST /assignments/{id}/verify
-   * Admin marks review as verified/complete (admin only).
+   * POST /reviews/{assignmentId}/verify
+   * Verify a completed activity (admin only).
+   * Remarks are optional per contract.
    *
    * @param assignmentId - Assignment ID
-   * @param payload - Verification details
-   * @returns Updated assignment with verified status
+   * @param payload - Optional reviewer remarks
+   * @returns Status confirming verification
    */
   async verifyReview(
     assignmentId: string,
     payload: {
       remarks?: string
     },
-  ): Promise<Assignment> {
-    const { data } = await api.post<Assignment>(
-      `/assignments/${assignmentId}/verify`,
+  ): Promise<{ status: 'VERIFIED' }> {
+    const { data } = await api.post<{ success: boolean; message: string; data: { status: 'VERIFIED' } }>(
+      `/reviews/${assignmentId}/verify`,
       payload,
     )
-    return data
+    return data.data
   },
 
   // ========================================================================
@@ -467,129 +388,112 @@ export const activityManagementService = {
   // ========================================================================
 
   /**
-   * GET /templates
+   * GET /activity-templates
    * List all activity templates with optional filters.
-   * Supports search, filtering by category/priority, pagination, and sorting.
    *
-   * @param filters - Query filters and pagination
-   * @returns Paginated list of templates
+   * @param filters - event_type, category, status per API Contract
+   * @returns Array of template list items
    */
   async listTemplates(filters?: {
-    search?: string
-    category?: string[]
-    priority?: string[]
-    skip?: number
-    limit?: number
-    sort_by?: 'name' | 'created_date' | 'updated_date'
-    sort_order?: 'asc' | 'desc'
-    active_only?: boolean
-  }): Promise<{
-    items: ActivityTemplate[]
-    total: number
-    skip: number
-    limit: number
-  }> {
-    const { data } = await api.get('/templates', { params: filters })
-    return data
+    event_type?: string
+    category?: string
+    status?: string
+  }): Promise<ActivityTemplateListItem[]> {
+    const { data } = await api.get<{
+      success: boolean
+      message: string
+      data: { items: ActivityTemplateListItem[] }
+    }>('/activity-templates', { params: filters })
+    return data.data.items
   },
 
   /**
-   * GET /templates/{id}
+   * GET /activity-templates/{templateId}
    * Get a single template with full details.
    *
    * @param templateId - Template ID
    * @returns Template record
    */
   async getTemplate(templateId: string): Promise<ActivityTemplate> {
-    const { data } = await api.get<ActivityTemplate>(`/templates/${templateId}`)
-    return data
+    const { data } = await api.get<{
+      success: boolean
+      message: string
+      data: ActivityTemplate
+    }>(`/activity-templates/${templateId}`)
+    return data.data
   },
 
   /**
-   * POST /templates
+   * POST /activity-templates
    * Create a new activity template (admin only).
    *
-   * @param payload - Template creation data
-   * @returns Created template
+   * @param payload - name, event_type, activities[] per API Contract
+   * @returns Created template id
    */
   async createTemplate(payload: {
     name: string
-    description: string
-    category: string
-    priority?: string
-    activity_type?: string
-    hours_estimate?: number
-    evidence_requirements?: Array<{
-      type: string
-      required: boolean
-      description?: string
-    }>
-    suggested_guidance?: string
-  }): Promise<ActivityTemplate> {
-    const { data } = await api.post<ActivityTemplate>('/templates', payload)
-    return data
+    event_type: string
+    activities: Array<{ title: string; category: string; priority: string }>
+  }): Promise<{ template_id: string }> {
+    const { data } = await api.post<{
+      success: boolean
+      message: string
+      data: { template_id: string }
+    }>('/activity-templates', payload)
+    return data.data
   },
 
   /**
-   * PATCH /templates/{id}
+   * PATCH /activity-templates/{templateId}
    * Update an activity template (admin only).
    *
    * @param templateId - Template ID
    * @param payload - Update data
-   * @returns Updated template
+   * @returns Success/message confirmation
    */
   async updateTemplate(
     templateId: string,
-    payload: Partial<{
-      name: string
-      description: string
-      category: string
-      priority: string
-      activity_type: string
-      hours_estimate: number
-      evidence_requirements: Array<{
-        type: string
-        required: boolean
-        description?: string
-      }>
-      suggested_guidance: string
-      active: boolean
-    }>,
-  ): Promise<ActivityTemplate> {
-    const { data } = await api.patch<ActivityTemplate>(`/templates/${templateId}`, payload)
+    payload: { name?: string; event_type?: string },
+  ): Promise<{ success: boolean; message: string }> {
+    const { data } = await api.patch<{ success: boolean; message: string }>(
+      `/activity-templates/${templateId}`,
+      payload,
+    )
     return data
   },
 
   /**
-   * DELETE /templates/{id}
+   * DELETE /activity-templates/{templateId}
    * Delete an activity template (admin only).
    *
    * @param templateId - Template ID
+   * @returns Success/message confirmation
    */
-  async deleteTemplate(templateId: string): Promise<void> {
-    await api.delete(`/templates/${templateId}`)
+  async deleteTemplate(templateId: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await api.delete<{ success: boolean; message: string }>(
+      `/activity-templates/${templateId}`,
+    )
+    return data
   },
 
   /**
-   * POST /activities/apply-template
-   * Apply a template to create a new activity (admin only).
-   * Generates a new activity from the template definition.
+   * POST /activity-templates/{templateId}/apply
+   * Apply a template to generate activities (admin only).
    *
-   * @param payload - Template application request
-   * @returns Created activity from template
+   * @param templateId - Template ID (in path per API Contract)
+   * @param payload - { event_id } per API Contract
+   * @returns Number of activities created
    */
-  async applyTemplate(payload: {
-    template_id: string
-    assignment_id?: string
-    customizations?: {
-      title?: string
-      description?: string
-      start_date?: string
-      due_date?: string
-    }
-  }): Promise<Activity> {
-    const { data } = await api.post<Activity>('/activities/apply-template', payload)
-    return data
+  async applyTemplate(
+    templateId: string,
+    payload: { event_id: string },
+  ): Promise<{ activities_created: number }> {
+    const { data } = await api.post<{
+      success: boolean
+      message: string
+      data: { activities_created: number }
+    }>(`/activity-templates/${templateId}/apply`, payload)
+    return data.data
   },
 
   // ========================================================================
@@ -702,26 +606,19 @@ export const activityManagementService = {
   },
 
   /**
-   * GET /member/assignments?user_id={userId}
-   * Get member's assignments with optional filters.
+   * GET /assignments/me
+   * Get the authenticated member's own assignments.
+   * Per API Contract: response envelope { success, message, data: { items, pagination } }
    *
-   * @param userId - User ID
-   * @param filters - Optional filters
-   * @returns Array of member assignments
+   * @returns Array of MemberAssignmentListItem
    */
-  async getMemberAssignments(
-    userId: string,
-    filters?: {
-      status?: string[]
-      skip?: number
-      limit?: number
-    },
-  ): Promise<Assignment[]> {
-    const { data } = await api.get<Assignment[]>('/member/assignments', {
-      params: { user_id: userId, ...filters },
-    })
-    // API returns Assignment records with activity_title and related fields populated
-    return data
+  async getMemberAssignments(): Promise<MemberAssignmentListItem[]> {
+    const { data } = await api.get<{
+      success: boolean
+      message: string
+      data: { items: MemberAssignmentListItem[]; pagination: unknown }
+    }>('/assignments/me')
+    return data.data.items
   },
 
   /**
@@ -736,6 +633,42 @@ export const activityManagementService = {
     return data
   },
 
+  /**
+   * DELETE /assignments/{assignmentId}
+   * Remove an assignment. Only allowed if activity has not yet started.
+   * Per API Contract: { success: true, message: string }
+   *
+   * @param assignmentId - Assignment ID
+   * @returns Success message
+   */
+  async deleteAssignment(assignmentId: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await api.delete<{ success: boolean; message: string }>(
+      `/assignments/${assignmentId}`,
+    )
+    return data
+  },
+
+  /**
+   * POST /assignments/{assignmentId}/cancel
+   * Cancel an assignment with a reason (admin only).
+   * Per API Contract: requires { reason: string }
+   * Response: { assignmentId, status: "CANCELLED", message }
+   *
+   * @param assignmentId - Assignment ID
+   * @param payload - Cancellation reason
+   * @returns Updated assignment status
+   */
+  async cancelAssignment(
+    assignmentId: string,
+    payload: { reason: string },
+  ): Promise<{ assignmentId: string; status: 'CANCELLED'; message: string }> {
+    const { data } = await api.post<{ assignmentId: string; status: 'CANCELLED'; message: string }>(
+      `/assignments/${assignmentId}/cancel`,
+      payload,
+    )
+    return data
+  },
+
   // ========================================================================
   // PROGRESS TRACKING & ACTIVITY HISTORY (Phase 4 — Milestone 14)
   // ========================================================================
@@ -744,30 +677,61 @@ export const activityManagementService = {
    * POST /assignments/{id}/start
    * Member starts an assigned activity (member only).
    * Status transitions from 'pending' or 'accepted' to 'in_progress'.
+   * 
+   * Per API Contract:
+   * Response: { success: true, message: "...", data: { assignment_id, status, started_at } }
    *
    * @param assignmentId - Assignment ID
    * @returns Updated assignment with confirmed status
    */
   async startActivity(assignmentId: string): Promise<Assignment> {
-    const { data } = await api.post<Assignment>(`/assignments/${assignmentId}/start`, {})
+    const { data } = await api.post<Assignment>(
+      `/assignments/${assignmentId}/start`,
+      {},
+    )
     return data
   },
 
   /**
-   * POST /activities/{id}/progress
-   * Submit a new progress update for an activity (member only).
-   * Uses existing updateProgress but with member-specific payload.
+   * POST /assignments/{id}/progress
+   * Add a progress update to an assignment (member only).
+   * Member submits progress updates to track work completion.
+   * 
+   * Per API Contract:
+   * Request: { title: string, description: string }
+   * Response: { success: true, message: "...", data: { progress_id: "uuid" } }
    *
-   * @param activityId - Activity ID
-   * @param payload - Progress update payload
-   * @returns Created progress record
+   * @param assignmentId - Assignment ID
+   * @param payload - Progress update payload (title, description)
+   * @returns Created progress record with progress_id
    */
-  async submitProgressUpdate(
-    activityId: string,
+  async addProgressUpdate(
+    assignmentId: string,
     payload: ProgressUpdatePayload,
-  ): Promise<Progress> {
-    const { data } = await api.post<Progress>(`/activities/${activityId}/progress`, payload)
-    return data
+  ): Promise<{ progress_id: string }> {
+    const { data } = await api.post<{ success: boolean; message: string; data: { progress_id: string } }>(
+      `/assignments/${assignmentId}/progress`,
+      payload,
+    )
+    return data.data
+  },
+
+  /**
+   * GET /assignments/{id}/progress
+   * Get progress timeline for an assignment.
+   * Returns all progress updates for this assignment.
+   * 
+   * Per API Contract:
+   * Response: { success: true, message: "...", data: { items: [{ progress_id, title, description, created_at }] } }
+   *
+   * @param assignmentId - Assignment ID
+   * @returns Array of progress records
+   */
+  async getProgressTimeline(assignmentId: string): Promise<Progress[]> {
+    const { data } = await api.get<{ success: boolean; message: string; data: { items: Progress[] } }>(
+      `/assignments/${assignmentId}/progress`,
+    )
+    return data.data.items
   },
 
   /**
@@ -808,111 +772,4 @@ export const activityManagementService = {
     return data
   },
 
-  // ========================================================================
-  // ACTIVITY REPORTING (Milestone 17 — Phase 3)
-  // ========================================================================
-
-  /**
-   * GET /reports
-   * List all generated reports with pagination.
-   *
-   * @param filters - Query filters
-   * @returns Paginated list of reports
-   */
-  async listReports(filters?: {
-    type?: string[]
-    status?: string[]
-    skip?: number
-    limit?: number
-  }): Promise<{
-    items: Array<{
-      id: string
-      type: string
-      generated_date: string
-      generated_by_user_id: string
-      status: string
-      error_message?: string
-      formats_available: string[]
-      metadata?: Record<string, unknown>
-    }>
-    total: number
-    skip: number
-    limit: number
-  }> {
-    const { data } = await api.get('/reports', { params: filters })
-    return data
-  },
-
-  /**
-   * POST /reports/generate
-   * Request generation of an activity report (admin only).
-   * Can be async if backend supports; use getReportStatus to poll.
-   *
-   * @param payload - Report generation request
-   * @returns Report metadata with status
-   */
-  async generateReport(payload: {
-    type: 'completion' | 'performance' | 'member_summary' | 'trend'
-    format?: 'pdf' | 'csv' | 'xlsx'
-    options?: {
-      date_from?: string // ISO 8601
-      date_to?: string // ISO 8601
-      category?: string
-      priority?: string
-      [key: string]: unknown
-    }
-  }): Promise<{
-    id: string
-    type: string
-    status: 'generating' | 'ready' | 'failed'
-    generated_date: string
-    formats_available: string[]
-  }> {
-    const { data } = await api.post('/reports/generate', payload)
-    return data
-  },
-
-  /**
-   * GET /reports/{id}/status
-   * Get the status of a report generation request.
-   * Use for polling if report generation is async.
-   *
-   * @param reportId - Report ID
-   * @returns Report status
-   */
-  async getReportStatus(reportId: string): Promise<{
-    id: string
-    status: 'generating' | 'ready' | 'failed'
-    error_message?: string
-    formats_available: string[]
-  }> {
-    const { data } = await api.get(`/reports/${reportId}/status`)
-    return data
-  },
-
-  /**
-   * GET /reports/{id}/download
-   * Download a generated report in the specified format.
-   *
-   * @param reportId - Report ID
-   * @param format - Download format (pdf, csv, xlsx)
-   * @returns Blob of the report file
-   */
-  async downloadReport(reportId: string, format: 'pdf' | 'csv' | 'xlsx'): Promise<Blob> {
-    const { data } = await api.get(`/reports/${reportId}/download`, {
-      params: { format },
-      responseType: 'blob',
-    })
-    return data
-  },
-
-  /**
-   * DELETE /reports/{id}
-   * Delete a generated report (admin only).
-   *
-   * @param reportId - Report ID
-   */
-  async deleteReport(reportId: string): Promise<void> {
-    await api.delete(`/reports/${reportId}`)
-  },
 }

@@ -1,5 +1,4 @@
-﻿import { logger } from '@/lib/logger'
-/**
+﻿/**
  * Member Assignment Detail Page — Phase 3 Milestone 13
  *
  * Displays detailed view of a single assignment with:
@@ -11,23 +10,20 @@
  * - Admin notes
  */
 
-import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
   CheckCircle,
   Clock,
   AlertTriangle,
-  Upload,
-  Loader2,
+  Camera,
 } from 'lucide-react'
-import { useMemberAssignment, useSubmitEvidence } from '@/hooks/use-member-assignments'
+import { useMemberAssignment } from '@/hooks/use-member-assignments'
 // import { useAcceptAssignment, useDeclineAssignment } from '@/hooks/use-member-assignments' // DEPRECATED: Not in API Contract
 import {
   getAssignmentStatusLabel,
   getAssignmentStatusColor,
   formatActivityDate,
-  formatActivityDateTime,
   isAssignmentOverdue,
   isAssignmentDueSoon,
 } from '@/lib/activity-utils'
@@ -39,17 +35,9 @@ import { Badge } from '@/components/ui/badge'
 export function MemberAssignmentDetailPage() {
   const { assignmentId } = useParams<{ assignmentId: string }>()
   const navigate = useNavigate()
-  // const [declineConfirm, setDeclineConfirm] = useState(false) // DEPRECATED: Decline not in API Contract
-  const [fileInput, setFileInput] = useState<File | null>(null)
-  const [uploadInProgress, setUploadInProgress] = useState(false)
 
   // Query hooks
-  const { data: assignment, isLoading, error, refetch } = useMemberAssignment(assignmentId)
-
-  // Mutation hooks - Accept/Decline DEPRECATED: Not in API Contract
-  // const acceptMutation = useAcceptAssignment()
-  // const declineMutation = useDeclineAssignment()
-  const submitEvidenceMutation = useSubmitEvidence()
+  const { data: assignment, isLoading, error } = useMemberAssignment(assignmentId)
 
   if (isLoading) {
     return (
@@ -94,42 +82,7 @@ export function MemberAssignmentDetailPage() {
   }
   */
 
-  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.currentTarget.files
-    if (files && files.length > 0) {
-      setFileInput(files[0])
-    }
-  }
-
-  const handleSubmitEvidence = async () => {
-    if (!fileInput) return
-
-    setUploadInProgress(true)
-    try {
-      const formData = new FormData()
-      formData.append('file', fileInput)
-      formData.append(
-        'title',
-        `Evidence - ${formatActivityDateTime(new Date().toISOString())}`,
-      )
-
-      await submitEvidenceMutation.mutateAsync({
-        assignmentId: assignment.id,
-        evidence: formData,
-      })
-
-      setFileInput(null)
-      await refetch()
-    } catch (err) {
-      logger.error('Failed to submit evidence:', err)
-    } finally {
-      setUploadInProgress(false)
-    }
-  }
-
   // Assignment auto-accepted - no manual acceptance required per API Contract
-  // const canAccept = assignment.status === 'pending'
-  // const canDecline = assignment.status === 'pending'
   const progressPercent = assignment.hours_estimated
     ? Math.round(
         ((assignment.hours_completed || 0) / assignment.hours_estimated) * 100,
@@ -231,7 +184,7 @@ export function MemberAssignmentDetailPage() {
           </div>
 
           {/* Warnings */}
-          {isAssignmentOverdue(assignment) && assignment.status !== 'completed' && (
+          {isAssignmentOverdue(assignment) && assignment.status !== 'VERIFIED' && (
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>
@@ -242,7 +195,7 @@ export function MemberAssignmentDetailPage() {
 
           {isAssignmentDueSoon(assignment) &&
             !isAssignmentOverdue(assignment) &&
-            assignment.status !== 'completed' && (
+            assignment.status !== 'VERIFIED' && (
               <Alert>
                 <Clock className="h-4 w-4" />
                 <AlertDescription>
@@ -303,41 +256,27 @@ export function MemberAssignmentDetailPage() {
       )}
 
       {/* Evidence Submission Section */}
-      {assignment.status === 'accepted' && (
+      {(assignment.status === 'IN_PROGRESS' || assignment.status === 'NEEDS_CHANGES') && (
         <Card>
           <CardHeader>
-            <CardTitle>Submit Evidence</CardTitle>
+            <CardTitle>Evidence</CardTitle>
             <p className="text-sm text-gray-600 mt-2">
-              Upload files to prove completion of the assignment
+              Capture photos and videos to prove completion of this assignment
             </p>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex gap-2">
-              <input
-                type="file"
-                onChange={handleFileSelect}
-                className="flex-1"
-                disabled={uploadInProgress}
-              />
-              <Button
-                onClick={handleSubmitEvidence}
-                disabled={!fileInput || uploadInProgress}
-                className="gap-2"
-              >
-                {uploadInProgress ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Upload className="h-4 w-4" />
-                )}
-                Upload
-              </Button>
-            </div>
+          <CardContent>
+            <Button
+              onClick={() => navigate(`/member/assignments/${assignment.id}/evidence`)}
+              className="gap-2 bg-blue-600 hover:bg-blue-700"
+            >
+              <Camera className="h-4 w-4" />
+              Add Evidence
+            </Button>
           </CardContent>
         </Card>
       )}
 
-      {/* Action Buttons REMOVED: Accept/Decline not in API Contract */}
-      {assignment.status === 'pending' && (
+      {assignment.status === 'ASSIGNED' && (
         <Alert>
           <CheckCircle className="h-4 w-4 text-green-600" />
           <AlertDescription className="text-green-700">
@@ -346,11 +285,11 @@ export function MemberAssignmentDetailPage() {
         </Alert>
       )}
 
-      {assignment.status === 'accepted' && (
+      {assignment.status === 'IN_PROGRESS' && (
         <Alert>
           <CheckCircle className="h-4 w-4 text-green-600" />
           <AlertDescription className="text-green-700">
-            ✓ You have accepted this assignment
+            ✓ Assignment in progress
           </AlertDescription>
         </Alert>
       )}

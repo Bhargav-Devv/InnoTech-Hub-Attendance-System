@@ -16,7 +16,7 @@ import type { Evidence, PendingEvidenceRecord } from '@/types/evidence'
 import { logger } from '@/lib/logger'
 
 const DB_NAME = 'ith-volunteering-offline'
-const DB_VERSION = 1
+const DB_VERSION = 2 // v2: evidence keyed by assignment_id instead of activity_id
 const PENDING_EVIDENCE_STORE = 'pending_evidence'
 const PENDING_UPDATES_STORE = 'pending_updates'
 
@@ -77,18 +77,29 @@ async function initializeDB(): Promise<IDBDatabase> {
 
     request.onupgradeneeded = (event) => {
       const db = (event.target as IDBOpenDBRequest).result
+      const oldVersion = event.oldVersion
 
-      // Create pending evidence store
+      // v1→v2: drop old activity_id-indexed stores and recreate with assignment_id
+      if (oldVersion < 2) {
+        if (db.objectStoreNames.contains(PENDING_EVIDENCE_STORE)) {
+          db.deleteObjectStore(PENDING_EVIDENCE_STORE)
+        }
+        if (db.objectStoreNames.contains(PENDING_UPDATES_STORE)) {
+          db.deleteObjectStore(PENDING_UPDATES_STORE)
+        }
+      }
+
+      // Create pending evidence store (assignment-scoped)
       if (!db.objectStoreNames.contains(PENDING_EVIDENCE_STORE)) {
         const store = db.createObjectStore(PENDING_EVIDENCE_STORE, { keyPath: 'local_id' })
-        store.createIndex('activity_id', 'activity_id', { unique: false })
+        store.createIndex('assignment_id', 'assignment_id', { unique: false })
         store.createIndex('created_at', 'created_at', { unique: false })
       }
 
       // Create pending updates store
       if (!db.objectStoreNames.contains(PENDING_UPDATES_STORE)) {
         const store = db.createObjectStore(PENDING_UPDATES_STORE, { keyPath: 'local_id' })
-        store.createIndex('activity_id', 'activity_id', { unique: false })
+        store.createIndex('assignment_id', 'assignment_id', { unique: false })
         store.createIndex('status', 'status', { unique: false })
       }
     }
@@ -218,15 +229,15 @@ export async function storePendingEvidenceWithBlob(
  * Retrieve pending evidence from IndexedDB.
  * @deprecated Use getPendingEvidenceWithBlob instead (Issue #2 fix)
  */
-export async function getPendingEvidence(activityId: string): Promise<Evidence[]> {
+export async function getPendingEvidence(assignmentId: string): Promise<Evidence[]> {
   try {
     const db = await initializeDB()
     const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readonly')
     const store = tx.objectStore(PENDING_EVIDENCE_STORE)
-    const index = store.index('activity_id')
+    const index = store.index('assignment_id')
 
     return new Promise<Evidence[]>((resolve, reject) => {
-      const request = index.getAll(activityId)
+      const request = index.getAll(assignmentId)
       request.onsuccess = () => resolve(request.result as Evidence[])
       request.onerror = () => reject(request.error)
     })
@@ -240,16 +251,16 @@ export async function getPendingEvidence(activityId: string): Promise<Evidence[]
  * Retrieve pending evidence with Blob data from IndexedDB (Issue #2 Fix).
  */
 export async function getPendingEvidenceWithBlob(
-  activityId: string,
+  assignmentId: string,
 ): Promise<PendingEvidenceRecord[]> {
   try {
     const db = await initializeDB()
     const tx = db.transaction([PENDING_EVIDENCE_STORE], 'readonly')
     const store = tx.objectStore(PENDING_EVIDENCE_STORE)
-    const index = store.index('activity_id')
+    const index = store.index('assignment_id')
 
     const stored = await new Promise<StoredEvidenceRecord[]>((resolve, reject) => {
-      const request = index.getAll(activityId)
+      const request = index.getAll(assignmentId)
       request.onsuccess = () => resolve(request.result as StoredEvidenceRecord[])
       request.onerror = () => reject(request.error)
     })
@@ -288,17 +299,17 @@ export async function getAllPendingEvidenceWithBlob(): Promise<PendingEvidenceRe
  * Only removes items marked as succeeded.
  * Fixed to prevent TransactionInactiveError by queuing operations.
  */
-export async function clearSynchronizedEvidence(activityId: string): Promise<void> {
+export async function clearSynchronizedEvidence(assignmentId: string): Promise<void> {
   try {
     const db = await initializeDB()
-    
+
     // First transaction: Read all evidence
     const tx1 = db.transaction([PENDING_EVIDENCE_STORE], 'readonly')
     const store1 = tx1.objectStore(PENDING_EVIDENCE_STORE)
-    const index = store1.index('activity_id')
+    const index = store1.index('assignment_id')
 
     const allEvidence = await new Promise<Evidence[]>((resolve, reject) => {
-      const request = index.getAll(activityId)
+      const request = index.getAll(assignmentId)
       request.onsuccess = () => resolve(request.result as Evidence[])
       request.onerror = () => reject(request.error)
     })

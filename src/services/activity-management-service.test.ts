@@ -31,7 +31,7 @@ describe('activityManagementService', () => {
           {
             id: 'act1',
             title: 'Activity 1',
-            status: 'published',
+            status: 'PUBLISHED',
             category: 'training',
           },
         ],
@@ -43,7 +43,7 @@ describe('activityManagementService', () => {
       vi.mocked(api.get).mockResolvedValue({ data: mockResponse })
 
       const filters = {
-        status: ['published'],
+        status: ['PUBLISHED'],
         category: ['training'],
         skip: 0,
         limit: 20,
@@ -80,7 +80,7 @@ describe('activityManagementService', () => {
         id: 'act1',
         title: 'Test Activity',
         description: 'Description',
-        status: 'published',
+        status: 'PUBLISHED',
         category: 'training',
         priority: 'medium',
         created_date: '2026-08-01T00:00:00Z',
@@ -107,7 +107,7 @@ describe('activityManagementService', () => {
       const mockActivity = {
         id: 'act1',
         ...createRequest,
-        status: 'draft',
+        status: 'DRAFT',
         created_date: '2026-08-01T00:00:00Z',
       }
 
@@ -131,7 +131,7 @@ describe('activityManagementService', () => {
         id: 'act1',
         title: 'Updated Title',
         description: 'Updated description',
-        status: 'draft',
+        status: 'DRAFT',
         category: 'training',
         priority: 'medium',
       }
@@ -150,7 +150,7 @@ describe('activityManagementService', () => {
       const mockActivity = {
         id: 'act1',
         title: 'Test Activity',
-        status: 'published',
+        status: 'PUBLISHED',
       }
 
       vi.mocked(api.post).mockResolvedValue({ data: mockActivity })
@@ -158,14 +158,14 @@ describe('activityManagementService', () => {
       const result = await activityManagementService.publishActivity('act1')
 
       expect(api.post).toHaveBeenCalledWith('/activities/act1/publish', {})
-      expect(result.status).toBe('published')
+      expect(result.status).toBe('PUBLISHED')
     })
 
     it('should publish with publish date', async () => {
       const mockActivity = {
         id: 'act1',
         title: 'Test Activity',
-        status: 'published',
+        status: 'PUBLISHED',
       }
 
       vi.mocked(api.post).mockResolvedValue({ data: mockActivity })
@@ -181,62 +181,67 @@ describe('activityManagementService', () => {
   })
 
   describe('assignVolunteer', () => {
-    it('should assign a volunteer to an activity', async () => {
-      const mockAssignment = {
-        id: 'assign1',
-        activity_id: 'act1',
-        assigned_to_user_id: 'user1',
-        status: 'pending',
+    it('should assign members to an activity with memberIds array', async () => {
+      const mockResponse = {
+        activityId: 'act1',
+        assignedCount: 2,
+        message: 'Members assigned successfully.',
       }
 
-      vi.mocked(api.post).mockResolvedValue({ data: mockAssignment })
+      vi.mocked(api.post).mockResolvedValue({ data: mockResponse })
 
       const payload = {
-        user_id: 'user1',
+        memberIds: ['user1', 'user2'],
         notes: 'Test assignment',
-        hours_estimated: 4,
       }
 
       const result = await activityManagementService.assignVolunteer('act1', payload)
 
       expect(api.post).toHaveBeenCalledWith('/activities/act1/assignments', payload)
-      expect(result).toEqual(mockAssignment)
+      expect(result).toEqual(mockResponse)
     })
   })
 
   describe('getMemberAssignments', () => {
-    it('should fetch member assignments', async () => {
-      const mockAssignments = [
+    it('should fetch member assignments from /assignments/me', async () => {
+      const mockItems = [
         {
-          id: 'assign1',
+          assignment_id: 'assign1',
           activity_id: 'act1',
-          activity_title: 'Activity 1',
-          status: 'pending',
+          title: 'Activity 1',
+          priority: 'HIGH',
+          status: 'ASSIGNED',
+          due_time: '2026-09-01T10:00:00Z',
         },
       ]
+      const mockEnvelope = {
+        success: true,
+        message: 'Assigned activities retrieved successfully.',
+        data: {
+          items: mockItems,
+          pagination: { page: 1, page_size: 10, total_records: 1, total_pages: 1 },
+        },
+      }
 
-      vi.mocked(api.get).mockResolvedValue({ data: mockAssignments })
+      vi.mocked(api.get).mockResolvedValue({ data: mockEnvelope })
 
-      const result = await activityManagementService.getMemberAssignments('user1')
+      const result = await activityManagementService.getMemberAssignments()
 
-      expect(api.get).toHaveBeenCalledWith('/member/assignments', {
-        params: { user_id: 'user1' },
-      })
-      expect(result).toEqual(mockAssignments)
+      expect(api.get).toHaveBeenCalledWith('/assignments/me')
+      expect(result).toEqual(mockItems)
     })
+  })
 
-    it('should filter member assignments by status', async () => {
-      const mockAssignments: never[] = []
+  describe('deleteAssignment', () => {
+    it('should delete an assignment', async () => {
+      const mockResponse = { success: true, message: 'Assignment removed successfully.' }
 
-      vi.mocked(api.get).mockResolvedValue({ data: mockAssignments })
+      vi.mocked(api.delete).mockResolvedValue({ data: mockResponse })
 
-      await activityManagementService.getMemberAssignments('user1', {
-        status: ['accepted', 'completed'],
-      })
+      const result = await activityManagementService.deleteAssignment('assign1')
 
-      expect(api.get).toHaveBeenCalledWith('/member/assignments', {
-        params: { user_id: 'user1', status: ['accepted', 'completed'] },
-      })
+      expect(api.delete).toHaveBeenCalledWith('/assignments/assign1')
+      expect(result).toEqual(mockResponse)
     })
   })
 
@@ -273,51 +278,45 @@ describe('activityManagementService', () => {
   })
 
   describe('listTemplates', () => {
-    it('should fetch activity templates', async () => {
-      const mockResponse = {
-        items: [
-          {
-            id: 'tmpl1',
-            name: 'Template 1',
-            category: 'training',
-            active: true,
-          },
-        ],
-        total: 1,
-        skip: 0,
-        limit: 20,
+    it('should fetch activity templates from /activity-templates and unwrap envelope', async () => {
+      const mockItems = [
+        {
+          template_id: 'tmpl1',
+          name: 'Template 1',
+          event_type: 'Workshop',
+          activities: 3,
+          created_at: '2026-08-01T00:00:00Z',
+        },
+      ]
+      const mockEnvelope = {
+        success: true,
+        message: 'Activity templates retrieved successfully.',
+        data: { items: mockItems },
       }
 
-      vi.mocked(api.get).mockResolvedValue({ data: mockResponse })
+      vi.mocked(api.get).mockResolvedValue({ data: mockEnvelope })
 
       const result = await activityManagementService.listTemplates()
 
-      expect(api.get).toHaveBeenCalledWith('/templates', { params: undefined })
-      expect(result).toEqual(mockResponse)
+      expect(api.get).toHaveBeenCalledWith('/activity-templates', { params: undefined })
+      expect(result).toEqual(mockItems)
     })
   })
 
   describe('applyTemplate', () => {
-    it('should apply a template to create an activity', async () => {
-      const mockActivity = {
-        id: 'act1',
-        title: 'New Activity from Template',
-        status: 'draft',
+    it('should apply a template via /activity-templates/{id}/apply with event_id in body', async () => {
+      const mockEnvelope = {
+        success: true,
+        message: 'Activity template applied successfully.',
+        data: { activities_created: 8 },
       }
 
-      vi.mocked(api.post).mockResolvedValue({ data: mockActivity })
+      vi.mocked(api.post).mockResolvedValue({ data: mockEnvelope })
 
-      const payload = {
-        template_id: 'tmpl1',
-        customizations: {
-          title: 'Custom Title',
-        },
-      }
+      const result = await activityManagementService.applyTemplate('tmpl1', { event_id: 'evt1' })
 
-      const result = await activityManagementService.applyTemplate(payload)
-
-      expect(api.post).toHaveBeenCalledWith('/activities/apply-template', payload)
-      expect(result).toEqual(mockActivity)
+      expect(api.post).toHaveBeenCalledWith('/activity-templates/tmpl1/apply', { event_id: 'evt1' })
+      expect(result).toEqual({ activities_created: 8 })
     })
   })
 
@@ -340,56 +339,6 @@ describe('activityManagementService', () => {
       expect(api.post).toHaveBeenCalledWith('/assignments/assign1/start', {})
       expect(result).toEqual(mockAssignment)
       expect(result.status).toBe('in_progress')
-    })
-  })
-
-  describe('getActivityProgress', () => {
-    it('should fetch the progress record for an activity', async () => {
-      const mockProgress = {
-        id: 'prog1',
-        activity_id: 'act1',
-        status: 'in_progress',
-        percent_complete: 50,
-        last_updated: '2026-08-01T10:00:00Z',
-        updated_by_user_id: 'user2',
-        updated_by_name: 'Member User',
-      }
-
-      vi.mocked(api.get).mockResolvedValue({ data: mockProgress })
-
-      const result = await activityManagementService.getActivityProgress('act1')
-
-      expect(api.get).toHaveBeenCalledWith('/activities/act1/progress')
-      expect(result).toEqual(mockProgress)
-    })
-  })
-
-  describe('submitProgressUpdate', () => {
-    it('should submit a progress update through the approved endpoint', async () => {
-      const mockProgress = {
-        id: 'prog1',
-        activity_id: 'act1',
-        status: 'in_progress',
-        percent_complete: 75,
-        last_updated: '2026-08-02T10:00:00Z',
-        updated_by_user_id: 'user2',
-        updated_by_name: 'Member User',
-      }
-
-      vi.mocked(api.post).mockResolvedValue({ data: mockProgress })
-
-      const payload = {
-        status: 'in_progress' as const,
-        description: 'Cleaned the north lot',
-        evidence_ids: ['ev1'],
-        hours_spent: 2,
-        notes: 'Going well',
-      }
-
-      const result = await activityManagementService.submitProgressUpdate('act1', payload)
-
-      expect(api.post).toHaveBeenCalledWith('/activities/act1/progress', payload)
-      expect(result).toEqual(mockProgress)
     })
   })
 
@@ -437,6 +386,116 @@ describe('activityManagementService', () => {
       await activityManagementService.getActivityHistory('user2', filters)
 
       expect(api.get).toHaveBeenCalledWith('/activity/user2', { params: filters })
+    })
+  })
+
+  // ==========================================================================
+  // MODULE 12 — Review Workflow
+  // ==========================================================================
+
+  describe('getSubmissionsForReview', () => {
+    it('calls GET /reviews/pending and returns items array', async () => {
+      const mockItems = [
+        {
+          assignment_id: 'assign-1',
+          activity_title: 'Stage Setup',
+          member_name: 'Alice',
+          submitted_at: '2026-09-01T10:30:00Z',
+          priority: 'HIGH',
+        },
+      ]
+      vi.mocked(api.get).mockResolvedValue({
+        data: { success: true, message: 'ok', data: { items: mockItems } },
+      })
+
+      const result = await activityManagementService.getSubmissionsForReview()
+
+      expect(api.get).toHaveBeenCalledWith('/reviews/pending')
+      expect(result).toEqual({ items: mockItems })
+    })
+  })
+
+  describe('getReviewDetail', () => {
+    it('calls GET /reviews/{assignmentId} and returns detail', async () => {
+      const mockDetail = {
+        assignment_id: 'assign-1',
+        activity: { title: 'Stage Setup', category: 'Logistics' },
+        evidence: [],
+        submitted_at: '2026-09-01T10:30:00Z',
+      }
+      vi.mocked(api.get).mockResolvedValue({
+        data: { success: true, message: 'ok', data: mockDetail },
+      })
+
+      const result = await activityManagementService.getReviewDetail('assign-1')
+
+      expect(api.get).toHaveBeenCalledWith('/reviews/assign-1')
+      expect(result).toEqual(mockDetail)
+    })
+  })
+
+  describe('reviewSubmission (needs-changes)', () => {
+    it('calls POST /reviews/{assignmentId}/needs-changes with remarks only', async () => {
+      vi.mocked(api.post).mockResolvedValue({
+        data: { success: true, message: 'ok', data: { status: 'NEEDS_CHANGES' } },
+      })
+
+      const result = await activityManagementService.reviewSubmission('assign-1', {
+        remarks: 'Please upload a photo.',
+      })
+
+      expect(api.post).toHaveBeenCalledWith('/reviews/assign-1/needs-changes', {
+        remarks: 'Please upload a photo.',
+      })
+      expect(result).toEqual({ status: 'NEEDS_CHANGES' })
+    })
+  })
+
+  describe('verifyReview', () => {
+    it('calls POST /reviews/{assignmentId}/verify and returns VERIFIED status', async () => {
+      vi.mocked(api.post).mockResolvedValue({
+        data: { success: true, message: 'ok', data: { status: 'VERIFIED' } },
+      })
+
+      const result = await activityManagementService.verifyReview('assign-1', {
+        remarks: 'Excellent work.',
+      })
+
+      expect(api.post).toHaveBeenCalledWith('/reviews/assign-1/verify', {
+        remarks: 'Excellent work.',
+      })
+      expect(result).toEqual({ status: 'VERIFIED' })
+    })
+
+    it('allows omitting remarks (optional per contract)', async () => {
+      vi.mocked(api.post).mockResolvedValue({
+        data: { success: true, message: 'ok', data: { status: 'VERIFIED' } },
+      })
+
+      await activityManagementService.verifyReview('assign-1', {})
+
+      expect(api.post).toHaveBeenCalledWith('/reviews/assign-1/verify', {})
+    })
+  })
+
+  describe('getAssignmentReviews (review history)', () => {
+    it('calls GET /reviews/history and returns items array', async () => {
+      const mockItems = [
+        {
+          assignment_id: 'assign-1',
+          member_name: 'Alice',
+          review_status: 'VERIFIED',
+          reviewed_at: '2026-09-01T11:10:00Z',
+        },
+      ]
+      vi.mocked(api.get).mockResolvedValue({
+        data: { success: true, message: 'ok', data: { items: mockItems } },
+      })
+
+      const result = await activityManagementService.getAssignmentReviews()
+
+      expect(api.get).toHaveBeenCalledWith('/reviews/history', { params: undefined })
+      expect(result).toEqual(mockItems)
     })
   })
 })

@@ -1,23 +1,17 @@
 /**
- * Template Detail Page — Milestone 17 Phase 3
- * 
+ * Template Detail Page — Module 13
+ *
  * Administrator page for viewing full template details.
  * Shows all template information with edit and apply actions.
  */
 
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Edit, Calendar, Flag, Clock, AlertCircle } from 'lucide-react'
+import { ArrowLeft, Edit, AlertCircle } from 'lucide-react'
 import { useTemplateDetail } from '@/hooks/use-activity-management'
-import {
-  getCategoryLabel,
-  getPriorityLabel,
-  getPriorityColor,
-} from '@/lib/activity-utils'
 import { PageHeader } from '@/pages/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 
 export function TemplateDetailPage() {
   const { templateId } = useParams<{ templateId: string }>()
@@ -63,14 +57,6 @@ export function TemplateDetailPage() {
     )
   }
 
-  const handleEdit = () => {
-    navigate(`/admin/templates/${templateId}/edit`)
-  }
-
-  const handleApply = () => {
-    navigate(`/admin/templates/${templateId}/apply`)
-  }
-
   return (
     <div className="space-y-6 py-8">
       <Button variant="ghost" onClick={() => navigate('/admin/templates')} className="mb-4">
@@ -83,10 +69,17 @@ export function TemplateDetailPage() {
         description="Template Details"
         actions={
           <div className="flex gap-2">
-            <Button onClick={handleApply} className="bg-green-600 hover:bg-green-700 gap-2">
+            <Button
+              onClick={() => navigate(`/admin/templates/${templateId}/apply`)}
+              className="bg-green-600 hover:bg-green-700 gap-2"
+            >
               Apply Template
             </Button>
-            <Button onClick={handleEdit} variant="outline" className="gap-2">
+            <Button
+              onClick={() => navigate(`/admin/templates/${templateId}/edit`)}
+              variant="outline"
+              className="gap-2"
+            >
               <Edit className="h-4 w-4" />
               Edit Template
             </Button>
@@ -100,117 +93,46 @@ export function TemplateDetailPage() {
           <CardTitle>Basic Information</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Name */}
           <div>
             <label className="text-sm font-medium text-gray-600">Template Name</label>
             <p className="text-base">{template.name}</p>
           </div>
 
-          {/* Description */}
-          {template.description && (
-            <div>
-              <label className="text-sm font-medium text-gray-600">Description</label>
-              <p className="text-base">{template.description}</p>
-            </div>
-          )}
-
-          {/* Meta Info Row */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-            {/* Category */}
-            <div>
-              <label className="text-sm font-medium text-gray-600 flex items-center gap-1">
-                <Calendar className="h-4 w-4" />
-                Category
-              </label>
-              <Badge variant="secondary" className="mt-1">
-                {getCategoryLabel(template.category)}
-              </Badge>
-            </div>
-
-            {/* Priority */}
-            <div>
-              <label className="text-sm font-medium text-gray-600 flex items-center gap-1">
-                <Flag className="h-4 w-4" />
-                Priority
-              </label>
-              <Badge className={`mt-1 ${getPriorityColor(template.priority)}`}>
-                {getPriorityLabel(template.priority)}
-              </Badge>
-            </div>
-
-            {/* Estimated Hours */}
-            {template.estimated_hours && (
-              <div>
-                <label className="text-sm font-medium text-gray-600 flex items-center gap-1">
-                  <Clock className="h-4 w-4" />
-                  Estimated Hours
-                </label>
-                <p className="text-base mt-1">{template.estimated_hours}h</p>
-              </div>
-            )}
+          <div>
+            <label className="text-sm font-medium text-gray-600">Event Type</label>
+            <p className="text-base">{template.event_type}</p>
           </div>
 
-          {/* Status */}
           <div>
-            <label className="text-sm font-medium text-gray-600">Status</label>
-            <Badge variant={template.active ? 'default' : 'secondary'} className="mt-1">
-              {template.active ? 'Active' : 'Inactive'}
-            </Badge>
+            <label className="text-sm font-medium text-gray-600">Template ID</label>
+            <p className="text-sm font-mono text-gray-500">{template.template_id}</p>
           </div>
         </CardContent>
       </Card>
 
-      {/* Guidance & Requirements */}
-      {template.instructions && (
+      {/* Activities */}
+      {template.activities.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Instructions & Guidance</CardTitle>
+            <CardTitle>Activities ({template.activities.length})</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            {/* Instructions */}
-            <div>
-              <label className="text-sm font-medium text-gray-600">Instructions</label>
-              <div className="mt-2 p-4 bg-gray-50 rounded-lg">
-                <p className="text-sm whitespace-pre-wrap">{template.instructions}</p>
-              </div>
+          <CardContent>
+            <div className="space-y-3">
+              {template.activities.map((activity, index) => (
+                <div key={index} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
+                  <span className="text-sm font-medium text-gray-500 w-6">{index + 1}.</span>
+                  <div className="flex-1">
+                    <p className="font-medium text-sm">{activity.title}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      {activity.category} · {activity.priority}
+                    </p>
+                  </div>
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>
       )}
-
-      {/* Metadata */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Metadata</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="text-sm font-medium text-gray-600">Template ID</label>
-              <p className="text-sm font-mono text-gray-500">{template.id}</p>
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-gray-600">Created Date</label>
-              <p className="text-sm">{new Date(template.created_date).toLocaleString()}</p>
-            </div>
-
-            {template.updated_date && (
-              <div>
-                <label className="text-sm font-medium text-gray-600">Last Updated</label>
-                <p className="text-sm">{new Date(template.updated_date).toLocaleString()}</p>
-              </div>
-            )}
-
-            {template.created_by_user_id && (
-              <div>
-                <label className="text-sm font-medium text-gray-600">Created By</label>
-                <p className="text-sm font-mono text-gray-500">{template.created_by_user_id}</p>
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
     </div>
   )
 }

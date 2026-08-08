@@ -15,7 +15,7 @@ const evidence: Evidence[] = [
   {
     id: 'e1',
     local_id: 'l1',
-    activity_id: 'a1',
+    assignment_id: 'a1',
     file_type: 'photo',
     file_name: 'photo.jpg',
     file_size: 2048,
@@ -28,7 +28,7 @@ const evidence: Evidence[] = [
   {
     id: 'e2',
     local_id: 'l2',
-    activity_id: 'a1',
+    assignment_id: 'a1',
     file_type: 'video',
     file_name: 'clip.mp4',
     file_size: 4096,
@@ -41,7 +41,7 @@ const evidence: Evidence[] = [
   },
   {
     local_id: 'l3',
-    activity_id: 'a1',
+    assignment_id: 'a1',
     file_type: 'photo',
     file_name: 'pending.jpg',
     file_size: 1024,
@@ -51,7 +51,7 @@ const evidence: Evidence[] = [
   },
   {
     local_id: 'l4',
-    activity_id: 'a1',
+    assignment_id: 'a1',
     file_type: 'photo',
     file_name: 'failed.jpg',
     file_size: 1024,

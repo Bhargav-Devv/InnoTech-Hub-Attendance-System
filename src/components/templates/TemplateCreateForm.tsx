@@ -151,13 +151,8 @@ export function TemplateCreateForm({ onSuccess }: TemplateCreateFormProps) {
     try {
       const payload = {
         name: formData.name.trim(),
-        description: formData.description.trim(),
-        category: formData.category,
-        priority: formData.priority,
-        hours_estimate: formData.hours_estimate ? parseFloat(formData.hours_estimate) : undefined,
-        suggested_guidance: formData.suggested_guidance.trim() || undefined,
-        evidence_requirements:
-          formData.evidence_requirements.length > 0 ? formData.evidence_requirements : undefined,
+        event_type: formData.category || 'General',
+        activities: [] as Array<{ title: string; category: string; priority: string }>,
       }
 
       const result = await mutation.mutateAsync(payload)
@@ -175,7 +170,7 @@ export function TemplateCreateForm({ onSuccess }: TemplateCreateFormProps) {
 
       // Call success callback after brief delay
       setTimeout(() => {
-        onSuccess?.(result.id)
+        onSuccess?.(result.template_id)
       }, 1500)
     } catch (error) {
       const apiErr = normalizeApiError(error)

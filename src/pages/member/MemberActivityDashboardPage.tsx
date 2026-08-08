@@ -20,7 +20,7 @@ import {
   isAssignmentOverdue,
   isAssignmentDueSoon,
 } from "@/lib/activity-utils"
-import type { AssignmentStatus, MemberAssignmentView } from "@/types/activity"
+import type { AssignmentStatus, MemberAssignmentListItem } from "@/types/activity"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -59,13 +59,13 @@ export function MemberActivityDashboardPage() {
 
   const stats = {
     total: assignments?.length || 0,
-    pending: assignments?.filter((a: MemberAssignmentView) => a.status === "pending").length || 0,
-    accepted: assignments?.filter((a: MemberAssignmentView) => a.status === "accepted").length || 0,
-    completed: assignments?.filter((a: MemberAssignmentView) => a.status === "completed").length || 0,
-    overdue: assignments?.filter((a: MemberAssignmentView) => isAssignmentOverdue(a)).length || 0,
+    assigned: assignments?.filter((a: MemberAssignmentListItem) => a.status === "ASSIGNED").length || 0,
+    inProgress: assignments?.filter((a: MemberAssignmentListItem) => a.status === "IN_PROGRESS").length || 0,
+    verified: assignments?.filter((a: MemberAssignmentListItem) => a.status === "VERIFIED").length || 0,
+    overdue: assignments?.filter((a: MemberAssignmentListItem) => isAssignmentOverdue(a)).length || 0,
   }
 
-  const filteredAssignments = (assignments || []).filter((assignment: MemberAssignmentView) => {
+  const filteredAssignments = (assignments || []).filter((assignment: MemberAssignmentListItem) => {
     if (filterStatus === "all") return true
     if (filterStatus === "overdue") return isAssignmentOverdue(assignment)
     return assignment.status === filterStatus
@@ -110,24 +110,24 @@ export function MemberActivityDashboardPage() {
         <Card>
           <CardContent className="pt-6">
             <div className="text-center">
-              <div className="text-2xl font-bold text-yellow-600">{stats.pending}</div>
-              <p className="text-sm text-gray-600 mt-1">Pending</p>
+              <div className="text-2xl font-bold text-yellow-600">{stats.assigned}</div>
+              <p className="text-sm text-gray-600 mt-1">Assigned</p>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="text-center">
-              <div className="text-2xl font-bold text-blue-600">{stats.accepted}</div>
-              <p className="text-sm text-gray-600 mt-1">Accepted</p>
+              <div className="text-2xl font-bold text-blue-600">{stats.inProgress}</div>
+              <p className="text-sm text-gray-600 mt-1">In Progress</p>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="text-center">
-              <div className="text-2xl font-bold text-green-600">{stats.completed}</div>
-              <p className="text-sm text-gray-600 mt-1">Completed</p>
+              <div className="text-2xl font-bold text-green-600">{stats.verified}</div>
+              <p className="text-sm text-gray-600 mt-1">Verified</p>
             </div>
           </CardContent>
         </Card>
@@ -144,14 +144,13 @@ export function MemberActivityDashboardPage() {
       <Card>
         <CardContent className="pt-6">
           <div className="flex flex-wrap gap-2">
-            {(["all", "pending", "accepted", "completed", "overdue"] as const).map((status) => (
+            {(["all", "ASSIGNED", "IN_PROGRESS", "UNDER_REVIEW", "VERIFIED", "NEEDS_CHANGES", "overdue"] as const).map((status) => (
               <Button
                 key={status}
                 variant={filterStatus === status ? "default" : "outline"}
                 onClick={() => setFilterStatus(status)}
-                className="capitalize"
               >
-                {status === "overdue" ? "🔴 Overdue" : status}
+                {status === "overdue" ? "🔴 Overdue" : status === "all" ? "All" : getAssignmentStatusLabel(status)}
               </Button>
             ))}
           </div>
@@ -170,44 +169,35 @@ export function MemberActivityDashboardPage() {
         </Card>
       ) : (
         <div className="grid gap-4">
-          {filteredAssignments.map((assignment: MemberAssignmentView) => (
-            <Card key={assignment.id}>
+          {filteredAssignments.map((assignment: MemberAssignmentListItem) => (
+            <Card key={assignment.assignment_id}>
               <CardContent className="pt-6">
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1 min-w-0">
                       <h3 className="text-lg font-semibold text-gray-900 break-words">
-                        {assignment.activity_title}
+                        {assignment.title}
                       </h3>
                       <div className="flex flex-wrap gap-2 mt-2">
                         <Badge className={getAssignmentStatusColor(assignment.status)}>
                           {getAssignmentStatusLabel(assignment.status)}
                         </Badge>
-                        {assignment.activity_category && (
+                        {assignment.priority && (
                           <Badge variant="outline" className="capitalize">
-                            {assignment.activity_category.replace(/_/g, " ")}
-                          </Badge>
-                        )}
-                        {assignment.activity_priority && (
-                          <Badge variant="outline" className="capitalize">
-                            {assignment.activity_priority}
+                            {assignment.priority.toLowerCase()}
                           </Badge>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                    <div>
-                      <p className="text-gray-600 font-medium">Assigned</p>
-                      <p className="text-gray-900 mt-1">{formatActivityDate(assignment.assigned_date)}</p>
-                    </div>
-                    {assignment.due_date && (
+                  {assignment.due_time && (
+                    <div className="grid grid-cols-2 gap-4 text-sm">
                       <div>
                         <p className="text-gray-600 font-medium">Due Date</p>
                         <div className="flex items-center gap-2 mt-1">
                           <span className={isAssignmentOverdue(assignment) ? "text-red-600 font-semibold" : "text-gray-900"}>
-                            {formatActivityDate(assignment.due_date)}
+                            {formatActivityDate(assignment.due_time)}
                           </span>
                           {isAssignmentOverdue(assignment) && <AlertTriangle className="h-4 w-4 text-red-600" />}
                           {isAssignmentDueSoon(assignment) && !isAssignmentOverdue(assignment) && (
@@ -215,67 +205,27 @@ export function MemberActivityDashboardPage() {
                           )}
                         </div>
                       </div>
-                    )}
-                    {assignment.hours_estimated && (
-                      <div>
-                        <p className="text-gray-600 font-medium">Hours</p>
-                        <p className="text-gray-900 mt-1">
-                          {assignment.hours_completed || 0} / {assignment.hours_estimated}
-                        </p>
-                      </div>
-                    )}
-                    {assignment.start_date && (
-                      <div>
-                        <p className="text-gray-600 font-medium">Start Date</p>
-                        <p className="text-gray-900 mt-1">{formatActivityDate(assignment.start_date)}</p>
-                      </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
-                  {isAssignmentOverdue(assignment) && assignment.status !== "completed" && (
+                  {isAssignmentOverdue(assignment) && assignment.status !== "VERIFIED" && (
                     <Alert variant="destructive">
                       <AlertTriangle className="h-4 w-4" />
                       <AlertDescription>This assignment is overdue. Please complete it as soon as possible.</AlertDescription>
                     </Alert>
                   )}
 
-                  {isAssignmentDueSoon(assignment) && !isAssignmentOverdue(assignment) && assignment.status !== "completed" && (
+                  {isAssignmentDueSoon(assignment) && !isAssignmentOverdue(assignment) && assignment.status !== "VERIFIED" && (
                     <Alert>
                       <Clock className="h-4 w-4" />
                       <AlertDescription>This assignment is due soon. Please plan to complete it soon.</AlertDescription>
                     </Alert>
                   )}
 
-                  {assignment.notes && (
-                    <div className="bg-gray-50 p-3 rounded border border-gray-200">
-                      <p className="text-sm text-gray-600 font-medium">Notes</p>
-                      <p className="text-sm text-gray-900 mt-1">{assignment.notes}</p>
-                    </div>
-                  )}
-
-                  {assignment.status === "accepted" && assignment.hours_estimated && assignment.hours_estimated > 0 && (
-                    <div>
-                      <div className="flex justify-between items-center mb-2">
-                        <p className="text-sm font-medium text-gray-700">Progress</p>
-                        <p className="text-sm font-semibold text-gray-900">
-                          {Math.round(((assignment.hours_completed || 0) / assignment.hours_estimated) * 100)}%
-                        </p>
-                      </div>
-                      <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-blue-600 transition-all"
-                          style={{
-                            width: `${Math.round(((assignment.hours_completed || 0) / assignment.hours_estimated) * 100)}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {assignment.status === "pending" && (
+                  {assignment.status === "ASSIGNED" && (
                     <div className="flex gap-2 pt-2">
                       <Button
-                        onClick={() => handleAccept(assignment.id)}
+                        onClick={() => handleAccept(assignment.assignment_id)}
                         disabled={acceptMutation.isPending}
                         className="flex-1 gap-2"
                       >
@@ -285,7 +235,7 @@ export function MemberActivityDashboardPage() {
                       </Button>
                       <Button
                         variant="outline"
-                        onClick={() => setDeclineConfirmId(assignment.id)}
+                        onClick={() => setDeclineConfirmId(assignment.assignment_id)}
                         className="flex-1 gap-2 text-red-600 hover:text-red-700"
                       >
                         <XCircle className="h-4 w-4" />
@@ -294,9 +244,9 @@ export function MemberActivityDashboardPage() {
                     </div>
                   )}
 
-                  {assignment.status === "accepted" && (
+                  {assignment.status === "IN_PROGRESS" && (
                     <div className="text-sm text-green-700 bg-green-50 p-3 rounded border border-green-200">
-                      ✓ You have accepted this assignment
+                      ✓ Assignment in progress
                     </div>
                   )}
                 </div>

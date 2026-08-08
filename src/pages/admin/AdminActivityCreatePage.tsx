@@ -22,11 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { PageHeader } from '@/pages/PageHeader'
-import type {
-  ActivityCategory,
-  ActivityPriority,
-  CreateActivityRequest,
-} from '@/types/activity'
+import type { CreateActivityRequest } from '@/types/activity'
 
 export function AdminActivityCreatePage() {
   const navigate = useNavigate()
@@ -42,18 +38,13 @@ export function AdminActivityCreatePage() {
   const createMutation = useCreateActivity()
 
   function handleUseTemplate() {
-    const template = templates?.find((t) => t.id === selectedTemplate)
+    const template = templates?.find((t) => t.template_id === selectedTemplate)
     if (!template) return
 
     setSeedValues({
       title: template.name,
-      description: template.description,
-      category: template.category as ActivityCategory,
-      priority: template.priority as ActivityPriority,
-      estimated_hours: template.estimated_hours,
-      instructions: template.instructions,
     })
-    setSuccessCriteria(template.success_criteria)
+    setSuccessCriteria(undefined)
   }
 
   async function handleSubmit(values: ActivityFormValues) {
@@ -125,7 +116,7 @@ export function AdminActivityCreatePage() {
                 </SelectTrigger>
                 <SelectContent>
                   {templates?.map((template) => (
-                    <SelectItem key={template.id} value={template.id}>
+                    <SelectItem key={template.template_id} value={template.template_id}>
                       {template.name}
                     </SelectItem>
                   ))}

@@ -1,5 +1,6 @@
 import { api } from '@/lib/api'
 import type {
+  ActivityStatistics,
   ApiEnvelope,
   AttendanceReport,
   EventReportItem,
@@ -58,5 +59,32 @@ export const reportingService = {
       responseType: 'blob',
     })
     return data as Blob
+  },
+
+  /** GET /reports/activities.xlsx → Excel blob for all activities with optional filters. */
+  async activitiesXlsx(params?: {
+    event_id?: string
+    category?: string
+    priority?: string
+    status?: string
+    assigned_member?: string
+    review_status?: string
+  }): Promise<Blob> {
+    const { data } = await api.get('/reports/activities.xlsx', { params, responseType: 'blob' })
+    return data as Blob
+  },
+
+  /** GET /reports/activities/{activityId}.xlsx → Excel blob for a single activity. */
+  async activityXlsx(activityId: string): Promise<Blob> {
+    const { data } = await api.get(`/reports/activities/${activityId}.xlsx`, {
+      responseType: 'blob',
+    })
+    return data as Blob
+  },
+
+  /** GET /reports/activity-statistics → aggregate counts by assignment status. */
+  async activityStatistics(): Promise<ActivityStatistics> {
+    const { data } = await api.get<ApiEnvelope<ActivityStatistics>>('/reports/activity-statistics')
+    return data.data
   },
 }

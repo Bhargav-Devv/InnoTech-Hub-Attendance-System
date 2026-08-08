@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, Bell, CalendarDays, ClipboardCheck, History } from 'lucide-react'
+import { ArrowRight, Bell, CalendarDays, ClipboardCheck, History, ShieldAlert } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { useEvents } from '@/hooks/use-events'
 import { useAttendanceHistory } from '@/hooks/use-attendance'
+import { useMyBlockStatus } from '@/hooks/use-blocks'
 import { PageHeader } from '@/pages/PageHeader'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -27,6 +29,8 @@ export function MemberDashboardPage() {
 
   const eventsQuery = useEvents()
   const historyQuery = useAttendanceHistory()
+  const blockQuery = useMyBlockStatus()
+  const activeBlock = blockQuery.data?.status === 'ACTIVE' ? blockQuery.data : null
 
   const events = eventsQuery.data ?? []
   const history = historyQuery.data ?? []
@@ -42,6 +46,20 @@ export function MemberDashboardPage() {
         title={`Hi, ${firstName}`}
         description="Your volunteer dashboard — find sessions, check in, and track your attendance."
       />
+
+      {activeBlock && (
+        <Alert variant="destructive">
+          <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+          <AlertDescription>
+            <span className="font-medium">Your account is currently blocked.</span>{' '}
+            {activeBlock.reason}
+            {' '}
+            ({activeBlock.blocked_events_remaining} event
+            {activeBlock.blocked_events_remaining === 1 ? '' : 's'} remaining).
+            You cannot check in to sessions until the block is lifted.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* The single most useful thing right now. */}
       {activeEvent && (

@@ -1,17 +1,18 @@
-﻿import { logger } from '@/lib/logger'
 /**
- * Activity Reports Page — Milestone 17 Phase 3
- * 
- * Administrator interface for generating and downloading activity reports.
- * Backend-generated reports only - no local calculations.
+ * Activity Reports Page — Phase 3 Module 14
+ *
+ * Three contract-defined endpoints:
+ *  - GET /reports/activity-statistics → counts by status
+ *  - GET /reports/activities.xlsx → full export with optional filters
+ *  - GET /reports/activities/{activityId}.xlsx → single-activity export
  */
 
 import { useState } from 'react'
-import { Download, FileText, Loader2, AlertCircle, CheckCircle } from 'lucide-react'
+import { Download, BarChart3, Loader2, AlertCircle } from 'lucide-react'
 import {
-  useReportsList,
-  useGenerateReport,
-  useDownloadReport,
+  useActivityStatistics,
+  useActivitiesXlsx,
+  useActivityXlsx,
 } from '@/hooks/use-activity-management'
 import { PageHeader } from '@/pages/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -26,208 +27,138 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
-import type { ReportType, ReportFormat } from '@/types/activity'
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = window.URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  window.URL.revokeObjectURL(url)
+}
 
 export function ActivityReportsPage() {
-  // Report generation form state
-  const [reportType, setReportType] = useState<ReportType>('completion')
-  const [reportFormat, setReportFormat] = useState<ReportFormat>('pdf')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState<string>('')
+  // Filters for the bulk export
+  const [eventId, setEventId] = useState('')
+  const [category, setCategory] = useState('')
+  const [priority, setPriority] = useState('')
+  const [status, setStatus] = useState('')
+  const [assignedMember, setAssignedMember] = useState('')
+  const [reviewStatus, setReviewStatus] = useState('')
 
-  // Report list
-  const {
-    data: reportsData,
-    isLoading: reportsLoading,
-    error: reportsError,
-    refetch: refetchReports,
-  } = useReportsList({
-    skip: 0,
-    limit: 20,
-  })
+  // Single-activity export
+  const [singleActivityId, setSingleActivityId] = useState('')
 
-  const generateReportMutation = useGenerateReport()
-  const downloadReportMutation = useDownloadReport()
+  const { data: stats, isLoading: statsLoading, error: statsError } = useActivityStatistics()
+  const activitiesXlsxMutation = useActivitiesXlsx()
+  const activityXlsxMutation = useActivityXlsx()
 
-  const reports = reportsData?.items || []
-
-  const handleGenerateReport = async () => {
-    try {
-      await generateReportMutation.mutateAsync({
-        type: reportType,
-        format: reportFormat,
-        options: {
-          date_from: dateFrom || undefined,
-          date_to: dateTo || undefined,
-          category: selectedCategory || undefined,
-        },
-      })
-
-      // Refresh report list after generation request
-      refetchReports()
-    } catch (error) {
-      logger.error('Failed to generate report:', error)
+  async function handleDownloadAll() {
+    const params = {
+      event_id: eventId || undefined,
+      category: category || undefined,
+      priority: priority || undefined,
+      status: status || undefined,
+      assigned_member: assignedMember || undefined,
+      review_status: reviewStatus || undefined,
     }
+    const blob = await activitiesXlsxMutation.mutateAsync(params)
+    downloadBlob(blob, 'activities.xlsx')
   }
 
-  const handleDownloadReport = async (reportId: string, format: ReportFormat) => {
-    try {
-      const blob = await downloadReportMutation.mutateAsync({ reportId, format })
-      
-      // Create download link
-      const url = window.URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `activity-report-${reportId}.${format}`
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      window.URL.revokeObjectURL(url)
-    } catch (error) {
-      logger.error('Failed to download report:', error)
-    }
+  async function handleDownloadSingle() {
+    if (!singleActivityId.trim()) return
+    const blob = await activityXlsxMutation.mutateAsync(singleActivityId.trim())
+    downloadBlob(blob, `activity-${singleActivityId.trim()}.xlsx`)
   }
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'ready':
-        return (
-          <Badge className="bg-green-100 text-green-800 gap-1">
-            <CheckCircle className="h-3 w-3" />
-            Ready
-          </Badge>
-        )
-      case 'generating':
-        return (
-          <Badge className="bg-blue-100 text-blue-800 gap-1">
-            <Loader2 className="h-3 w-3 animate-spin" />
-            Generating
-          </Badge>
-        )
-      case 'failed':
-        return (
-          <Badge className="bg-red-100 text-red-800 gap-1">
-            <AlertCircle className="h-3 w-3" />
-            Failed
-          </Badge>
-        )
-      default:
-        return <Badge>{status}</Badge>
-    }
-  }
+  const statCards = stats
+    ? [
+        { label: 'Total', value: stats.total_activities },
+        { label: 'Assigned', value: stats.assigned },
+        { label: 'In Progress', value: stats.in_progress },
+        { label: 'Under Review', value: stats.under_review },
+        { label: 'Verified', value: stats.verified },
+        { label: 'Needs Changes', value: stats.needs_changes },
+        { label: 'Cancelled', value: stats.cancelled },
+      ]
+    : []
 
   return (
     <div className="space-y-6 py-8">
       <PageHeader
         title="Activity Reports"
-        description="Generate and download backend-calculated activity reports and statistics"
+        description="View activity statistics and download Excel reports"
       />
 
-      {/* Report Generation Form */}
+      {/* Statistics */}
       <Card>
         <CardHeader>
-          <CardTitle>Generate New Report</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <BarChart3 className="h-5 w-5" />
+            Activity Statistics
+          </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          {generateReportMutation.isError && (
+        <CardContent>
+          {statsLoading && (
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Loading statistics…
+            </div>
+          )}
+          {statsError && (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
-              <AlertDescription>
-                {generateReportMutation.error?.message ||
-                  'Failed to generate report. Please try again.'}
-              </AlertDescription>
+              <AlertDescription>Failed to load activity statistics.</AlertDescription>
+            </Alert>
+          )}
+          {stats && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+              {statCards.map(({ label, value }) => (
+                <div key={label} className="rounded-lg border p-3 text-center">
+                  <p className="text-2xl font-bold">{value}</p>
+                  <p className="text-xs text-muted-foreground">{label}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Bulk Excel Export */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Download All Activities (Excel)</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {activitiesXlsxMutation.isError && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>Failed to download report. Please try again.</AlertDescription>
             </Alert>
           )}
 
-          {generateReportMutation.isSuccess && (
-            <Alert>
-              <CheckCircle className="h-4 w-4" />
-              <AlertDescription>
-                Report generation requested successfully. Check the report list below for
-                status.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Report Type */}
-            <div className="space-y-2">
-              <Label htmlFor="reportType">Report Type</Label>
-              <Select
-                value={reportType}
-                onValueChange={(value) => setReportType(value as ReportType)}
-                disabled={generateReportMutation.isPending}
-              >
-                <SelectTrigger id="reportType">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="completion">Completion Report</SelectItem>
-                  <SelectItem value="performance">Performance Report</SelectItem>
-                  <SelectItem value="member_summary">Member Summary</SelectItem>
-                  <SelectItem value="trend">Trend Analysis</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Report Format */}
-            <div className="space-y-2">
-              <Label htmlFor="reportFormat">Format</Label>
-              <Select
-                value={reportFormat}
-                onValueChange={(value) => setReportFormat(value as ReportFormat)}
-                disabled={generateReportMutation.isPending}
-              >
-                <SelectTrigger id="reportFormat">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="pdf">PDF</SelectItem>
-                  <SelectItem value="csv">CSV</SelectItem>
-                  <SelectItem value="xlsx">Excel (XLSX)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Date From */}
-            <div className="space-y-2">
-              <Label htmlFor="dateFrom">From Date</Label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="eventId">Event ID</Label>
               <Input
-                id="dateFrom"
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                disabled={generateReportMutation.isPending}
+                id="eventId"
+                placeholder="Optional"
+                value={eventId}
+                onChange={(e) => setEventId(e.target.value)}
               />
             </div>
 
-            {/* Date To */}
-            <div className="space-y-2">
-              <Label htmlFor="dateTo">To Date</Label>
-              <Input
-                id="dateTo"
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                disabled={generateReportMutation.isPending}
-              />
-            </div>
-
-            {/* Category Filter */}
-            <div className="space-y-2">
-              <Label htmlFor="category">Category (Optional)</Label>
-              <Select
-                value={selectedCategory}
-                onValueChange={setSelectedCategory}
-                disabled={generateReportMutation.isPending}
-              >
+            <div className="space-y-1.5">
+              <Label htmlFor="category">Category</Label>
+              <Select value={category} onValueChange={setCategory}>
                 <SelectTrigger id="category">
-                  <SelectValue placeholder="All Categories" />
+                  <SelectValue placeholder="All categories" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">All Categories</SelectItem>
+                  <SelectItem value="">All categories</SelectItem>
                   <SelectItem value="training">Training</SelectItem>
                   <SelectItem value="community_service">Community Service</SelectItem>
                   <SelectItem value="event_support">Event Support</SelectItem>
@@ -236,106 +167,116 @@ export function ActivityReportsPage() {
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="priority">Priority</Label>
+              <Select value={priority} onValueChange={setPriority}>
+                <SelectTrigger id="priority">
+                  <SelectValue placeholder="All priorities" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">All priorities</SelectItem>
+                  <SelectItem value="LOW">Low</SelectItem>
+                  <SelectItem value="MEDIUM">Medium</SelectItem>
+                  <SelectItem value="HIGH">High</SelectItem>
+                  <SelectItem value="CRITICAL">Critical</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="status">Status</Label>
+              <Select value={status} onValueChange={setStatus}>
+                <SelectTrigger id="status">
+                  <SelectValue placeholder="All statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">All statuses</SelectItem>
+                  <SelectItem value="ASSIGNED">Assigned</SelectItem>
+                  <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                  <SelectItem value="UNDER_REVIEW">Under Review</SelectItem>
+                  <SelectItem value="VERIFIED">Verified</SelectItem>
+                  <SelectItem value="NEEDS_CHANGES">Needs Changes</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="assignedMember">Assigned Member ID</Label>
+              <Input
+                id="assignedMember"
+                placeholder="Optional"
+                value={assignedMember}
+                onChange={(e) => setAssignedMember(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="reviewStatus">Review Status</Label>
+              <Select value={reviewStatus} onValueChange={setReviewStatus}>
+                <SelectTrigger id="reviewStatus">
+                  <SelectValue placeholder="All" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">All</SelectItem>
+                  <SelectItem value="VERIFIED">Verified</SelectItem>
+                  <SelectItem value="NEEDS_CHANGES">Needs Changes</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <Button
-            onClick={handleGenerateReport}
-            disabled={generateReportMutation.isPending}
+            onClick={handleDownloadAll}
+            disabled={activitiesXlsxMutation.isPending}
             className="gap-2"
           >
-            {generateReportMutation.isPending && (
+            {activitiesXlsxMutation.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
             )}
-            Generate Report
+            Download activities.xlsx
           </Button>
         </CardContent>
       </Card>
 
-      {/* Reports List */}
+      {/* Single Activity Export */}
       <Card>
         <CardHeader>
-          <CardTitle>Generated Reports</CardTitle>
+          <CardTitle>Download Single Activity (Excel)</CardTitle>
         </CardHeader>
-        <CardContent>
-          {reportsLoading && (
-            <div className="space-y-2">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="animate-pulse h-16 bg-gray-100 rounded" />
-              ))}
-            </div>
-          )}
-
-          {reportsError && (
+        <CardContent className="space-y-4">
+          {activityXlsxMutation.isError && (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
-              <AlertDescription>
-                Failed to load reports.
-                <Button
-                  onClick={() => refetchReports()}
-                  variant="ghost"
-                  size="sm"
-                  className="ml-2"
-                >
-                  Retry
-                </Button>
-              </AlertDescription>
+              <AlertDescription>Failed to download report. Please try again.</AlertDescription>
             </Alert>
           )}
 
-          {!reportsLoading && !reportsError && reports.length === 0 && (
-            <div className="text-center py-8 text-gray-600">
-              <FileText className="h-12 w-12 mx-auto mb-2 text-gray-300" />
-              <p>No reports generated yet</p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1 space-y-1.5">
+              <Label htmlFor="singleActivityId">Activity ID</Label>
+              <Input
+                id="singleActivityId"
+                placeholder="Enter activity ID"
+                value={singleActivityId}
+                onChange={(e) => setSingleActivityId(e.target.value)}
+              />
             </div>
-          )}
-
-          {!reportsLoading && !reportsError && reports.length > 0 && (
-            <div className="space-y-2">
-              {reports.map((report) => (
-                <div
-                  key={report.id}
-                  className="flex items-center justify-between p-4 border rounded-lg"
-                >
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-1">
-                      <p className="font-medium capitalize">
-                        {report.type.replace('_', ' ')}
-                      </p>
-                      {getStatusBadge(report.status)}
-                    </div>
-                    <p className="text-sm text-gray-600">
-                      Generated: {new Date(report.generated_date).toLocaleString()}
-                    </p>
-                    {report.error_message && (
-                      <p className="text-sm text-red-600 mt-1">{report.error_message}</p>
-                    )}
-                  </div>
-
-                  {report.status === 'ready' && report.formats_available.length > 0 && (
-                    <div className="flex gap-2">
-                      {report.formats_available.map((format) => (
-                        <Button
-                          key={format}
-                          onClick={() => handleDownloadReport(report.id, format as ReportFormat)}
-                          size="sm"
-                          variant="outline"
-                          disabled={downloadReportMutation.isPending}
-                          className="gap-2"
-                        >
-                          {downloadReportMutation.isPending ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Download className="h-4 w-4" />
-                          )}
-                          {format.toUpperCase()}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+            <Button
+              onClick={handleDownloadSingle}
+              disabled={!singleActivityId.trim() || activityXlsxMutation.isPending}
+              className="gap-2"
+            >
+              {activityXlsxMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              Download
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>

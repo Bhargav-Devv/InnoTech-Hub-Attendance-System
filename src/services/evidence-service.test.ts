@@ -1,14 +1,18 @@
 /**
- * Evidence Service Tests — Issue #7
+ * Evidence Service Tests — Module 11 (assignment-scoped endpoints)
  *
- * Tests for evidence service, especially the offline sync fixes from Issue #2.
+ * Tests for uploadPhotos, uploadVideos, getEvidence, deleteEvidence, and
+ * synchronizePendingWithFiles against the contract endpoints:
+ *   POST /assignments/{assignmentId}/photos
+ *   POST /assignments/{assignmentId}/videos
+ *   GET  /assignments/{assignmentId}/evidence
+ *   DELETE /evidence/{evidenceId}
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { evidenceService, isPendingEvidenceAvailable } from './evidence-service'
 import { api } from '@/lib/api'
 
-// Mock the API module
 vi.mock('@/lib/api', () => ({
   api: {
     post: vi.fn(),
@@ -17,195 +21,209 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
+const UPLOAD_OK = { data: { data: { uploaded: 1 } } }
+const UPLOAD_MULTI = (n: number) => ({ data: { data: { uploaded: n } } })
+
 describe('evidenceService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  describe('uploadEvidence', () => {
-    it('should upload files with multipart/form-data', async () => {
-      const mockEvidence = [
-        {
-          id: 'ev1',
-          file_name: 'photo.jpg',
-          file_type: 'photo' as const,
-          upload_status: 'succeeded' as const,
-        },
-      ]
-
-      vi.mocked(api.post).mockResolvedValue({
-        data: { evidence: mockEvidence },
-      })
-
-      const file1 = new File(['content1'], 'photo.jpg', { type: 'image/jpeg' })
-      const file2 = new File(['content2'], 'video.mp4', { type: 'video/mp4' })
-
-      const result = await evidenceService.uploadEvidence('activity1', [file1, file2])
-
-      expect(api.post).toHaveBeenCalledTimes(1)
-      expect(api.post).toHaveBeenCalledWith(
-        '/activities/activity1/evidence',
-        expect.any(FormData),
-        expect.objectContaining({
-          headers: { 'Content-Type': 'multipart/form-data' },
-        }),
-      )
-
-      const callArgs = vi.mocked(api.post).mock.calls[0]
-      const formData = callArgs[1] as FormData
-      expect(formData.get('activity_id')).toBe('activity1')
-
-      expect(result).toEqual(mockEvidence)
-    })
-
-    it('should handle upload errors', async () => {
-      vi.mocked(api.post).mockRejectedValue(new Error('Network error'))
+  describe('uploadPhotos', () => {
+    it('posts to /assignments/{assignmentId}/photos with multipart FormData', async () => {
+      vi.mocked(api.post).mockResolvedValue(UPLOAD_OK)
 
       const file = new File(['content'], 'photo.jpg', { type: 'image/jpeg' })
+      const count = await evidenceService.uploadPhotos('assign1', [file])
 
-      await expect(evidenceService.uploadEvidence('activity1', [file])).rejects.toThrow(
-        'Network error',
-      )
+      expect(api.post).toHaveBeenCalledTimes(1)
+      const [url, formData, config] = vi.mocked(api.post).mock.calls[0]
+      expect(url).toBe('/assignments/assign1/photos')
+      expect(formData).toBeInstanceOf(FormData)
+      expect((formData as FormData).getAll('photos')).toHaveLength(1)
+      expect(config).toMatchObject({ headers: { 'Content-Type': 'multipart/form-data' } })
+      expect(count).toBe(1)
+    })
+
+    it('skips the network call when the photos array is empty', async () => {
+      const count = await evidenceService.uploadPhotos('assign1', [])
+      expect(api.post).not.toHaveBeenCalled()
+      expect(count).toBe(0)
+    })
+
+    it('propagates network errors', async () => {
+      vi.mocked(api.post).mockRejectedValue(new Error('Network error'))
+      const file = new File(['content'], 'photo.jpg', { type: 'image/jpeg' })
+      await expect(evidenceService.uploadPhotos('assign1', [file])).rejects.toThrow('Network error')
+    })
+  })
+
+  describe('uploadVideos', () => {
+    it('posts to /assignments/{assignmentId}/videos with multipart FormData', async () => {
+      vi.mocked(api.post).mockResolvedValue(UPLOAD_OK)
+
+      const file = new File(['content'], 'clip.mp4', { type: 'video/mp4' })
+      const count = await evidenceService.uploadVideos('assign1', [file])
+
+      expect(api.post).toHaveBeenCalledTimes(1)
+      const [url, formData] = vi.mocked(api.post).mock.calls[0]
+      expect(url).toBe('/assignments/assign1/videos')
+      expect((formData as FormData).getAll('videos')).toHaveLength(1)
+      expect(count).toBe(1)
+    })
+
+    it('skips the network call when the videos array is empty', async () => {
+      const count = await evidenceService.uploadVideos('assign1', [])
+      expect(api.post).not.toHaveBeenCalled()
+      expect(count).toBe(0)
     })
   })
 
   describe('getEvidence', () => {
-    it('should fetch evidence for an activity', async () => {
-      const mockEvidence = [
-        {
-          id: 'ev1',
-          file_name: 'photo1.jpg',
-          file_type: 'photo' as const,
-          upload_status: 'succeeded' as const,
-        },
-        {
-          id: 'ev2',
-          file_name: 'photo2.jpg',
-          file_type: 'photo' as const,
-          upload_status: 'succeeded' as const,
-        },
-      ]
-
+    it('fetches from /assignments/{assignmentId}/evidence and flattens photos+videos', async () => {
       vi.mocked(api.get).mockResolvedValue({
-        data: { evidence: mockEvidence },
+        data: {
+          data: {
+            photos: [{ id: 'p1', url: 'https://example.test/p1.jpg', captured_at: '2026-08-01T10:00:00Z' }],
+            videos: [{ id: 'v1', url: 'https://example.test/v1.mp4', captured_at: '2026-08-01T11:00:00Z', duration_seconds: 30 }],
+          },
+        },
       })
 
-      const result = await evidenceService.getEvidence('activity1')
+      const result = await evidenceService.getEvidence('assign1')
 
-      expect(api.get).toHaveBeenCalledWith('/activities/activity1/evidence')
-      expect(result).toEqual(mockEvidence)
+      expect(api.get).toHaveBeenCalledWith('/assignments/assign1/evidence')
+      expect(result).toHaveLength(2)
+      expect(result[0].file_type).toBe('photo')
+      expect(result[0].id).toBe('p1')
+      expect(result[1].file_type).toBe('video')
+      expect(result[1].id).toBe('v1')
+      expect(result[1].duration).toBe(30)
+    })
+
+    it('returns empty array when response has no photos or videos', async () => {
+      vi.mocked(api.get).mockResolvedValue({
+        data: { data: { photos: [], videos: [] } },
+      })
+
+      const result = await evidenceService.getEvidence('assign1')
+      expect(result).toHaveLength(0)
     })
   })
 
-  describe('synchronizePendingWithFiles (Issue #2 Fix)', () => {
-    it('should upload actual file bytes, not just metadata', async () => {
-      const mockEvidence = [
-        {
-          id: 'ev1',
-          file_name: 'offline-photo.jpg',
-          upload_status: 'succeeded' as const,
-        },
-      ]
-
-      vi.mocked(api.post).mockResolvedValue({
-        data: { evidence: mockEvidence },
-      })
-
-      const blob = new Blob(['photo content'], { type: 'image/jpeg' })
-      const pending = [
-        {
-          local_id: 'local1',
-          activity_id: 'activity1',
-          file: blob,
-          file_name: 'offline-photo.jpg',
-          mime_type: 'image/jpeg',
-        },
-      ]
-
-      const result = await evidenceService.synchronizePendingWithFiles(pending)
-
-      // Should call uploadEvidence (which POSTs FormData)
-      expect(api.post).toHaveBeenCalledTimes(1)
-      expect(api.post).toHaveBeenCalledWith(
-        '/activities/activity1/evidence',
-        expect.any(FormData),
-        expect.objectContaining({
-          headers: { 'Content-Type': 'multipart/form-data' },
-        }),
-      )
-
-      // Should report success
-      expect(result.success).toBe(true)
-      expect(result.synced_count).toBe(1)
-      expect(result.failed_count).toBe(0)
-      expect(result.errors).toHaveLength(0)
+  describe('deleteEvidence', () => {
+    it('deletes by evidence ID at /evidence/{evidenceId}', async () => {
+      vi.mocked(api.delete).mockResolvedValue({ data: {} })
+      await evidenceService.deleteEvidence('ev1')
+      expect(api.delete).toHaveBeenCalledWith('/evidence/ev1')
     })
+  })
 
-    it('should batch uploads by activity_id', async () => {
-      vi.mocked(api.post).mockResolvedValue({
-        data: { evidence: [] },
-      })
+  describe('synchronizePendingWithFiles', () => {
+    it('uploads photo and video files to their respective assignment endpoints', async () => {
+      vi.mocked(api.post).mockResolvedValue(UPLOAD_OK)
 
-      const blob1 = new Blob(['content1'], { type: 'image/jpeg' })
-      const blob2 = new Blob(['content2'], { type: 'image/jpeg' })
-      const blob3 = new Blob(['content3'], { type: 'image/jpeg' })
+      const photoBlob = new Blob(['photo bytes'], { type: 'image/jpeg' })
+      const videoBlob = new Blob(['video bytes'], { type: 'video/mp4' })
 
-      const pending = [
+      const result = await evidenceService.synchronizePendingWithFiles([
         {
-          local_id: 'local1',
-          activity_id: 'activity1',
-          file: blob1,
-          file_name: 'photo1.jpg',
+          local_id: 'local-photo',
+          assignment_id: 'assign1',
+          file: photoBlob,
+          file_name: 'photo.jpg',
+          file_type: 'photo',
           mime_type: 'image/jpeg',
+          file_size: photoBlob.size,
+          upload_status: 'pending',
+          created_at: '2026-08-01T00:00:00Z',
         },
         {
-          local_id: 'local2',
-          activity_id: 'activity1',
-          file: blob2,
-          file_name: 'photo2.jpg',
-          mime_type: 'image/jpeg',
+          local_id: 'local-video',
+          assignment_id: 'assign1',
+          file: videoBlob,
+          file_name: 'clip.mp4',
+          file_type: 'video',
+          mime_type: 'video/mp4',
+          file_size: videoBlob.size,
+          upload_status: 'pending',
+          created_at: '2026-08-01T00:00:00Z',
         },
-        {
-          local_id: 'local3',
-          activity_id: 'activity2',
-          file: blob3,
-          file_name: 'photo3.jpg',
-          mime_type: 'image/jpeg',
-        },
-      ]
+      ])
 
-      const result = await evidenceService.synchronizePendingWithFiles(pending)
-
-      // Should make 2 API calls (one per activity)
+      // Two calls: one for photos, one for videos
       expect(api.post).toHaveBeenCalledTimes(2)
-      expect(result.synced_count).toBe(3)
+      const urls = vi.mocked(api.post).mock.calls.map((c) => c[0])
+      expect(urls).toContain('/assignments/assign1/photos')
+      expect(urls).toContain('/assignments/assign1/videos')
+
+      expect(result.success).toBe(true)
+      expect(result.synced_count).toBe(2)
+      expect(result.synced_ids).toEqual(expect.arrayContaining(['local-photo', 'local-video']))
     })
 
-    it('should handle partial failures', async () => {
-      // First call succeeds, second fails
-      vi.mocked(api.post)
-        .mockResolvedValueOnce({
-          data: { evidence: [] },
-        })
-        .mockRejectedValueOnce(new Error('Upload failed'))
-
-      const blob1 = new Blob(['content1'], { type: 'image/jpeg' })
-      const blob2 = new Blob(['content2'], { type: 'image/jpeg' })
+    it('groups by assignment_id — two assignments produce separate upload calls', async () => {
+      vi.mocked(api.post).mockResolvedValue(UPLOAD_MULTI(1))
 
       const pending = [
         {
-          local_id: 'local1',
-          activity_id: 'activity1',
-          file: blob1,
-          file_name: 'photo1.jpg',
+          local_id: 'l1',
+          assignment_id: 'assign1',
+          file: new Blob(['a'], { type: 'image/jpeg' }),
+          file_name: 'a.jpg',
+          file_type: 'photo' as const,
           mime_type: 'image/jpeg',
+          file_size: 1,
+          upload_status: 'pending' as const,
+          created_at: '2026-08-01T00:00:00Z',
         },
         {
-          local_id: 'local2',
-          activity_id: 'activity2',
-          file: blob2,
-          file_name: 'photo2.jpg',
+          local_id: 'l2',
+          assignment_id: 'assign2',
+          file: new Blob(['b'], { type: 'image/jpeg' }),
+          file_name: 'b.jpg',
+          file_type: 'photo' as const,
           mime_type: 'image/jpeg',
+          file_size: 1,
+          upload_status: 'pending' as const,
+          created_at: '2026-08-01T00:00:00Z',
+        },
+      ]
+
+      const result = await evidenceService.synchronizePendingWithFiles(pending)
+
+      // One photo call per assignment (videos are empty, so skipped)
+      expect(api.post).toHaveBeenCalledTimes(2)
+      expect(result.synced_count).toBe(2)
+    })
+
+    it('handles partial failures — correctly identifies synced vs failed ids', async () => {
+      vi.mocked(api.post)
+        .mockRejectedValueOnce(new Error('Upload failed'))
+        .mockResolvedValueOnce(UPLOAD_MULTI(1))
+
+      const pending = [
+        {
+          local_id: 'fails-first',
+          assignment_id: 'assign1',
+          file: new Blob(['content1'], { type: 'image/jpeg' }),
+          file_name: 'photo1.jpg',
+          file_type: 'photo' as const,
+          mime_type: 'image/jpeg',
+          file_size: 8,
+          upload_status: 'pending' as const,
+          created_at: '2026-08-01T00:00:00Z',
+        },
+        {
+          local_id: 'succeeds-second',
+          assignment_id: 'assign2',
+          file: new Blob(['content2'], { type: 'image/jpeg' }),
+          file_name: 'photo2.jpg',
+          file_type: 'photo' as const,
+          mime_type: 'image/jpeg',
+          file_size: 8,
+          upload_status: 'pending' as const,
+          created_at: '2026-08-01T00:00:00Z',
         },
       ]
 
@@ -214,92 +232,94 @@ describe('evidenceService', () => {
       expect(result.success).toBe(false)
       expect(result.synced_count).toBe(1)
       expect(result.failed_count).toBe(1)
-      expect(result.errors).toHaveLength(1)
-      expect(result.errors[0].file_id).toBe('local2')
-      expect(result.errors[0].reason).toBe('Upload failed')
-
-      // Identity, not just counts: the caller deletes by these ids.
-      expect(result.synced_ids).toEqual(['local1'])
-      expect(result.failed_ids).toEqual(['local2'])
-    })
-
-    it('should report the correct ids when the FIRST batch fails', async () => {
-      // Regression guard: the previous implementation inferred which records
-      // had synced via `pending.slice(0, synced_count)`. When the first batch
-      // fails and a later one succeeds, that positional guess names the FAILED
-      // record as synced — deleting unsynced evidence while retaining the
-      // already-uploaded one. Identity must come from the server outcome.
-      vi.mocked(api.post)
-        .mockRejectedValueOnce(new Error('Upload failed'))
-        .mockResolvedValueOnce({ data: { evidence: [] } })
-
-      const pending = [
-        {
-          local_id: 'fails-first',
-          activity_id: 'activity1',
-          file: new Blob(['content1'], { type: 'image/jpeg' }),
-          file_name: 'photo1.jpg',
-          mime_type: 'image/jpeg',
-        },
-        {
-          local_id: 'succeeds-second',
-          activity_id: 'activity2',
-          file: new Blob(['content2'], { type: 'image/jpeg' }),
-          file_name: 'photo2.jpg',
-          mime_type: 'image/jpeg',
-        },
-      ]
-
-      const result = await evidenceService.synchronizePendingWithFiles(pending)
-
-      expect(result.synced_count).toBe(1)
-      expect(result.failed_count).toBe(1)
-
-      // The record that actually uploaded is the one safe to evict.
-      expect(result.synced_ids).toEqual(['succeeds-second'])
-      // The failed record must be retained for retry — never deleted.
-      expect(result.failed_ids).toEqual(['fails-first'])
+      expect(result.synced_ids).toContain('succeeds-second')
+      expect(result.failed_ids).toContain('fails-first')
       expect(result.synced_ids).not.toContain('fails-first')
     })
 
-    it('should rebuild File objects from Blobs with correct metadata', async () => {
-      vi.mocked(api.post).mockResolvedValue({
-        data: { evidence: [] },
-      })
+    it('rebuilds File objects from Blobs with correct name and MIME type', async () => {
+      vi.mocked(api.post).mockResolvedValue(UPLOAD_OK)
 
       const blob = new Blob(['video content'], { type: 'video/mp4' })
-      const pending = [
+      await evidenceService.synchronizePendingWithFiles([
         {
           local_id: 'local1',
-          activity_id: 'activity1',
+          assignment_id: 'assign1',
           file: blob,
           file_name: 'my-video.mp4',
+          file_type: 'video' as const,
           mime_type: 'video/mp4',
+          file_size: blob.size,
+          upload_status: 'pending' as const,
+          created_at: '2026-08-01T00:00:00Z',
         },
-      ]
+      ])
 
-      await evidenceService.synchronizePendingWithFiles(pending)
-
-      // Verify that FormData was created (File was rebuilt)
-      const callArgs = vi.mocked(api.post).mock.calls[0]
-      const formData = callArgs[1] as FormData
-
-      // FormData should contain the file
-      const files = formData.getAll('files')
+      const [, formData] = vi.mocked(api.post).mock.calls[0]
+      const files = (formData as FormData).getAll('videos')
       expect(files).toHaveLength(1)
-      expect(files[0]).toBeInstanceOf(File)
       expect((files[0] as File).name).toBe('my-video.mp4')
       expect((files[0] as File).type).toBe('video/mp4')
     })
   })
 
-  describe('deleteEvidence', () => {
-    it('should delete evidence by ID', async () => {
-      vi.mocked(api.delete).mockResolvedValue({ data: {} })
+  describe('synchronizePendingWithFiles — lost evidence', () => {
+    it('detects lost evidence, skips upload, and reports is_lost', async () => {
+      const result = await evidenceService.synchronizePendingWithFiles([
+        {
+          local_id: 'lost1',
+          assignment_id: 'assign1',
+          file: new Blob([], { type: 'image/jpeg' }), // bytes gone
+          file_name: 'gone.jpg',
+          file_type: 'photo' as const,
+          mime_type: 'image/jpeg',
+          file_size: 0,
+          upload_status: 'pending' as const,
+          created_at: '2026-08-01T00:00:00Z',
+        },
+      ])
 
-      await evidenceService.deleteEvidence('ev1')
+      expect(api.post).not.toHaveBeenCalled()
+      expect(result.lost_evidence_count).toBe(1)
+      expect(result.synced_count).toBe(0)
+      expect(result.success).toBe(false)
+      expect(result.errors[0].file_id).toBe('lost1')
+      expect(result.errors[0].is_lost).toBe(true)
+    })
 
-      expect(api.delete).toHaveBeenCalledWith('/evidence/ev1')
+    it('uploads available evidence and only flags the lost record', async () => {
+      vi.mocked(api.post).mockResolvedValue(UPLOAD_OK)
+
+      const result = await evidenceService.synchronizePendingWithFiles([
+        {
+          local_id: 'ok1',
+          assignment_id: 'assign1',
+          file: new Blob(['bytes'], { type: 'image/jpeg' }),
+          file_name: 'ok.jpg',
+          file_type: 'photo' as const,
+          mime_type: 'image/jpeg',
+          file_size: 5,
+          upload_status: 'pending' as const,
+          created_at: '2026-08-01T00:00:00Z',
+        },
+        {
+          local_id: 'lost1',
+          assignment_id: 'assign1',
+          file: new Blob([], { type: 'image/jpeg' }),
+          file_name: 'gone.jpg',
+          file_type: 'photo' as const,
+          mime_type: 'image/jpeg',
+          file_size: 0,
+          upload_status: 'pending' as const,
+          created_at: '2026-08-01T00:00:00Z',
+        },
+      ])
+
+      expect(api.post).toHaveBeenCalledTimes(1)
+      expect(result.synced_count).toBe(1)
+      expect(result.synced_ids).toEqual(['ok1'])
+      expect(result.lost_evidence_count).toBe(1)
+      expect(result.synced_ids).not.toContain('lost1')
     })
   })
 
@@ -312,66 +332,6 @@ describe('evidenceService', () => {
       expect(isPendingEvidenceAvailable(undefined)).toBe(false)
       expect(isPendingEvidenceAvailable(null)).toBe(false)
       expect(isPendingEvidenceAvailable(new Blob([], { type: 'image/jpeg' }))).toBe(false)
-    })
-  })
-
-  describe('synchronizePendingWithFiles — lost evidence (Milestone 15)', () => {
-    it('detects lost evidence, does not upload it, and reports it', async () => {
-      const pending = [
-        {
-          local_id: 'lost1',
-          activity_id: 'activity1',
-          file: new Blob([], { type: 'image/jpeg' }), // bytes gone
-          file_name: 'gone.jpg',
-          mime_type: 'image/jpeg',
-        },
-      ]
-
-      const result = await evidenceService.synchronizePendingWithFiles(pending)
-
-      // Never attempt to upload evidence whose bytes are gone.
-      expect(api.post).not.toHaveBeenCalled()
-      expect(result.lost_evidence_count).toBe(1)
-      expect(result.synced_count).toBe(0)
-      expect(result.success).toBe(false)
-      expect(result.synced_ids).toEqual([])
-      expect(result.errors).toHaveLength(1)
-      expect(result.errors[0].file_id).toBe('lost1')
-      expect(result.errors[0].is_lost).toBe(true)
-    })
-
-    it('uploads available evidence and only flags the lost record', async () => {
-      vi.mocked(api.post).mockResolvedValue({ data: { evidence: [] } })
-
-      const pending = [
-        {
-          local_id: 'ok1',
-          activity_id: 'activity1',
-          file: new Blob(['bytes'], { type: 'image/jpeg' }),
-          file_name: 'ok.jpg',
-          mime_type: 'image/jpeg',
-        },
-        {
-          local_id: 'lost1',
-          activity_id: 'activity1',
-          file: new Blob([], { type: 'image/jpeg' }),
-          file_name: 'gone.jpg',
-          mime_type: 'image/jpeg',
-        },
-      ]
-
-      const result = await evidenceService.synchronizePendingWithFiles(pending)
-
-      // Only the available file is uploaded.
-      expect(api.post).toHaveBeenCalledTimes(1)
-      const formData = vi.mocked(api.post).mock.calls[0][1] as FormData
-      expect(formData.getAll('files')).toHaveLength(1)
-
-      expect(result.synced_count).toBe(1)
-      expect(result.synced_ids).toEqual(['ok1'])
-      expect(result.lost_evidence_count).toBe(1)
-      // The lost record is never treated as synced.
-      expect(result.synced_ids).not.toContain('lost1')
     })
   })
 })

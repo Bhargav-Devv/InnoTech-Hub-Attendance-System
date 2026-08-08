@@ -43,7 +43,7 @@ export function MemberActivityPage() {
   const filters = {
     skip: currentPage * ITEMS_PER_PAGE,
     limit: ITEMS_PER_PAGE,
-    status: ['published'] as unknown as ActivityStatus[],
+    status: ['PUBLISHED'] as ActivityStatus[],
     ...(category && { category: [category] }),
     ...(priority && { priority: [priority] }),
     ...(search && { search }),

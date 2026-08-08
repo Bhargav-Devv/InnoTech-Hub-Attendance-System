@@ -24,12 +24,10 @@ import type {
  */
 export function getActivityStatusLabel(status: ActivityStatus | string): string {
   const labels: Record<string, string> = {
-    draft: 'Draft',
-    published: 'Published',
-    in_progress: 'In Progress',
-    completed: 'Completed',
-    cancelled: 'Cancelled',
-    archived: 'Archived',
+    DRAFT: 'Draft',
+    PUBLISHED: 'Published',
+    CANCELLED: 'Cancelled',
+    ARCHIVED: 'Archived',
   }
   return labels[status] || 'Unknown'
 }
@@ -39,18 +37,17 @@ export function getActivityStatusLabel(status: ActivityStatus | string): string 
  */
 export function getActivityStatusColor(status: ActivityStatus | string): string {
   const colors: Record<string, string> = {
-    draft: 'bg-gray-100 text-gray-800',
-    published: 'bg-blue-100 text-blue-800',
-    in_progress: 'bg-yellow-100 text-yellow-800',
-    completed: 'bg-green-100 text-green-800',
-    cancelled: 'bg-red-100 text-red-800',
-    archived: 'bg-purple-100 text-purple-800',
+    DRAFT: 'bg-gray-100 text-gray-800',
+    PUBLISHED: 'bg-blue-100 text-blue-800',
+    CANCELLED: 'bg-red-100 text-red-800',
+    ARCHIVED: 'bg-purple-100 text-purple-800',
   }
   return colors[status] || 'bg-gray-100 text-gray-800'
 }
 
 /**
  * Get human-readable label for priority.
+ * Accepts both lowercase (ActivityPriority) and uppercase (API contract) values.
  */
 export function getPriorityLabel(priority: ActivityPriority | string): string {
   const labels: Record<string, string> = {
@@ -58,12 +55,14 @@ export function getPriorityLabel(priority: ActivityPriority | string): string {
     medium: 'Medium',
     high: 'High',
     urgent: 'Urgent',
+    critical: 'Critical',
   }
-  return labels[priority] || 'Unknown'
+  return labels[priority.toLowerCase()] || 'Unknown'
 }
 
 /**
  * Get badge color class for priority.
+ * Accepts both lowercase (ActivityPriority) and uppercase (API contract) values.
  */
 export function getPriorityColor(priority: ActivityPriority | string): string {
   const colors: Record<string, string> = {
@@ -71,8 +70,9 @@ export function getPriorityColor(priority: ActivityPriority | string): string {
     medium: 'bg-yellow-100 text-yellow-800',
     high: 'bg-orange-100 text-orange-800',
     urgent: 'bg-red-100 text-red-800',
+    critical: 'bg-red-200 text-red-900',
   }
-  return colors[priority] || 'bg-gray-100 text-gray-800'
+  return colors[priority.toLowerCase()] || 'bg-gray-100 text-gray-800'
 }
 
 /**
@@ -94,12 +94,11 @@ export function getCategoryLabel(category: ActivityCategory | string): string {
  */
 export function getAssignmentStatusLabel(status: AssignmentStatus | string): string {
   const labels: Record<string, string> = {
-    pending: 'Pending',
-    accepted: 'Accepted',
-    in_progress: 'In Progress',
-    declined: 'Declined',
-    completed: 'Completed',
-    cancelled: 'Cancelled',
+    ASSIGNED: 'Assigned',
+    IN_PROGRESS: 'In Progress',
+    UNDER_REVIEW: 'Under Review',
+    VERIFIED: 'Verified',
+    NEEDS_CHANGES: 'Needs Changes',
   }
   return labels[status] || 'Unknown'
 }
@@ -109,12 +108,11 @@ export function getAssignmentStatusLabel(status: AssignmentStatus | string): str
  */
 export function getAssignmentStatusColor(status: AssignmentStatus | string): string {
   const colors: Record<string, string> = {
-    pending: 'bg-yellow-100 text-yellow-800',
-    accepted: 'bg-blue-100 text-blue-800',
-    in_progress: 'bg-purple-100 text-purple-800',
-    declined: 'bg-red-100 text-red-800',
-    completed: 'bg-green-100 text-green-800',
-    cancelled: 'bg-gray-100 text-gray-800',
+    ASSIGNED: 'bg-yellow-100 text-yellow-800',
+    IN_PROGRESS: 'bg-blue-100 text-blue-800',
+    UNDER_REVIEW: 'bg-purple-100 text-purple-800',
+    VERIFIED: 'bg-green-100 text-green-800',
+    NEEDS_CHANGES: 'bg-orange-100 text-orange-800',
   }
   return colors[status] || 'bg-gray-100 text-gray-800'
 }
@@ -150,11 +148,8 @@ export function getProgressStatusColor(status: ProgressStatus | string): string 
  */
 export function getReviewStatusLabel(status: ReviewStatus | string): string {
   const labels: Record<string, string> = {
-    pending: 'Pending Review',
-    approved: 'Approved',
-    rejected: 'Rejected',
-    needs_revision: 'Needs Revision',
-    verified: 'Verified',
+    VERIFIED: 'Verified',
+    NEEDS_CHANGES: 'Needs Changes',
   }
   return labels[status] || 'Unknown'
 }
@@ -164,11 +159,8 @@ export function getReviewStatusLabel(status: ReviewStatus | string): string {
  */
 export function getReviewStatusColor(status: ReviewStatus | string): string {
   const colors: Record<string, string> = {
-    pending: 'bg-yellow-100 text-yellow-800',
-    approved: 'bg-green-100 text-green-800',
-    rejected: 'bg-red-100 text-red-800',
-    needs_revision: 'bg-orange-100 text-orange-800',
-    verified: 'bg-green-100 text-green-800',
+    VERIFIED: 'bg-green-100 text-green-800',
+    NEEDS_CHANGES: 'bg-orange-100 text-orange-800',
   }
   return colors[status] || 'bg-gray-100 text-gray-800'
 }
@@ -236,35 +228,35 @@ export function formatProgress(percent: number): string {
  * Check if activity can be published (must be in draft status).
  */
 export function canPublish(activity: Activity): boolean {
-  return activity.status === 'draft'
+  return activity.status === 'DRAFT'
 }
 
 /**
- * Check if activity can be cancelled (not archived or already completed).
+ * Check if activity can be cancelled (only PUBLISHED activities).
  */
 export function canCancel(activity: Activity): boolean {
-  return !['archived', 'completed'].includes(activity.status)
+  return activity.status === 'PUBLISHED'
 }
 
 /**
- * Check if activity can be archived (completed or cancelled).
+ * Check if activity can be archived (only CANCELLED activities).
  */
 export function canArchive(activity: Activity): boolean {
-  return ['completed', 'cancelled'].includes(activity.status)
+  return activity.status === 'CANCELLED'
 }
 
 /**
- * Check if activity can be edited (only draft activities).
+ * Check if activity can be edited (only DRAFT activities).
  */
 export function canEdit(activity: Activity): boolean {
-  return activity.status === 'draft'
+  return activity.status === 'DRAFT'
 }
 
 /**
- * Check if activity can accept assignments (published or in progress).
+ * Check if activity can accept assignments (only PUBLISHED activities).
  */
 export function canAssign(activity: Activity): boolean {
-  return ['published', 'in_progress'].includes(activity.status)
+  return activity.status === 'PUBLISHED'
 }
 
 /**
@@ -276,23 +268,17 @@ export function getAvailableTransitions(status: ActivityStatus): Array<{
   color: string
 }> {
   const transitions: Record<ActivityStatus, Array<{ action: string; label: string; color: string }>> = {
-    draft: [
+    DRAFT: [
       { action: 'publish', label: 'Publish', color: 'bg-blue-600 hover:bg-blue-700' },
       { action: 'delete', label: 'Delete', color: 'bg-red-600 hover:bg-red-700' },
     ],
-    published: [
+    PUBLISHED: [
       { action: 'cancel', label: 'Cancel', color: 'bg-red-600 hover:bg-red-700' },
     ],
-    in_progress: [
-      { action: 'cancel', label: 'Cancel', color: 'bg-red-600 hover:bg-red-700' },
-    ],
-    completed: [
+    CANCELLED: [
       { action: 'archive', label: 'Archive', color: 'bg-purple-600 hover:bg-purple-700' },
     ],
-    cancelled: [
-      { action: 'archive', label: 'Archive', color: 'bg-purple-600 hover:bg-purple-700' },
-    ],
-    archived: [], // No transitions from archived
+    ARCHIVED: [],
   }
   return transitions[status] || []
 }
@@ -301,21 +287,21 @@ export function getAvailableTransitions(status: ActivityStatus): Array<{
  * Check if assignment can be submitted (completed status).
  */
 export function canSubmitAssignment(assignment: { status: AssignmentStatus }): boolean {
-  return assignment.status === 'completed'
+  return assignment.status === 'IN_PROGRESS'
 }
 
 /**
  * Check if assignment is submitted.
  */
 export function isAssignmentSubmitted(assignment: { status: AssignmentStatus }): boolean {
-  return assignment.status === 'submitted'
+  return assignment.status === 'UNDER_REVIEW'
 }
 
 /**
  * Check if assignment is verified/approved.
  */
 export function isAssignmentVerified(assignment: { status: AssignmentStatus }): boolean {
-  return assignment.status === 'verified'
+  return assignment.status === 'VERIFIED'
 }
 
 /**
@@ -325,7 +311,7 @@ export function canResubmitAssignment(assignment: {
   status: AssignmentStatus
   review_status?: string
 }): boolean {
-  return assignment.review_status === 'needs_revision'
+  return assignment.status === 'NEEDS_CHANGES'
 }
 
 // ============================================================================
@@ -383,10 +369,10 @@ export function getActivityStats(activity: Activity): {
 } {
   return {
     totalAssignments: activity.assignments?.length || 0,
-    completedAssignments: activity.assignments?.filter((a) => a.status === 'completed').length || 0,
+    completedAssignments: activity.assignments?.filter((a) => a.status === 'VERIFIED').length || 0,
     evidenceCount: activity.evidence?.length || 0,
     reviewCount: activity.reviews?.length || 0,
-    approvedReviews: activity.reviews?.filter((r) => r.status === 'approved').length || 0,
+    approvedReviews: activity.reviews?.filter((r) => r.status === 'VERIFIED').length || 0,
   }
 }
 
@@ -399,44 +385,47 @@ export function getActivityStats(activity: Activity): {
  * Only 'pending' assignments can be accepted.
  */
 export function canAcceptAssignment(assignment: { status: AssignmentStatus }): boolean {
-  return assignment.status === 'pending'
+  return assignment.status === 'ASSIGNED'
 }
 
 /**
  * Check if an assignment can be declined.
  * Only 'pending' assignments can be declined.
  */
-export function canDeclineAssignment(assignment: { status: AssignmentStatus }): boolean {
-  return assignment.status === 'pending'
+export function canDeclineAssignment(_assignment: { status: AssignmentStatus }): boolean {
+  return false
 }
 
 /**
  * Check if an assignment is overdue.
- * Compares due_date with current date.
+ * Accepts due_date (Assignment/MemberAssignmentView) or due_time (MemberAssignmentListItem).
  */
 export function isAssignmentOverdue(assignment: {
   status: AssignmentStatus
   due_date?: string
+  due_time?: string
 }): boolean {
-  if (!assignment.due_date || assignment.status === 'completed' || assignment.status === 'declined') {
+  const dueStr = assignment.due_date || assignment.due_time
+  if (!dueStr || assignment.status === 'VERIFIED') {
     return false
   }
-  const dueDate = new Date(assignment.due_date)
-  return dueDate < new Date()
+  return new Date(dueStr) < new Date()
 }
 
 /**
  * Check if an assignment is due soon (within N days).
+ * Accepts due_date (Assignment/MemberAssignmentView) or due_time (MemberAssignmentListItem).
  * Default 3 days.
  */
 export function isAssignmentDueSoon(
-  assignment: { status: AssignmentStatus; due_date?: string },
+  assignment: { status: AssignmentStatus; due_date?: string; due_time?: string },
   days: number = 3,
 ): boolean {
-  if (!assignment.due_date || assignment.status === 'completed' || assignment.status === 'declined') {
+  const dueStr = assignment.due_date || assignment.due_time
+  if (!dueStr || assignment.status === 'VERIFIED') {
     return false
   }
-  const dueDate = new Date(assignment.due_date)
+  const dueDate = new Date(dueStr)
   const now = new Date()
   const diffTime = dueDate.getTime() - now.getTime()
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))

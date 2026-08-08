@@ -73,26 +73,30 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
   useEffect(() => {
     if (initialBoundary && initialBoundary.trim()) {
       try {
-        const parsed = JSON.parse(initialBoundary)
+        const parsed = JSON.parse(initialBoundary) as unknown
 
         // If it's a GeoJSON Polygon
-        if (parsed && typeof parsed === 'object' && parsed.type === 'Polygon') {
-          const parsedCorners = geoJSONToCorners(parsed as GeoJSONPolygon)
-          setCorners(parsedCorners)
-          return
+        if (parsed && typeof parsed === 'object' && parsed !== null) {
+          const parsedObj = parsed as Record<string, unknown>
+          if (parsedObj.type === 'Polygon') {
+            const parsedCorners = geoJSONToCorners(parsed as GeoJSONPolygon)
+            setCorners(parsedCorners)
+            return
+          }
         }
 
         // If it's an array of captured points (our CAPTURED_POINTS format)
         if (Array.isArray(parsed)) {
           const pts = parsed
-            .map((p: any) => {
+            .map((p: unknown) => {
               if (!p) return null
-              if (typeof p === 'object' && 'lat' in p && 'lng' in p) {
+              if (typeof p === 'object' && p !== null && 'lat' in p && 'lng' in p) {
+                const point = p as Record<string, unknown>
                 return {
-                  lat: Number(p.lat),
-                  lng: Number(p.lng),
-                  accuracy: p.accuracy === undefined ? undefined : Number(p.accuracy),
-                  timestamp: p.timestamp === undefined ? undefined : String(p.timestamp),
+                  lat: Number(point.lat),
+                  lng: Number(point.lng),
+                  accuracy: point.accuracy === undefined ? undefined : Number(point.accuracy),
+                  timestamp: point.timestamp === undefined ? undefined : String(point.timestamp),
                   status: 'captured' as const,
                 }
               }
@@ -118,12 +122,21 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
         }
 
         // If it's an object with a `points` array
-        if (parsed && typeof parsed === 'object' && Array.isArray((parsed as any).points)) {
-          const pts = (parsed as any).points
-            .map((p: any) => (p && typeof p === 'object' && 'lat' in p && 'lng' in p ? { lat: Number(p.lat), lng: Number(p.lng), status: 'captured' as const } : null))
-            .filter(Boolean)
-          if (pts.length > 0) setCorners(pts)
-          return
+        if (parsed && typeof parsed === 'object' && parsed !== null) {
+          const parsedObj = parsed as Record<string, unknown>
+          if (Array.isArray(parsedObj.points)) {
+            const pts = parsedObj.points
+              .map((p: unknown) => {
+                if (p && typeof p === 'object' && p !== null && 'lat' in p && 'lng' in p) {
+                  const point = p as Record<string, unknown>
+                  return { lat: Number(point.lat), lng: Number(point.lng), status: 'captured' as const }
+                }
+                return null
+              })
+              .filter((item): item is { lat: number; lng: number; status: 'captured' } => item !== null)
+            if (pts.length > 0) setCorners(pts)
+            return
+          }
         }
       } catch (err) {
         // If parsing fails, leave corners empty
@@ -194,7 +207,7 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
       })
 
       setGpsError(null)
-    } catch (err) {
+    } catch {
       setGpsError('Failed to capture GPS coordinates')
     } finally {
       setIsCapturing(false)

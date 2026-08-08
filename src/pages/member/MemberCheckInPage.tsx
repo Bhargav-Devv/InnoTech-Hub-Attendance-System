@@ -330,7 +330,7 @@ export function MemberCheckInPage() {
                         setStep('error')
                       }
                     }
-                  } catch (e) {
+                  } catch {
                     // If unable to interpret boundary, allow server to perform authoritative check
                   }
                 }}
