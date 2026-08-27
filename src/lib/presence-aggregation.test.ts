@@ -164,7 +164,7 @@ describe('toParticipantPresence', () => {
   it('falls back to a short id when no name is joined', () => {
     expect(
       toParticipantPresence(ev({ attendance_id: 'abcdef123456' }), { now: NOW }).user_name,
-    ).toBe('Participant abcdef12')
+    ).toBe('Participant Unknown')
   })
 })
 

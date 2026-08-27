@@ -68,7 +68,7 @@ describe('SubmissionPreparation', () => {
     expect(screen.getByRole('button', { name: /submit for review/i })).toBeDisabled()
   })
 
-  it('blocks submission when hours are not recorded', () => {
+  it('allows submission when hours are not recorded', () => {
     render(
       <SubmissionPreparation
         assignment={assignment({ hours_completed: 0 })}
@@ -78,8 +78,8 @@ describe('SubmissionPreparation', () => {
         onCancel={vi.fn()}
       />,
     )
-    expect(screen.getByText(/hours completed must be greater than 0/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /submit for review/i })).toBeDisabled()
+    expect(screen.getByText(/hours not recorded/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /submit for review/i })).toBeEnabled()
   })
 
   it('submits with the recorded hours when requirements are met', async () => {

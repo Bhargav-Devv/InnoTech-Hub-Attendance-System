@@ -86,8 +86,8 @@ describe('attendanceService', () => {
     // The multipart body must carry the contract's field names.
     const body = mockedApi.post.mock.calls[0][1] as FormData
     expect(body.get('session_id')).toBe('s1')
-    expect(body.get('lat')).toBe('12.9')
-    expect(body.get('lng')).toBe('77.5')
+    expect(body.get('latitude')).toBe('12.9')
+    expect(body.get('longitude')).toBe('77.5')
     expect(body.get('gps_accuracy_meters')).toBe('6')
     expect(body.get('photo')).toBeInstanceOf(File)
     expect(result.final_status).toBe('present')
