@@ -97,8 +97,8 @@ export function MemberCheckInPage() {
         const attendanceMap = JSON.parse(localStorage.getItem('attendance_ids') || '{}')
         attendanceMap[result.session_id] = result.id
         localStorage.setItem('attendance_ids', JSON.stringify(attendanceMap))
-      } catch (err) {
-        console.error('Failed to store attendance_id:', err)
+      } catch (error) {
+        void error
       }
     } catch (err) {
       const errorCode = (err as Error & { code?: string })?.code || 'UNKNOWN'

@@ -280,11 +280,9 @@ function MemberEventCard({
                         navigate(`/member/emergency-request?attendance_id=${attendanceId}&session_title=${encodeURIComponent(event.title)}`)
                       } else {
                         // Fallback: attendance_id not found
-                        console.error('Attendance ID not found for session:', event.id)
                         alert('Unable to find check-in record. Please try checking in again.')
                       }
-                    } catch (err) {
-                      console.error('Failed to get attendance_id:', err)
+                    } catch {
                       alert('An error occurred. Please try again.')
                     }
                   }}
