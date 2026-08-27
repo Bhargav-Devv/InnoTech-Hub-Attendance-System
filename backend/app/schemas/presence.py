@@ -11,7 +11,7 @@ class PresenceLocationCreate(BaseModel):
     longitude: float = Field(..., ge=-180, le=180, description="Current longitude")
     accuracy: float = Field(..., ge=0, description="GPS accuracy in meters")
     provider: str = Field(..., description="Location provider (gps/network)")
-    captured_at: Optional[datetime] = Field(None, description="Client device timestamp")
+    captured_at: Optional[str] = Field(None, description="Client device timestamp (ISO 8601)")
 
 
 class PresenceLocationData(BaseModel):

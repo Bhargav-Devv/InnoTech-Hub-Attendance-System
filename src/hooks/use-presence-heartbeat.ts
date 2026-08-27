@@ -61,6 +61,9 @@ export function usePresenceHeartbeat({
   const inFlightRef = useRef(false)
   const activeRef = useRef(true)
 
+  // Store sendBeat in a ref to avoid effect re-runs when it changes
+  const sendBeatRef = useRef<(() => Promise<void>) | null>(null)
+
   const sendBeat = useCallback(async () => {
     if (!attendanceId || inFlightRef.current) return
     if (!navigator.geolocation) {
@@ -117,6 +120,11 @@ export function usePresenceHeartbeat({
     }
   }, [attendanceId])
 
+  // Update the ref whenever sendBeat changes
+  useEffect(() => {
+    sendBeatRef.current = sendBeat
+  }, [sendBeat])
+
   useEffect(() => {
     activeRef.current = true
     if (!enabled || !attendanceId) return
@@ -125,7 +133,12 @@ export function usePresenceHeartbeat({
     // waiting a full interval for the first reading.
     void sendBeat()
 
-    const timer = setInterval(() => void sendBeat(), Math.max(15, intervalSeconds) * 1000)
+    // Use a stable callback that calls through the ref
+    const timer = setInterval(() => {
+      if (sendBeatRef.current) {
+        void sendBeatRef.current()
+      }
+    }, Math.max(15, intervalSeconds) * 1000)
 
     return () => {
       activeRef.current = false

@@ -17,7 +17,6 @@ import { useParams, useNavigate } from 'react-router-dom'
 import {
   Camera,
   FileText,
-  Images,
   X,
   Upload,
   AlertCircle,
@@ -250,20 +249,6 @@ export function EvidenceCapture() {
   }
 
   /**
-   * Handle gallery selection.
-   */
-  const openGallery = () => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = 'image/*,video/*'
-    input.multiple = true
-    input.onchange = (e) => {
-      processFiles((e.target as HTMLInputElement).files)
-    }
-    input.click()
-  }
-
-  /**
    * Submit evidence for upload.
    */
   const handleSubmit = async () => {
@@ -481,7 +466,7 @@ export function EvidenceCapture() {
               <CardTitle className="text-base">Capture Evidence</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 {/* Photo from camera */}
                 <button
                   onClick={() => cameraInputRef.current?.click()}
@@ -504,26 +489,15 @@ export function EvidenceCapture() {
                   <span className="text-sm font-medium text-gray-700">Video</span>
                 </button>
 
-                {/* Gallery */}
-                <button
-                  onClick={openGallery}
-                  disabled={!canAddPhotos && !canAddVideos}
-                  className="flex flex-col items-center gap-2 p-4 border-2 border-gray-200 rounded-lg hover:border-blue-400 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                  title={!canAddPhotos && !canAddVideos ? 'Limits reached' : 'Choose from gallery'}
-                >
-                  <Images className="w-6 h-6 text-gray-600" />
-                  <span className="text-sm font-medium text-gray-700">Gallery</span>
-                </button>
-
-                {/* File picker */}
+                {/* File picker (allows selecting existing photos/videos) */}
                 <button
                   onClick={() => fileInputRef.current?.click()}
                   disabled={!canAddPhotos && !canAddVideos}
                   className="flex flex-col items-center gap-2 p-4 border-2 border-gray-200 rounded-lg hover:border-blue-400 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                  title={!canAddPhotos && !canAddVideos ? 'Limits reached' : 'Choose files'}
+                  title={!canAddPhotos && !canAddVideos ? 'Limits reached' : 'Choose existing files'}
                 >
                   <FileText className="w-6 h-6 text-gray-600" />
-                  <span className="text-sm font-medium text-gray-700">Files</span>
+                  <span className="text-sm font-medium text-gray-700">File</span>
                 </button>
               </div>
 

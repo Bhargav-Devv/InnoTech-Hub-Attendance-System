@@ -30,49 +30,58 @@ export type ActivityAction =
  * Single activity history record.
  * Represents one action or event in a volunteer's history.
  *
- * Per API_contract.md, activity items contain:
- * - id: unique identifier
- * - timestamp: when the action occurred (ISO 8601)
- * - action: what happened
- * - session_id: associated event/session
- * - session_title: human-readable session name
- * - details: additional context (optional)
+ * Per backend schema (ActivityHistoryRead):
+ * - id: unique identifier (UUID)
+ * - user_id: volunteer who performed the action
+ * - event_id: associated session (optional)
+ * - attendance_id: associated attendance record (optional)
+ * - category: classification (ATTENDANCE, ACTIVITY, EMERGENCY, etc.)
+ * - activity_type: specific action type (CHECK_IN, ASSIGNED, etc.)
+ * - title: human-readable event title
+ * - description: event description
+ * - extra_data: additional context (optional dict)
+ * - created_at: when the event occurred (ISO 8601)
  */
 export interface ActivityHistoryItem {
   id: string
-  timestamp: string // ISO 8601
-  action: ActivityAction | string // Allow unknown actions
-  session_id?: string
-  session_title?: string
-  user_id?: string
+  user_id: string
+  event_id?: string
   attendance_id?: string
-
-  // Context-specific fields (may be present depending on action type)
-  details?: {
-    reason?: string // For emergency tickets
-    location?: {
-      latitude: number
-      longitude: number
-      accuracy_meters?: number
-    }
-    presence_status?: string // For presence updates
-    duration_minutes?: number // For CHECK_OUT
-    distance_meters?: number // For CHECK_IN
-    approved_at?: string // For approvals
-    approved_by?: string
-    rejected_at?: string // For rejections
-    rejected_by?: string
-    rejection_reason?: string
-    [key: string]: unknown // Allow extensibility
-  }
+  category: string // HistoryCategory enum from backend
+  activity_type: string // ActivityType enum from backend
+  title: string
+  description: string
+  extra_data?: Record<string, unknown> // Additional context
+  created_at: string // ISO 8601
+  
+  // Deprecated fields (kept for backward compatibility, will be removed)
+  /** @deprecated Use created_at instead */
+  timestamp?: string
+  /** @deprecated Use activity_type instead */
+  action?: ActivityAction | string
+  /** @deprecated Use event_id instead */
+  session_id?: string
+  /** @deprecated Use title instead */
+  session_title?: string
+  /** @deprecated Use extra_data instead */
+  details?: Record<string, unknown>
+  /** @deprecated Use extra_data.activity_title instead */
+  activity_title?: string
+  /** @deprecated Use extra_data.metadata instead */
+  metadata?: Record<string, unknown>
 }
 
 /**
- * Activity history response (array of records).
+ * Activity history response (paginated list).
  * GET /activity/me, GET /activity/{user_id}, GET /activity/attendance/{attendanceId}
  * all return this type.
  */
-export type ActivityHistoryResponse = ActivityHistoryItem[]
+export interface ActivityHistoryResponse {
+  items: ActivityHistoryItem[]
+  total: number
+  page: number
+  page_size: number
+}
 
 /**
  * Activity history filters for querying.
@@ -99,8 +108,9 @@ export type ActivityStatus = 'DRAFT' | 'PUBLISHED' | 'CANCELLED' | 'ARCHIVED'
 
 /**
  * Activity priority level.
+ * Backend expects uppercase: LOW, MEDIUM, HIGH, CRITICAL per API_contract.md
  */
-export type ActivityPriority = 'low' | 'medium' | 'high' | 'urgent'
+export type ActivityPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'
 
 /**
  * Activity category classification.
@@ -311,19 +321,17 @@ export interface ActivityListItem {
 
 /**
  * Create activity request payload.
+ * Matches backend ActivityCreate schema (backend/app/schemas/activity.py):
+ * - session_id (not event_id)
+ * - title, description, category, priority
+ * - Backend only accepts these fields; extras will cause 422
  */
 export interface CreateActivityRequest {
+  session_id?: string  // Backend expects session_id (optional UUID)
   title: string
-  description: string
-  category: ActivityCategory
-  priority: ActivityPriority
-  event_id?: string
-  template_id?: string
-  start_date?: string
-  due_date?: string
-  estimated_hours?: number
-  instructions?: string
-  success_criteria?: string[]
+  description?: string  // Backend expects optional string
+  category: string  // Backend expects required string
+  priority: ActivityPriority  // Backend expects uppercase: LOW|MEDIUM|HIGH|CRITICAL
 }
 
 /**
@@ -509,10 +517,11 @@ export interface AssignmentFilters {
 export interface CreateTemplateRequest {
   name: string
   event_type: string
-  activities: Array<{
+  items: Array<{
     title: string
     category: string
     priority: string
+    display_order: number
   }>
 }
 

@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -156,65 +156,6 @@ async def submit_for_review(
     }
 
 
-@router.get(
-    "/assignments/{assignment_id}",
-    response_model=dict
-)
-async def get_assignment_details(
-    assignment_id: UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """
-    Retrieve complete assignment details.
-    
-    Returns assignment status, activity info, and lifecycle timestamps.
-    """
-    from sqlalchemy import select
-    from sqlalchemy.orm import joinedload
-    from app.models.activity_assignment import ActivityAssignment
-    
-    # Fetch assignment with activity
-    result = await db.execute(
-        select(ActivityAssignment)
-        .where(ActivityAssignment.id == assignment_id)
-        .options(joinedload(ActivityAssignment.activity))
-    )
-    assignment = result.scalar_one_or_none()
-    
-    if not assignment:
-        from fastapi import HTTPException, status as http_status
-        raise HTTPException(
-            status_code=http_status.HTTP_404_NOT_FOUND,
-            detail={"code": "ASSIGNMENT_NOT_FOUND", "message": "Assignment not found"}
-        )
-    
-    # Check authorization
-    if assignment.user_id != current_user.id and assignment.activity.created_by != current_user.id:
-        from fastapi import HTTPException, status as http_status
-        raise HTTPException(
-            status_code=http_status.HTTP_403_FORBIDDEN,
-            detail={"code": "NOT_AUTHORIZED", "message": "Not authorized to view this assignment"}
-        )
-    
-    return {
-        "success": True,
-        "message": "Assignment retrieved successfully.",
-        "data": {
-            "assignment_id": str(assignment.id),
-            "activity": {
-                "id": str(assignment.activity_id),
-                "title": assignment.activity.title,
-                "priority": assignment.activity.priority.value
-            },
-            "status": assignment.status.value,
-            "started_at": assignment.started_at.isoformat() if assignment.started_at else None,
-            "submitted_at": assignment.submitted_at.isoformat() if assignment.submitted_at else None
-        }
-    }
-
-
-
 @router.post(
     "/assignments/{assignment_id}/photos",
     response_model=dict,
@@ -222,7 +163,7 @@ async def get_assignment_details(
 )
 async def upload_photos(
     assignment_id: UUID,
-    photos: list = None,  # File uploads handled via Form
+    photos: list[UploadFile] = File(..., description="Photo files"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -233,18 +174,35 @@ async def upload_photos(
     Only the assigned member can upload evidence.
     Maximum of 10 photos per assignment.
     """
-    from fastapi import File, UploadFile, HTTPException, status as http_status
+    from fastapi import UploadFile, File, HTTPException, status as http_status
+    from app.services import evidence_service
     
-    # Note: This is a placeholder - actual file upload handling would use UploadFile
-    # For contract alignment, we're documenting the endpoint structure
-    
-    raise HTTPException(
-        status_code=http_status.HTTP_501_NOT_IMPLEMENTED,
-        detail={
-            "code": "NOT_IMPLEMENTED",
-            "message": "Photo upload endpoint requires multipart form implementation"
+    # Upload photos via evidence service
+    try:
+        uploaded_count = await evidence_service.upload_photos(
+            assignment_id=assignment_id,
+            photos=photos,
+            member_id=current_user.id,
+            db=db
+        )
+        
+        return {
+            "success": True,
+            "message": "Photos uploaded successfully.",
+            "data": {
+                "uploaded": uploaded_count
+            }
         }
-    )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "UPLOAD_FAILED",
+                "message": f"Photo upload failed: {str(e)}"
+            }
+        )
 
 
 @router.post(
@@ -254,7 +212,7 @@ async def upload_photos(
 )
 async def upload_videos(
     assignment_id: UUID,
-    videos: list = None,  # File uploads handled via Form
+    videos: list[UploadFile] = File(..., description="Video files"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -266,18 +224,35 @@ async def upload_videos(
     Maximum of 2 videos per activity.
     Each video must not exceed 1 minute.
     """
-    from fastapi import HTTPException, status as http_status
+    from fastapi import UploadFile, File, HTTPException, status as http_status
+    from app.services import evidence_service
     
-    # Note: This is a placeholder - actual file upload handling would use UploadFile
-    # For contract alignment, we're documenting the endpoint structure
-    
-    raise HTTPException(
-        status_code=http_status.HTTP_501_NOT_IMPLEMENTED,
-        detail={
-            "code": "NOT_IMPLEMENTED",
-            "message": "Video upload endpoint requires multipart form implementation"
+    # Upload videos via evidence service
+    try:
+        uploaded_count = await evidence_service.upload_videos(
+            assignment_id=assignment_id,
+            videos=videos,
+            member_id=current_user.id,
+            db=db
+        )
+        
+        return {
+            "success": True,
+            "message": "Videos uploaded successfully.",
+            "data": {
+                "uploaded": uploaded_count
+            }
         }
-    )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "UPLOAD_FAILED",
+                "message": f"Video upload failed: {str(e)}"
+            }
+        )
 
 
 @router.get(

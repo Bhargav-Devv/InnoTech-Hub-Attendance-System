@@ -623,3 +623,354 @@ async def test_update_archived_activity_fails(admin_token, override_get_db):
     assert response.status_code == 409
     data = response.json()
     assert data["detail"]["code"] == "ACTIVITY_ARCHIVED"
+
+
+# ============================================================================
+# Tests for NEW Session-Scoped Activity Discovery
+# ============================================================================
+
+@pytest.mark.asyncio
+async def test_get_session_activities_as_member_published_only(
+    test_session, test_admin_user, test_member_user, member_token, override_get_db, test_db
+):
+    """Test GET /sessions/{id}/activities - Member sees only published activities."""
+    from app.models.activity import Activity, ActivityStatus, ActivityPriority
+    from datetime import datetime, timezone
+    
+    # Create activities with different statuses
+    draft_activity = Activity(
+        session_id=test_session.id,
+        title="Draft Activity",
+        description="Should not be visible to member",
+        category="testing",
+        priority=ActivityPriority.MEDIUM,
+        status=ActivityStatus.DRAFT,
+        created_by=test_admin_user.id,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    published_activity = Activity(
+        session_id=test_session.id,
+        title="Published Activity",
+        description="Should be visible to member",
+        category="testing",
+        priority=ActivityPriority.HIGH,
+        status=ActivityStatus.PUBLISHED,
+        created_by=test_admin_user.id,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    test_db.add(draft_activity)
+    test_db.add(published_activity)
+    await test_db.commit()
+    
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get(
+            f"/sessions/{test_session.id}/activities",
+            headers={"Authorization": f"Bearer {member_token}"}
+        )
+    
+    assert response.status_code == 200
+    data = response.json()
+    
+    # Member should see only published activity
+    assert len(data) == 1
+    assert data[0]["title"] == "Published Activity"
+    assert data[0]["status"] == "PUBLISHED"
+
+
+@pytest.mark.asyncio
+async def test_get_session_activities_as_admin_all_statuses(
+    test_session, test_admin_user, admin_token, override_get_db, test_db
+):
+    """Test GET /sessions/{id}/activities - Admin sees all activities."""
+    from app.models.activity import Activity, ActivityStatus, ActivityPriority
+    from datetime import datetime, timezone
+    
+    # Create activities with different statuses
+    draft_activity = Activity(
+        session_id=test_session.id,
+        title="Draft Activity",
+        description="Admin can see this",
+        category="testing",
+        priority=ActivityPriority.MEDIUM,
+        status=ActivityStatus.DRAFT,
+        created_by=test_admin_user.id,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    published_activity = Activity(
+        session_id=test_session.id,
+        title="Published Activity",
+        description="Admin can see this too",
+        category="testing",
+        priority=ActivityPriority.HIGH,
+        status=ActivityStatus.PUBLISHED,
+        created_by=test_admin_user.id,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    test_db.add(draft_activity)
+    test_db.add(published_activity)
+    await test_db.commit()
+    
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get(
+            f"/sessions/{test_session.id}/activities",
+            headers={"Authorization": f"Bearer {admin_token}"}
+        )
+    
+    assert response.status_code == 200
+    data = response.json()
+    
+    # Admin should see both activities
+    assert len(data) == 2
+    titles = {activity["title"] for activity in data}
+    assert "Draft Activity" in titles
+    assert "Published Activity" in titles
+
+
+@pytest.mark.asyncio
+async def test_get_session_activities_nonexistent_session(member_token, override_get_db):
+    """Test GET /sessions/{id}/activities - Returns 404 for non-existent session."""
+    fake_session_id = str(uuid4())
+    
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get(
+            f"/sessions/{fake_session_id}/activities",
+            headers={"Authorization": f"Bearer {member_token}"}
+        )
+    
+    assert response.status_code == 404
+    data = response.json()
+    assert data["detail"]["code"] == "SESSION_NOT_FOUND"
+
+
+# ============================================================================
+# Tests for NEW Member Activity Selection (Choose)
+# ============================================================================
+
+@pytest.mark.asyncio
+async def test_choose_activity_as_member_success(
+    test_session, test_admin_user, test_member_user, member_token, override_get_db, test_db
+):
+    """Test POST /activities/{id}/choose - Member successfully chooses published activity."""
+    from app.models.activity import Activity, ActivityStatus, ActivityPriority
+    from datetime import datetime, timezone
+    
+    # Create published activity
+    activity = Activity(
+        session_id=test_session.id,
+        title="Choosable Activity",
+        description="Member can choose this",
+        category="testing",
+        priority=ActivityPriority.MEDIUM,
+        status=ActivityStatus.PUBLISHED,
+        created_by=test_admin_user.id,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    test_db.add(activity)
+    await test_db.commit()
+    await test_db.refresh(activity)
+    
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            f"/activities/{activity.id}/choose",
+            json={},
+            headers={"Authorization": f"Bearer {member_token}"}
+        )
+    
+    assert response.status_code == 201
+    data = response.json()
+    
+    # Verify assignment created
+    assert data["activity_id"] == str(activity.id)
+    assert data["user_id"] == str(test_member_user.id)
+    assert data["assigned_by"] == str(test_member_user.id)  # Self-assignment
+    assert data["status"] == "ASSIGNED"
+
+
+@pytest.mark.asyncio
+async def test_choose_activity_as_admin_forbidden(
+    test_session, test_admin_user, admin_token, override_get_db, test_db
+):
+    """Test POST /activities/{id}/choose - Admin cannot use this endpoint (403)."""
+    from app.models.activity import Activity, ActivityStatus, ActivityPriority
+    from datetime import datetime, timezone
+    
+    # Create published activity
+    activity = Activity(
+        session_id=test_session.id,
+        title="Admin Cannot Choose",
+        description="Admin forbidden",
+        category="testing",
+        priority=ActivityPriority.MEDIUM,
+        status=ActivityStatus.PUBLISHED,
+        created_by=test_admin_user.id,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    test_db.add(activity)
+    await test_db.commit()
+    await test_db.refresh(activity)
+    
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            f"/activities/{activity.id}/choose",
+            json={},
+            headers={"Authorization": f"Bearer {admin_token}"}
+        )
+    
+    assert response.status_code == 403
+    data = response.json()
+    assert data["detail"]["code"] == "INSUFFICIENT_PERMISSIONS"
+
+
+@pytest.mark.asyncio
+async def test_choose_activity_duplicate_409(
+    test_session, test_admin_user, test_member_user, member_token, override_get_db, test_db
+):
+    """Test POST /activities/{id}/choose - Returns 409 for duplicate choice."""
+    from app.models.activity import Activity, ActivityStatus, ActivityPriority
+    from app.models.activity_assignment import ActivityAssignment, AssignmentStatus
+    from datetime import datetime, timezone
+    
+    # Create published activity
+    activity = Activity(
+        session_id=test_session.id,
+        title="Already Chosen",
+        description="Duplicate test",
+        category="testing",
+        priority=ActivityPriority.MEDIUM,
+        status=ActivityStatus.PUBLISHED,
+        created_by=test_admin_user.id,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    test_db.add(activity)
+    await test_db.commit()
+    await test_db.refresh(activity)
+    
+    # Create existing assignment
+    assignment = ActivityAssignment(
+        activity_id=activity.id,
+        user_id=test_member_user.id,
+        assigned_by=test_member_user.id,
+        status=AssignmentStatus.ASSIGNED,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    test_db.add(assignment)
+    await test_db.commit()
+    
+    # Try to choose again
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            f"/activities/{activity.id}/choose",
+            json={},
+            headers={"Authorization": f"Bearer {member_token}"}
+        )
+    
+    assert response.status_code == 409
+    data = response.json()
+    assert data["detail"]["code"] == "ALREADY_ASSIGNED"
+
+
+@pytest.mark.asyncio
+async def test_choose_activity_not_published_409(
+    test_session, test_admin_user, test_member_user, member_token, override_get_db, test_db
+):
+    """Test POST /activities/{id}/choose - Returns 409 for draft activity."""
+    from app.models.activity import Activity, ActivityStatus, ActivityPriority
+    from datetime import datetime, timezone
+    
+    # Create draft activity
+    activity = Activity(
+        session_id=test_session.id,
+        title="Draft Activity",
+        description="Not published yet",
+        category="testing",
+        priority=ActivityPriority.MEDIUM,
+        status=ActivityStatus.DRAFT,
+        created_by=test_admin_user.id,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    test_db.add(activity)
+    await test_db.commit()
+    await test_db.refresh(activity)
+    
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            f"/activities/{activity.id}/choose",
+            json={},
+            headers={"Authorization": f"Bearer {member_token}"}
+        )
+    
+    assert response.status_code == 409
+    data = response.json()
+    assert data["detail"]["code"] == "ACTIVITY_NOT_PUBLISHED"
+
+
+@pytest.mark.asyncio
+async def test_choose_activity_no_session_409(
+    test_admin_user, test_member_user, member_token, override_get_db, test_db
+):
+    """Test POST /activities/{id}/choose - Returns 409 for activity without session."""
+    from app.models.activity import Activity, ActivityStatus, ActivityPriority
+    from datetime import datetime, timezone
+    
+    # Create standalone activity (no session_id)
+    activity = Activity(
+        session_id=None,  # No session
+        title="Standalone Activity",
+        description="Not linked to session",
+        category="testing",
+        priority=ActivityPriority.MEDIUM,
+        status=ActivityStatus.PUBLISHED,
+        created_by=test_admin_user.id,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    test_db.add(activity)
+    await test_db.commit()
+    await test_db.refresh(activity)
+    
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            f"/activities/{activity.id}/choose",
+            json={},
+            headers={"Authorization": f"Bearer {member_token}"}
+        )
+    
+    assert response.status_code == 409
+    data = response.json()
+    assert data["detail"]["code"] == "ACTIVITY_NOT_IN_SESSION"
+
+
+@pytest.mark.asyncio
+async def test_choose_activity_nonexistent_404(member_token, override_get_db):
+    """Test POST /activities/{id}/choose - Returns 404 for non-existent activity."""
+    fake_activity_id = str(uuid4())
+    
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            f"/activities/{fake_activity_id}/choose",
+            json={},
+            headers={"Authorization": f"Bearer {member_token}"}
+        )
+    
+    assert response.status_code == 404
+    data = response.json()
+    assert data["detail"]["code"] == "ACTIVITY_NOT_FOUND"

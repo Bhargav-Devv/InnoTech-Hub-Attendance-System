@@ -44,8 +44,10 @@ export function AdminActivityDetailPage() {
   const [confirmAction, setConfirmAction] = useState<'cancel' | 'archive' | null>(null)
   // const [showBulkAssignment, setShowBulkAssignment] = useState(false) // DEPRECATED: Bulk assignment not in API Contract
 
-  // All hooks must be called unconditionally at the top
-  const { data: activity, isLoading, error } = useActivity(activityId)
+  // Fetch activity details
+  const { data: activity, isLoading, error } = useActivity(activityId, {
+    refetchInterval: 30000, // Auto-refresh every 30 seconds for admin
+  })
   // const deleteMutation = useDeleteActivity() // REMOVED: Not in API Contract
   const publishMutation = usePublishActivity(activityId || '')
   const cancelMutation = useCancelActivity(activityId || '')

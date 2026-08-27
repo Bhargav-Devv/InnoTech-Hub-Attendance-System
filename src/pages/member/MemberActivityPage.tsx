@@ -3,10 +3,11 @@
  *
  * Displays published activities available for members to view and apply for.
  * Supports filtering, searching, and pagination.
+ * When accessed with ?session={id} query param, shows activities for that session only.
  */
 
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import {
   Search,
   Filter,
@@ -14,8 +15,12 @@ import {
   Loader2,
   ChevronLeft,
   ChevronRight,
+  ArrowLeft,
+  Check,
 } from 'lucide-react'
-import { useActivityList } from '@/hooks/use-activity-management'
+import { useActivityList, useSessionActivities, useChooseActivity } from '@/hooks/use-activity-management'
+import { useMemberAssignments } from '@/hooks/use-member-assignments'
+import { useEvent } from '@/hooks/use-events'
 import {
   getActivityStatusColor,
   getPriorityColor,
@@ -34,12 +39,26 @@ const ITEMS_PER_PAGE = 10
 
 export function MemberActivityPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const sessionId = searchParams.get('session')
+  
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<ActivityCategory | ''>('')
   const [priority, setPriority] = useState<ActivityPriority | ''>('')
   const [currentPage, setCurrentPage] = useState(0)
 
-  // Calculate filters
+  // Fetch session details if sessionId is provided
+  const { data: session } = useEvent(sessionId)
+
+  // Fetch member's assignments to check if already assigned
+  const { data: myAssignments } = useMemberAssignments()
+
+  // Use session-scoped query if sessionId exists, otherwise use general activity list
+  const sessionActivitiesQuery = useSessionActivities(sessionId ?? undefined, {
+    enabled: !!sessionId,
+  })
+
+  // Calculate filters for general activity list
   const filters = {
     skip: currentPage * ITEMS_PER_PAGE,
     limit: ITEMS_PER_PAGE,
@@ -49,13 +68,57 @@ export function MemberActivityPage() {
     ...(search && { search }),
   }
 
-  const { data: response, isLoading, error } = useActivityList(filters)
+  const generalActivitiesQuery = useActivityList(filters, { enabled: !sessionId })
+  
+  // Choose activity mutation
+  const chooseActivityMutation = useChooseActivity()
+
+  // Determine which query result to use
+  const isLoading = sessionId ? sessionActivitiesQuery.isLoading : generalActivitiesQuery.isLoading
+  const error = sessionId ? sessionActivitiesQuery.error : generalActivitiesQuery.error
+  
+  // Transform session activities to match the expected format
+  const activities = sessionId
+    ? (sessionActivitiesQuery.data ?? []).map((activity) => ({
+        id: activity.id,
+        title: activity.title,
+        category: activity.category,
+        priority: activity.priority,
+        status: activity.status,
+        event_id: activity.event_id,
+        event_title: activity.event_title,
+        created_by_name: activity.created_by_name,
+        created_date: activity.created_date,
+        due_date: activity.due_date,
+        assignment_count: activity.assignments?.length ?? 0,
+        progress_percent: undefined,
+      }))
+    : (generalActivitiesQuery.data?.items ?? [])
+
+  const total = sessionId ? activities.length : (generalActivitiesQuery.data?.total ?? 0)
+
+  async function handleChooseActivity(activityId: string) {
+    try {
+      await chooseActivityMutation.mutateAsync(activityId)
+      // Mutation hook handles cache invalidation
+    } catch (err) {
+      // Error is handled by the mutation hook
+    }
+  }
+
+  // Check if activity is already assigned to current member
+  const isAlreadyAssigned = (activityId: string): boolean => {
+    if (!myAssignments) return false
+    return myAssignments.some((assignment) => assignment.activity_id === activityId)
+  }
 
   if (error) {
     return (
       <div className="space-y-6">
         <div className="flex justify-between items-center">
-          <h1 className="text-3xl font-bold">Activities</h1>
+          <h1 className="text-3xl font-bold">
+            {sessionId ? 'Session Activities' : 'Activities'}
+          </h1>
         </div>
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
@@ -67,7 +130,7 @@ export function MemberActivityPage() {
     )
   }
 
-  const totalPages = response ? Math.ceil(response.total / ITEMS_PER_PAGE) : 0
+  const totalPages = total ? Math.ceil(total / ITEMS_PER_PAGE) : 0
   const hasNextPage = currentPage < totalPages - 1
   const hasPrevPage = currentPage > 0
 
@@ -76,102 +139,118 @@ export function MemberActivityPage() {
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold">Activities</h1>
+          {sessionId && (
+            <Link
+              to="/member/events"
+              className="inline-flex items-center text-sm text-blue-600 hover:underline mb-2"
+            >
+              <ArrowLeft className="h-4 w-4 mr-1" />
+              Back to Sessions
+            </Link>
+          )}
+          <h1 className="text-3xl font-bold">
+            {sessionId ? (session?.title ?? 'Session Activities') : 'Activities'}
+          </h1>
           <p className="text-gray-600 mt-1">
-            Browse and apply for volunteer activities
+            {sessionId
+              ? 'Choose an activity to participate in this session'
+              : 'Browse and apply for volunteer activities'}
           </p>
         </div>
       </div>
 
-      {/* Filters */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Filters</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            {/* Search */}
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium mb-2">Search</label>
-              <div className="relative">
-                <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
-                <Input
-                  placeholder="Search by title or description..."
-                  value={search}
+      {/* Filters - only show for general activity list, not for session-specific */}
+      {!sessionId && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Filters</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              {/* Search */}
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium mb-2">Search</label>
+                <div className="relative">
+                  <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                  <Input
+                    placeholder="Search by title or description..."
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value)
+                      setCurrentPage(0)
+                    }}
+                    className="pl-10"
+                  />
+                </div>
+              </div>
+
+              {/* Category */}
+              <div>
+                <label className="block text-sm font-medium mb-2">Category</label>
+                <select
+                  aria-label="Filter by category"
+                  value={category}
                   onChange={(e) => {
-                    setSearch(e.target.value)
+                    setCategory((e.target.value as ActivityCategory) || '')
                     setCurrentPage(0)
                   }}
-                  className="pl-10"
-                />
+                  className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="">All categories</option>
+                  <option value="training">Training</option>
+                  <option value="community_service">Community Service</option>
+                  <option value="event_support">Event Support</option>
+                  <option value="administrative">Administrative</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+
+              {/* Priority */}
+              <div>
+                <label className="block text-sm font-medium mb-2">Priority</label>
+                <select
+                  aria-label="Filter by priority"
+                  value={priority}
+                  onChange={(e) => {
+                    setPriority((e.target.value as ActivityPriority) || '')
+                    setCurrentPage(0)
+                  }}
+                  className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="">All priorities</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="urgent">Urgent</option>
+                </select>
               </div>
             </div>
-
-            {/* Category */}
-            <div>
-              <label className="block text-sm font-medium mb-2">Category</label>
-              <select
-                aria-label="Filter by category"
-                value={category}
-                onChange={(e) => {
-                  setCategory((e.target.value as ActivityCategory) || '')
-                  setCurrentPage(0)
-                }}
-                className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm"
-              >
-                <option value="">All categories</option>
-                <option value="training">Training</option>
-                <option value="community_service">Community Service</option>
-                <option value="event_support">Event Support</option>
-                <option value="administrative">Administrative</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
-
-            {/* Priority */}
-            <div>
-              <label className="block text-sm font-medium mb-2">Priority</label>
-              <select
-                aria-label="Filter by priority"
-                value={priority}
-                onChange={(e) => {
-                  setPriority((e.target.value as ActivityPriority) || '')
-                  setCurrentPage(0)
-                }}
-                className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm"
-              >
-                <option value="">All priorities</option>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-                <option value="urgent">Urgent</option>
-              </select>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Activities List */}
       {isLoading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
         </div>
-      ) : !response?.items || response.items.length === 0 ? (
+      ) : !activities || activities.length === 0 ? (
         <Card>
           <CardContent className="pt-6 text-center py-12">
             <Filter className="h-12 w-12 mx-auto text-gray-300 mb-3" />
             <p className="text-gray-600">
-              No activities found matching your criteria
+              {sessionId
+                ? 'No published activities available for this session yet'
+                : 'No activities found matching your criteria'}
             </p>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-4">
-          {response.items.map((activity) => (
+          {activities.map((activity) => (
             <Card
               key={activity.id}
-              className="hover:shadow-lg transition-shadow cursor-pointer"
-              onClick={() => navigate(`/member/activities/${activity.id}`)}
+              className="hover:shadow-lg transition-shadow"
             >
               <CardContent className="pt-6">
                 <div className="flex justify-between items-start gap-4">
@@ -194,7 +273,7 @@ export function MemberActivityPage() {
                       Created by {activity.created_by_name}
                     </p>
                   </div>
-                  <div className="text-right">
+                  <div className="flex flex-col gap-2 items-end">
                     {activity.due_date && (
                       <p className="text-sm font-medium text-gray-700">
                         Due: {formatActivityDate(activity.due_date)}
@@ -205,6 +284,48 @@ export function MemberActivityPage() {
                         {activity.assignment_count} assigned
                       </p>
                     )}
+                    {sessionId ? (
+                      isAlreadyAssigned(activity.id) ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled
+                          className="gap-2 bg-green-50 text-green-700 border-green-300"
+                        >
+                          <Check className="h-4 w-4" />
+                          Already Assigned
+                        </Button>
+                      ) : (
+                        <Button
+                          onClick={() => handleChooseActivity(activity.id)}
+                          disabled={chooseActivityMutation.isPending}
+                          loading={chooseActivityMutation.isPending}
+                          size="sm"
+                        >
+                          Choose Activity
+                        </Button>
+                      )
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          // ISSUE #1 FIX: Navigate using assignment_id, not activity_id
+                          // Find assignment for this activity
+                          const assignment = myAssignments?.find(a => a.activity_id === activity.id)
+                          if (assignment) {
+                            navigate(`/member/activities/${assignment.assignment_id}`)
+                          } else {
+                            // No assignment exists yet, just view activity info
+                            // For now, show error since activity-only view isn't implemented
+                            console.warn('No assignment found for activity:', activity.id)
+                          }
+                        }}
+                        disabled={!isAlreadyAssigned(activity.id)}
+                      >
+                        View Details
+                      </Button>
+                    )}
                   </div>
                 </div>
               </CardContent>
@@ -213,11 +334,11 @@ export function MemberActivityPage() {
         </div>
       )}
 
-      {/* Pagination */}
-      {totalPages > 1 && (
+      {/* Pagination - only for general activity list */}
+      {!sessionId && totalPages > 1 && (
         <div className="flex justify-between items-center">
           <p className="text-sm text-gray-600">
-            Page {currentPage + 1} of {totalPages} ({response?.total || 0} total)
+            Page {currentPage + 1} of {totalPages} ({total || 0} total)
           </p>
           <div className="flex gap-2">
             <Button

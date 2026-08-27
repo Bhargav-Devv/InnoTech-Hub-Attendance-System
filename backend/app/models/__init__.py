@@ -9,6 +9,8 @@ from app.models.progress_update import ProgressUpdate
 from app.models.evidence import Evidence
 from app.models.review import Review
 from app.models.activity_template import ActivityTemplate, ActivityTemplateItem
+from app.models.emergency_ticket import EmergencyTicket
+from app.models.activity_history import ActivityHistory
 
 __all__ = [
     "Base",
@@ -23,4 +25,6 @@ __all__ = [
     "Review",
     "ActivityTemplate",
     "ActivityTemplateItem",
+    "EmergencyTicket",
+    "ActivityHistory",
 ]

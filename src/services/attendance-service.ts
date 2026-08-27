@@ -8,7 +8,7 @@ import type { AttendanceHistoryResponse, CheckInResponse } from '@/types/attenda
 
 /**
  * Attendance API — per API_contract.md → Attendance / Check-in.
- * - POST /attendance/check-in: multipart (session_id, lat, lng, gps_accuracy_meters, photo file)
+ * - POST /attendance/check-in: multipart (session_id, latitude, longitude, gps_accuracy_meters, photo file)
  * - GET  /attendance/history: bare array of history items
  *
  * Emergency leave is handled by the Emergency Tickets module (ticket-service.ts),
@@ -20,7 +20,7 @@ import type { AttendanceHistoryResponse, CheckInResponse } from '@/types/attenda
  */
 export const attendanceService = {
   /**
-   * POST /attendance/check-in — multipart form: session_id, lat, lng,
+   * POST /attendance/check-in — multipart form: session_id, latitude, longitude,
    * gps_accuracy_meters, photo file. Returns the created attendance record.
    */
   async checkIn(
@@ -32,8 +32,8 @@ export const attendanceService = {
   ): Promise<CheckInResponse> {
     const formData = new FormData()
     formData.append('session_id', sessionId)
-    formData.append('lat', gpsLatitude.toString())
-    formData.append('lng', gpsLongitude.toString())
+    formData.append('latitude', gpsLatitude.toString())
+    formData.append('longitude', gpsLongitude.toString())
     formData.append('gps_accuracy_meters', gpsAccuracyMeters.toString())
     formData.append('photo', photoFile)
 

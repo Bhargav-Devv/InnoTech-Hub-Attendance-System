@@ -141,7 +141,7 @@ export function useActivityList(
  */
 export function useActivity(
   activityId: string | undefined,
-  options?: { enabled?: boolean },
+  options?: { enabled?: boolean; refetchInterval?: number },
 ) {
   return useQuery({
     queryKey: activityKeys.detail(activityId || ''),
@@ -149,6 +149,7 @@ export function useActivity(
     enabled: !!activityId && (options?.enabled !== false),
     staleTime: 30000,
     gcTime: 300000,
+    refetchInterval: options?.refetchInterval, // Allow admin pages to auto-refresh
   })
 }
 
@@ -425,6 +426,8 @@ export function useAssignVolunteer(activityId: string) {
       // Refetch assignments and activity detail
       queryClient.invalidateQueries({ queryKey: activityKeys.assignment(activityId) })
       queryClient.invalidateQueries({ queryKey: activityKeys.detail(activityId) })
+      // Invalidate activities list to update assignment counts
+      queryClient.invalidateQueries({ queryKey: activityKeys.lists() })
     },
     onError: (error) => {
       logger.error('Failed to assign volunteer:', normalizeApiError(error))
@@ -529,13 +532,16 @@ export function useSubmitActivity() {
         hours_completed?: number
       }
     }) => activityManagementService.submitActivity(assignmentId, payload),
-    onSuccess: (updatedAssignment) => {
-      // Invalidate member assignments
+    onSuccess: (data) => {
+      // ISSUE #2 FIX: Data now contains { assignment_id, status, submitted_at }
+      // Invalidate member assignments to refetch updated state
       queryClient.invalidateQueries({ queryKey: memberKeys.all })
       // Invalidate assignment detail
       queryClient.invalidateQueries({
-        queryKey: memberKeys.detail(updatedAssignment.id),
+        queryKey: memberKeys.detail(data.assignment_id),
       })
+      // Invalidate pending reviews so admin sees new submission
+      queryClient.invalidateQueries({ queryKey: ['pending-reviews'] })
     },
     onError: (error) => {
       logger.error('Failed to submit activity:', normalizeApiError(error))
@@ -609,7 +615,7 @@ export function useCreateActivityTemplate() {
     mutationFn: (payload: {
       name: string
       event_type: string
-      activities: Array<{ title: string; category: string; priority: string }>
+      items: Array<{ title: string; category: string; priority: string; display_order: number }>
     }) => activityManagementService.createTemplate(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: activityKeys.templatesList() })
@@ -788,7 +794,7 @@ export function useTemplateDetail(
 
 /**
  * Create a new activity template.
- * Per API Contract: body is { name, event_type, activities[] }.
+ * Per API Contract: body is { name, event_type, items[] }.
  */
 export function useCreateTemplate() {
   const queryClient = useQueryClient()
@@ -797,7 +803,7 @@ export function useCreateTemplate() {
     mutationFn: (payload: {
       name: string
       event_type: string
-      activities: Array<{ title: string; category: string; priority: string }>
+      items: Array<{ title: string; category: string; priority: string; display_order: number }>
     }) => activityManagementService.createTemplate(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: templateKeys.lists() })
@@ -959,4 +965,50 @@ export function useActivityXlsx() {
   })
 }
 
+// ============================================================================
+// SESSION-SCOPED ACTIVITY DISCOVERY HOOKS (NEW ENDPOINTS)
+// ============================================================================
+
+/**
+ * Fetch all activities linked to a session.
+ * GET /sessions/{sessionId}/activities
+ * Member role: returns only PUBLISHED activities
+ * Admin role: returns ALL activities (any status)
+ */
+export function useSessionActivities(
+  sessionId: string | undefined,
+  options?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: ['sessions', sessionId, 'activities'],
+    queryFn: () => activityManagementService.getSessionActivities(sessionId!),
+    enabled: !!sessionId && (options?.enabled !== false),
+    staleTime: 30000,
+    gcTime: 300000,
+  })
+}
+
+/**
+ * Member self-assigns to an activity (choose activity).
+ * POST /activities/{activityId}/choose
+ * Creates an ActivityAssignment with assigned_by = member_id.
+ */
+export function useChooseActivity() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (activityId: string) => activityManagementService.chooseActivity(activityId),
+    onSuccess: (newAssignment) => {
+      // Invalidate member assignments to show the new assignment
+      queryClient.invalidateQueries({ queryKey: memberKeys.all })
+      // Invalidate session activities to update counts
+      queryClient.invalidateQueries({ queryKey: ['sessions'] })
+      // Add to cache
+      queryClient.setQueryData(memberKeys.detail(newAssignment.id), newAssignment)
+    },
+    onError: (error) => {
+      logger.error('Failed to choose activity:', normalizeApiError(error))
+    },
+  })
+}
 

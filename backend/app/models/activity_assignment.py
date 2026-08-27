@@ -54,7 +54,7 @@ class ActivityAssignment(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     # Relationships
-    activity = relationship("Activity", foreign_keys=[activity_id])
+    activity = relationship("Activity", foreign_keys=[activity_id], back_populates="assignments")
     member = relationship("User", foreign_keys=[user_id])
     assigner = relationship("User", foreign_keys=[assigned_by])
     progress_updates = relationship("ProgressUpdate", back_populates="assignment", cascade="all, delete-orphan")

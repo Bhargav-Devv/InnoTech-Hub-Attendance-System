@@ -152,6 +152,44 @@ async def get_my_assignments(
     }
 
 
+@router.get(
+    "/assignments/{assignment_id}",
+    response_model=dict
+)
+async def get_assignment(
+    assignment_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Get a single assignment by ID.
+    
+    Member can view their own assignments.
+    Admin can view assignments for activities they created.
+    """
+    assignment = await activity_assignment_service.get_assignment(
+        assignment_id=assignment_id,
+        user_id=current_user.id,
+        user_role=current_user.role,
+        db=db
+    )
+    
+    return {
+        "success": True,
+        "message": "Assignment retrieved successfully.",
+        "data": {
+            "assignment_id": str(assignment.id),
+            "activity_id": str(assignment.activity_id),
+            "member_id": str(assignment.user_id),
+            "status": assignment.status.value,
+            "started_at": assignment.started_at.isoformat() if assignment.started_at else None,
+            "submitted_at": assignment.submitted_at.isoformat() if assignment.submitted_at else None,
+            "verified_at": assignment.verified_at.isoformat() if assignment.verified_at else None,
+            "assigned_at": assignment.created_at.isoformat()
+        }
+    }
+
+
 @router.delete(
     "/assignments/{assignment_id}",
     response_model=dict

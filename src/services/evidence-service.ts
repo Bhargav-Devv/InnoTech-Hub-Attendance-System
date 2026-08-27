@@ -92,23 +92,31 @@ export const evidenceService = {
    *
    * Maps the contract response `{ data: { photos: [...], videos: [...] } }`
    * into a flat Evidence[] array for consumption by gallery components.
+   * 
+   * Converts Windows backslashes in file paths to forward slashes for browser URLs.
    */
   async getEvidence(assignmentId: string): Promise<Evidence[]> {
     const { data } = await api.get<unknown>(`/assignments/${assignmentId}/evidence`)
+    
     const parsed = parseResponse(
       evidenceListResponseSchema,
       data,
       `GET /assignments/${assignmentId}/evidence`,
     )
 
+    // Helper to normalize file paths: convert backslashes to forward slashes
+    const normalizeUrl = (filePath: string): string => {
+      return filePath.replace(/\\/g, '/')
+    }
+
     const photos: Evidence[] = parsed.data.photos.map((p) => ({
       id: p.id,
       local_id: p.id,
       file_type: 'photo' as const,
-      file_name: p.url.split('/').pop() || p.id,
+      file_name: p.url.split(/[/\\]/).pop() || p.id,
       file_size: 0,
       mime_type: 'image/jpeg',
-      url: p.url,
+      url: `/storage/evidence/${normalizeUrl(p.url)}`,
       upload_status: 'succeeded' as const,
       created_at: p.captured_at,
       synchronized_at: p.captured_at,
@@ -118,10 +126,10 @@ export const evidenceService = {
       id: v.id,
       local_id: v.id,
       file_type: 'video' as const,
-      file_name: v.url.split('/').pop() || v.id,
+      file_name: v.url.split(/[/\\]/).pop() || v.id,
       file_size: 0,
       mime_type: 'video/mp4',
-      url: v.url,
+      url: `/storage/evidence/${normalizeUrl(v.url)}`,
       duration: v.duration_seconds,
       upload_status: 'succeeded' as const,
       created_at: v.captured_at,

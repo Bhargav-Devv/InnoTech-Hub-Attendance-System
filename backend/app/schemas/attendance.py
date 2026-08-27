@@ -20,6 +20,7 @@ class AttendanceCheckInResponse(BaseModel):
     id: UUID
     session_id: UUID
     check_in_time: datetime
+    distance_meters: float
     gps_accuracy_meters: float
     final_status: str
     flag_reason: Optional[str] = None

@@ -7,6 +7,7 @@ export function useEvents() {
   return useQuery<EventListResponse>({
     queryKey: ['events'],
     queryFn: () => eventService.listEvents(),
+    refetchInterval: 30000, // Refetch every 30 seconds for admin dashboard
   })
 }
 
@@ -16,5 +17,6 @@ export function useEvent(id: string | null) {
     queryKey: ['event', id],
     queryFn: () => (id ? eventService.getEvent(id) : Promise.reject(new Error('No ID'))),
     enabled: !!id,
+    refetchInterval: 15000, // Refetch every 15 seconds for real-time session monitoring
   })
 }

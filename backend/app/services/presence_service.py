@@ -52,10 +52,19 @@ async def submit_location_update(
     lng: float,
     accuracy: float,
     provider: str,
-    captured_at: Optional[datetime],
+    captured_at: Optional[str],
     db: AsyncSession
 ) -> dict:
     """Submit location update and determine status."""
+    
+    # Parse captured_at if provided
+    captured_datetime = None
+    if captured_at:
+        try:
+            captured_datetime = datetime.fromisoformat(captured_at.replace('Z', '+00:00'))
+        except (ValueError, AttributeError):
+            # If parsing fails, use current time
+            captured_datetime = datetime.utcnow()
     
     # Get attendance record and session
     result = await db.execute(
@@ -95,7 +104,7 @@ async def submit_location_update(
         lng=lng,
         accuracy=accuracy,
         provider=provider,
-        captured_at=captured_at,
+        captured_at=captured_datetime,
         inside_boundary=inside,
         status=status.value
     )
@@ -111,4 +120,36 @@ async def get_presence_timeline(attendance_id: UUID, db: AsyncSession) -> List[P
     result = await db.execute(
         select(PresenceEvent).where(PresenceEvent.attendance_id == attendance_id).order_by(PresenceEvent.recorded_at)
     )
+    return result.scalars().all()
+
+
+async def list_presence_events(
+    session_id: Optional[UUID],
+    member_id: Optional[UUID],
+    db: AsyncSession
+) -> List[PresenceEvent]:
+    """
+    List presence events with optional filters.
+    
+    Args:
+        session_id: Filter by session (event_id in frontend terminology)
+        member_id: Filter by member (volunteer_id in frontend terminology)
+        db: Database session
+        
+    Returns:
+        List of presence events
+    """
+    query = select(PresenceEvent)
+    
+    if session_id:
+        # Join through attendance records to filter by session
+        query = query.join(AttendanceRecord).where(AttendanceRecord.session_id == session_id)
+    
+    if member_id:
+        # Join through attendance records to filter by member
+        query = query.join(AttendanceRecord).where(AttendanceRecord.member_id == member_id)
+    
+    query = query.order_by(PresenceEvent.recorded_at.desc())
+    
+    result = await db.execute(query)
     return result.scalars().all()

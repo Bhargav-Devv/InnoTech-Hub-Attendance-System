@@ -141,7 +141,7 @@ export function EventDetailPage() {
       </div>
 
       {/* Boundary — full visualisation, not just the type name */}
-      <BoundaryPreview boundary={event.boundary} boundaryType={event.boundary_type} />
+      <BoundaryPreview boundary={event.geojson} boundaryType={event.boundary_type} />
 
       {/* Attendance summary */}
       <AttendanceSummary event={event} />

@@ -2,15 +2,42 @@
 
 from uuid import UUID
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
 
 from app.models.session import Session, SessionStatus
+from app.models.attendance import AttendanceRecord
 from app.models.user import User
 from app.schemas.session import SessionCreate
 from app.services import boundary_service
+
+
+def compute_session_status(session: Session) -> SessionStatus:
+    """
+    Compute the current status of a session based on current time.
+    
+    Args:
+        session: Session object
+        
+    Returns:
+        Computed status (SCHEDULED, OPEN, or CLOSED)
+    """
+    now = datetime.now(timezone.utc)
+    
+    # If manually closed, respect that
+    if session.status == SessionStatus.CLOSED:
+        return SessionStatus.CLOSED
+    
+    # Compute based on time
+    if now < session.start_time:
+        return SessionStatus.SCHEDULED
+    elif now >= session.start_time and now < session.end_time:
+        return SessionStatus.OPEN
+    else:
+        return SessionStatus.CLOSED
 
 
 async def create_session(data: SessionCreate, admin_id: UUID, db: AsyncSession) -> Session:
@@ -26,15 +53,15 @@ async def create_session(data: SessionCreate, admin_id: UUID, db: AsyncSession) 
         Created session
     """
     # Validate and convert boundary
+    # Note: data.boundary is already a dict or list (not a Pydantic model) when Union[Dict, List] is used
     if data.boundary_type == "GEOJSON":
-        # Validate GeoJSON
-        boundary_dict = data.boundary.dict() if hasattr(data.boundary, 'dict') else data.boundary
-        boundary_service.validate_geojson(boundary_dict)
-        geojson = boundary_dict
+        # Validate GeoJSON - data.boundary is already a dict
+        geojson = data.boundary
+        boundary_service.validate_geojson(geojson)
         captured_points = None
     elif data.boundary_type == "CAPTURED_POINTS":
-        # Validate captured points
-        points = [p.dict() if hasattr(p, 'dict') else p for p in data.boundary]
+        # Validate captured points - data.boundary is already a list
+        points = data.boundary
         boundary_service.validate_captured_points(points)
         # Convert to GeoJSON for storage
         geojson = boundary_service.convert_captured_points_to_geojson(points)
@@ -75,32 +102,53 @@ async def create_session(data: SessionCreate, admin_id: UUID, db: AsyncSession) 
 
 async def get_sessions(user: User, db: AsyncSession) -> List[Session]:
     """
-    Get sessions based on user role.
+    Get sessions based on user role with computed status.
     
     Args:
         user: Current user
         db: Database session
         
     Returns:
-        List of sessions
+        List of sessions with updated status
     """
     if user.role.value == "admin":
         # Admin sees all their sessions
         result = await db.execute(
             select(Session).where(Session.created_by == user.id).order_by(Session.created_at.desc())
         )
+        sessions = result.scalars().all()
     else:
-        # Member sees only open sessions
+        # Member sees all sessions (we'll filter by computed status below)
         result = await db.execute(
-            select(Session).where(Session.status == SessionStatus.OPEN).order_by(Session.start_time)
+            select(Session).order_by(Session.start_time)
         )
+        sessions = result.scalars().all()
     
-    return result.scalars().all()
+    # Update session status based on current time
+    sessions_to_return = []
+    for session in sessions:
+        computed_status = compute_session_status(session)
+        
+        # Update in database if status changed
+        if session.status != computed_status:
+            session.status = computed_status
+            db.add(session)
+        
+        # For members, only include OPEN sessions
+        if user.role.value == "admin":
+            sessions_to_return.append(session)
+        elif computed_status == SessionStatus.OPEN:
+            sessions_to_return.append(session)
+    
+    # Commit all status updates
+    await db.commit()
+    
+    return sessions_to_return
 
 
 async def get_session(session_id: UUID, user: User, db: AsyncSession) -> Session:
     """
-    Get session detail.
+    Get session detail with computed status and eagerly loaded attendance records.
     
     Args:
         session_id: Session ID
@@ -108,10 +156,14 @@ async def get_session(session_id: UUID, user: User, db: AsyncSession) -> Session
         db: Database session
         
     Returns:
-        Session with attendance records
+        Session with attendance records and member details
     """
     result = await db.execute(
-        select(Session).where(Session.id == session_id)
+        select(Session)
+        .where(Session.id == session_id)
+        .options(
+            selectinload(Session.attendance_records).selectinload(AttendanceRecord.member)
+        )
     )
     session = result.scalar_one_or_none()
     
@@ -127,6 +179,13 @@ async def get_session(session_id: UUID, user: User, db: AsyncSession) -> Session
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "NOT_FOUND", "message": "Session not found or not owned by this admin"}
         )
+    
+    # Compute and update status
+    computed_status = compute_session_status(session)
+    if session.status != computed_status:
+        session.status = computed_status
+        await db.commit()
+        await db.refresh(session)
     
     return session
 

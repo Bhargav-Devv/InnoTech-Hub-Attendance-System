@@ -152,7 +152,7 @@ export function TemplateCreateForm({ onSuccess }: TemplateCreateFormProps) {
       const payload = {
         name: formData.name.trim(),
         event_type: formData.category || 'General',
-        activities: [] as Array<{ title: string; category: string; priority: string }>,
+        items: [] as Array<{ title: string; category: string; priority: string; display_order: number }>,
       }
 
       const result = await mutation.mutateAsync(payload)

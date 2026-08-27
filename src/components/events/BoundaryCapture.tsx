@@ -3,8 +3,8 @@
  * Supports both manual coordinate entry and GPS capture
  */
 
-import { useState, useEffect } from 'react'
-import { MapContainer, TileLayer, Polygon, Marker, Popup, useMap, Circle } from 'react-leaflet'
+import { useState, useEffect, useMemo } from 'react'
+import { MapContainer, TileLayer, Polygon, Marker, Popup, useMap } from 'react-leaflet'
 import { AlertCircle, MapPin, Navigation, Plus, Trash2, Check, Loader2 } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
@@ -51,13 +51,17 @@ type CaptureMethod = 'manual' | 'gps'
 // Component to auto-fit map bounds when corners change
 function MapBoundsUpdater({ corners }: { corners: Corner[] }) {
   const map = useMap()
+  
+  // Memoize the stringified corners to prevent unnecessary fitBounds calls
+  const cornersKey = useMemo(() => JSON.stringify(corners), [corners])
 
   useEffect(() => {
     if (corners.length > 0) {
       const bounds = L.latLngBounds(corners.map((c) => [c.lat, c.lng]))
       map.fitBounds(bounds, { padding: [50, 50] })
     }
-  }, [corners, map])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cornersKey, map])
 
   return null
 }
@@ -80,7 +84,9 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
           const parsedObj = parsed as Record<string, unknown>
           if (parsedObj.type === 'Polygon') {
             const parsedCorners = geoJSONToCorners(parsed as GeoJSONPolygon)
-            setCorners(parsedCorners)
+            // Add IDs to parsed corners
+            const cornersWithIds = parsedCorners.map((c, idx) => ({ ...c, id: `corner-init-${idx}` }))
+            setCorners(cornersWithIds)
             return
           }
         }
@@ -88,11 +94,12 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
         // If it's an array of captured points (our CAPTURED_POINTS format)
         if (Array.isArray(parsed)) {
           const pts = parsed
-            .map((p: unknown) => {
+            .map((p: unknown, idx: number) => {
               if (!p) return null
               if (typeof p === 'object' && p !== null && 'lat' in p && 'lng' in p) {
                 const point = p as Record<string, unknown>
                 return {
+                  id: `corner-init-${idx}`,
                   lat: Number(point.lat),
                   lng: Number(point.lng),
                   accuracy: point.accuracy === undefined ? undefined : Number(point.accuracy),
@@ -103,6 +110,7 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
               if (Array.isArray(p) && p.length >= 2) {
                 // assume [lat, lng]
                 return {
+                  id: `corner-init-${idx}`,
                   lat: Number(p[0]),
                   lng: Number(p[1]),
                   status: 'captured' as const,
@@ -111,6 +119,7 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
               return null
             })
             .filter((item): item is {
+              id: string
               lat: number
               lng: number
               accuracy?: number
@@ -126,14 +135,14 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
           const parsedObj = parsed as Record<string, unknown>
           if (Array.isArray(parsedObj.points)) {
             const pts = parsedObj.points
-              .map((p: unknown) => {
+              .map((p: unknown, idx: number) => {
                 if (p && typeof p === 'object' && p !== null && 'lat' in p && 'lng' in p) {
                   const point = p as Record<string, unknown>
-                  return { lat: Number(point.lat), lng: Number(point.lng), status: 'captured' as const }
+                  return { id: `corner-init-${idx}`, lat: Number(point.lat), lng: Number(point.lng), status: 'captured' as const }
                 }
                 return null
               })
-              .filter((item): item is { lat: number; lng: number; status: 'captured' } => item !== null)
+              .filter((item): item is { id: string; lat: number; lng: number; status: 'captured' } => item !== null)
             if (pts.length > 0) setCorners(pts)
             return
           }
@@ -145,15 +154,46 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
     }
   }, [initialBoundary])
 
+  // Validate the current polygon and apply reordering if needed
+  // Use useMemo to prevent infinite re-renders
+  const validation = useMemo(
+    () => {
+      if (corners.length < 3) return null
+      const result = validatePolygon(corners)
+      return result
+    },
+    [corners]
+  )
+  
+  // Memoize polygon positions to prevent unnecessary Polygon re-renders
+  // Use reordered points if validation returned them, otherwise use original order
+  const normalizedCorners = useMemo(() => {
+    if (validation && validation.valid && validation.reordered) {
+      return validation.reordered
+    }
+    return corners
+  }, [corners, validation])
+  
+  // Calculate area from normalized corners (reordered if needed for valid polygon)
+  const area = normalizedCorners.length >= 3 ? calculatePolygonArea(normalizedCorners) : 0
+
+  const polygonPositions = useMemo(
+    () => normalizedCorners.map((c) => [c.lat, c.lng] as [number, number]),
+    [normalizedCorners]
+  )
+
   // Update parent whenever corners change
+  // Use normalized corners (reordered if needed) for form submission
   useEffect(() => {
-    if (corners.length >= 3) {
+    if (normalizedCorners.length >= 3) {
       try {
         if (boundaryType === 'CAPTURED_POINTS') {
           // Emit raw captured points array
-          onChange(JSON.stringify(corners))
+          onChange(JSON.stringify(normalizedCorners))
         } else {
-          const geoJson = cornersToGeoJSON(corners)
+          // For GEOJSON, emit the actual GeoJSON object (NOT a JSON string)
+          // The parent form will handle stringification if needed
+          const geoJson = cornersToGeoJSON(normalizedCorners)
           onChange(JSON.stringify(geoJson))
         }
       } catch (err) {
@@ -162,7 +202,7 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
     } else if (corners.length === 0) {
       onChange('')
     }
-  }, [corners, onChange, boundaryType])
+  }, [normalizedCorners, corners.length, onChange, boundaryType])
 
   const handleCaptureGPS = async (cornerIndex: number) => {
     setIsCapturing(true)
@@ -186,6 +226,7 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
       }
 
       const newCorner: Corner = {
+        id: `corner-${Date.now()}-${Math.random()}`,
         lat: pos.latitude,
         lng: pos.longitude,
         accuracy: pos.accuracy ?? undefined,
@@ -215,7 +256,7 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
   }
 
   const handleAddCorner = () => {
-    setCorners((prev) => [...prev, { lat: 0, lng: 0 }])
+    setCorners((prev) => [...prev, { lat: 0, lng: 0, id: `corner-${Date.now()}-${Math.random()}` }])
   }
 
   const handleRemoveCorner = (index: number) => {
@@ -226,7 +267,11 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
     const numValue = parseFloat(value)
     setCorners((prev) => {
       const updated = [...prev]
-      updated[index] = { ...updated[index], [field]: isNaN(numValue) ? 0 : numValue }
+      // Preserve the corner's identity and only update the specific field
+      updated[index] = { 
+        ...updated[index], 
+        [field]: isNaN(numValue) ? 0 : numValue 
+      }
       return updated
     })
   }
@@ -240,16 +285,14 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
   useEffect(() => {
     if (method === 'gps') {
       geo.startWatching()
-      return () => geo.stopWatching()
+      return () => {
+        geo.stopWatching()
+      }
     }
     // stop any existing watch if switching to manual
     geo.stopWatching()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [method])
-
-  // Validate the current polygon
-  const validation = corners.length >= 3 ? validatePolygon(corners) : null
-  const area = corners.length >= 3 ? calculatePolygonArea(corners) : 0
 
   // Default map center
   const defaultCenter: [number, number] = [12.9716, 77.5946] // Bangalore
@@ -299,7 +342,7 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
       {/* Corner Entry */}
       <div className="space-y-3">
         {corners.map((corner, index) => (
-          <Card key={index}>
+          <Card key={corner.id || `corner-${index}`}>
             <CardContent className="pt-4">
               <div className="flex items-start gap-3">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
@@ -456,7 +499,7 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
 
-              <MapBoundsUpdater corners={corners} />
+              <MapBoundsUpdater corners={normalizedCorners} />
 
               {/* Draw markers for each corner */}
               {corners.map((corner, index) => (
@@ -477,7 +520,7 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
               {/* Draw polygon if we have at least 3 corners */}
               {corners.length >= 3 && (
                 <Polygon
-                  positions={corners.map((c) => [c.lat, c.lng])}
+                  positions={polygonPositions}
                   pathOptions={{
                     color: validation?.valid ? '#3b82f6' : '#ef4444',
                     fillColor: validation?.valid ? '#3b82f6' : '#ef4444',
@@ -502,7 +545,6 @@ export function BoundaryCapture({ initialBoundary, onChange, disabled = false, b
                       </div>
                     </Popup>
                   </Marker>
-                  {geo.accuracy && <Circle center={[geo.latitude, geo.longitude]} radius={Math.max(5, geo.accuracy)} pathOptions={{ color: '#3b82f6', fillOpacity: 0.08 }} />}
                 </>
               )}
             </MapContainer>

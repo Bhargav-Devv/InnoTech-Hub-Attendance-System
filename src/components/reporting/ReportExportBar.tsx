@@ -23,6 +23,8 @@ export interface ReportExportBarProps {
   /** Disable when the underlying report cannot be exported (e.g. no event chosen). */
   disabled?: boolean
   disabledReason?: string
+  /** ISSUE #3 FIX: Optional event ID for attendance reports */
+  eventId?: string
 }
 
 /**
@@ -38,11 +40,13 @@ export function ReportExportBar({
   filenameStem,
   disabled = false,
   disabledReason,
+  eventId,
 }: ReportExportBarProps) {
   const [format, setFormat] = useState<ReportFormat>('CSV')
   const { exportReport, isExporting, isSuccess, errorMessage, lastFormat, reset } = useReportExport(
     reportType,
     filenameStem,
+    eventId,
   )
 
   // A confirmation from a previous export is stale once the user changes format.

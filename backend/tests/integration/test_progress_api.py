@@ -277,5 +277,5 @@ async def test_get_assignment_details(test_db, test_assignment, member_token, ov
         data = response.json()
         assert data["success"] is True
         assert data["data"]["assignment_id"] == str(test_assignment.id)
-        assert data["data"]["activity"]["title"] == "Test Activity"
+        assert data["data"]["activity_id"] == str(test_assignment.activity_id)
         assert data["data"]["status"] == "ASSIGNED"

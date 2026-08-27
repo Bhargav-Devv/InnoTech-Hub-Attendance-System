@@ -117,7 +117,7 @@ export function mapStatusToMessage(status: string): string {
 
 /** Display name for a participant, falling back to a short id. */
 function participantName(event: ContractPresenceEvent): string {
-  return event.user_name ?? `Participant ${event.attendance_id.slice(0, 8)}`
+  return event.user_name ?? `Participant ${event.id?.slice(0, 8) ?? 'Unknown'}`
 }
 
 /**
@@ -131,11 +131,23 @@ export function latestEventPerParticipant(
   const latest = new Map<string, ContractPresenceEvent>()
   for (const event of events) {
     const existing = latest.get(event.attendance_id)
-    if (!existing || new Date(eventTime(event)) >= new Date(eventTime(existing))) {
+    const eventTimestamp = eventTime(event)
+    const existingTimestamp = existing ? eventTime(existing) : ''
+    
+    // Skip events with invalid timestamps
+    if (!eventTimestamp || !isValidTimestamp(eventTimestamp)) continue
+    
+    if (!existing || new Date(eventTimestamp) >= new Date(existingTimestamp)) {
       latest.set(event.attendance_id, event)
     }
   }
   return latest
+}
+
+/** Validate that a timestamp string is valid */
+function isValidTimestamp(timestamp: string): boolean {
+  const date = new Date(timestamp)
+  return date instanceof Date && !isNaN(date.getTime())
 }
 
 /** How long since this participant last reported, in seconds. */
@@ -170,7 +182,19 @@ export function toParticipantPresence(
   const now = options.now ?? new Date()
   const staleAfter = options.staleAfterSeconds ?? DEFAULT_STALE_AFTER_SECONDS
   const lastSeen = eventTime(event)
-  const age = lastSeen ? secondsSince(lastSeen, now) : 0
+  
+  // Calculate age in seconds, ensuring valid timestamp handling
+  let age = 0
+  if (lastSeen) {
+    const lastSeenDate = new Date(lastSeen)
+    const nowDate = new Date(now)
+    
+    // Validate both timestamps
+    if (isValidTimestamp(lastSeen) && !isNaN(nowDate.getTime())) {
+      age = Math.max(0, Math.floor((nowDate.getTime() - lastSeenDate.getTime()) / 1000))
+    }
+  }
+  
   const state = mapStatusToPresenceState(event.status)
 
   // Warnings escalate with silence, but only while the person is supposed to

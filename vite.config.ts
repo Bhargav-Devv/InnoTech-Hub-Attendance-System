@@ -25,9 +25,11 @@ export function buildCsp(apiBaseUrl: string, isDev: boolean): string {
 
   const directives: Record<string, string> = {
     'default-src': "'self'",
-    // No 'unsafe-inline'/'unsafe-eval' for scripts: those re-open the very XSS
-    // hole this policy exists to close.
-    'script-src': "'self'",
+    // 'wasm-unsafe-eval' allows WebAssembly compilation without enabling
+    // unrestricted JavaScript eval. Required for MediaPipe Tasks Vision face
+    // detection. More secure than 'unsafe-eval' which would allow arbitrary
+    // string-to-code compilation.
+    'script-src': "'self' 'wasm-unsafe-eval'",
     // Inline styles are required by the runtime style injection Tailwind uses.
     // Style-based exfiltration is far weaker than script execution, so this is
     // a deliberate, bounded relaxation.

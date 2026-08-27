@@ -41,3 +41,4 @@ class ActivityRead(BaseModel):
     archived_at: Optional[datetime]
     created_at: datetime
     updated_at: datetime
+    assignment_count: int = 0  # Count of assignments for this activity

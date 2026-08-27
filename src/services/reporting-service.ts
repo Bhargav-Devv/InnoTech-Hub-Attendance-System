@@ -43,10 +43,14 @@ export const reportingService = {
     return data.data
   },
 
-  /** GET /reports/export?report=&format= → synchronous CSV/XLSX file. */
-  async export(report: ReportType, format: ReportFormat): Promise<Blob> {
+  /** GET /reports/export?report=&format=&event_id= → synchronous CSV/XLSX file. */
+  async export(report: ReportType, format: ReportFormat, eventId?: string): Promise<Blob> {
+    const params: Record<string, string> = { report, format }
+    if (eventId) {
+      params.event_id = eventId
+    }
     const { data } = await api.get('/reports/export', {
-      params: { report, format },
+      params,
       responseType: 'blob',
     })
     return data as Blob

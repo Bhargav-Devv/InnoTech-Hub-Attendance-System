@@ -31,6 +31,7 @@ class AttendanceRecord(Base):
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     gps_accuracy_meters = Column(Float, nullable=False)
+    distance_meters = Column(Float, nullable=False)
     photo_path = Column(String(500), nullable=False)
     
     # Check-out data (Phase 2)
@@ -54,6 +55,7 @@ class AttendanceRecord(Base):
     session = relationship("Session", back_populates="attendance_records")
     member = relationship("User", back_populates="attendance_records", foreign_keys=[member_id])
     presence_events = relationship("PresenceEvent", back_populates="attendance_record", cascade="all, delete-orphan")
+    emergency_tickets = relationship("EmergencyTicket", back_populates="attendance", cascade="all, delete-orphan")
     
     # Constraints
     __table_args__ = (

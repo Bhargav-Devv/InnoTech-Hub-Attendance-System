@@ -25,7 +25,7 @@ import {
   Play,
 } from 'lucide-react'
 import { useActivity } from '@/hooks/use-activity-management'
-import { useMemberAssignments } from '@/hooks/use-member-assignments'
+import { useMemberAssignment } from '@/hooks/use-member-assignments'
 // Accept/Decline hooks DEPRECATED: Not in API Contract
 // import {
 //   useAcceptAssignment,
@@ -58,7 +58,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 
 export function MemberActivityDetailPage() {
-  const { id: activityId } = useParams<{ id: string }>()
+  const { id: assignmentId } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { toast } = useToast()
   // const [showConfirm, setShowConfirm] = useState<'accept' | 'decline' | null>(null) // DEPRECATED: Accept/decline not in API Contract
@@ -67,40 +67,39 @@ export function MemberActivityDetailPage() {
   const [progressTitle, setProgressTitle] = useState('')
   const [progressDescription, setProgressDescription] = useState('')
 
-  // Fetch activity details
+  // ISSUE #1 FIX: Fetch assignment first to get activity_id
+  const { data: memberAssignment, isLoading: assignmentLoading, error: assignmentError } = 
+    useMemberAssignment(assignmentId)
+
+  // Extract activity ID from assignment
+  const activityId = memberAssignment?.activity_id
+
+  // Fetch activity details using activity_id from assignment
   const { data: activity, isLoading: activityLoading, error: activityError } =
-    useActivity(activityId)
-
-  // Fetch member's assignments to find if they're assigned to this activity
-  const { data: assignments } = useMemberAssignments()
-
-  // Find the member's assignment to this activity (if any)
-  const memberAssignment = assignments?.find(
-    (a) => a.activity_id === activityId,
-  )
+    useActivity(activityId, { enabled: !!activityId })
 
   // Mutations - Accept/decline DEPRECATED: Not in API Contract
-  // const acceptMutation = useAcceptAssignment(memberAssignment?.assignment_id || '')
-  // const declineMutation = useDeclineAssignment(memberAssignment?.assignment_id || '')
-  const startActivityMutation = useStartActivity(memberAssignment?.assignment_id || '')
-  const submitProgressMutation = useAddProgressUpdate(memberAssignment?.assignment_id || '')
+  // const acceptMutation = useAcceptAssignment(memberAssignment?.id || '')
+  // const declineMutation = useDeclineAssignment(memberAssignment?.id || '')
+  const startActivityMutation = useStartActivity(memberAssignment?.id || '')
+  const submitProgressMutation = useAddProgressUpdate(memberAssignment?.id || '')
 
   // Progress hooks
-  const { data: progressTimeline, isLoading: progressLoading } = useAssignmentProgress(memberAssignment?.assignment_id || '')
+  const { data: progressTimeline, isLoading: progressLoading } = useAssignmentProgress(memberAssignment?.id || '')
 
   // Evidence hooks — scoped to the member's assignment, not the activity
   const { data: evidence, isLoading: evidenceLoading, error: evidenceError } =
-    useEvidenceGalleryQuery(memberAssignment?.assignment_id)
+    useEvidenceGalleryQuery(memberAssignment?.id)
 
-  if (!activityId) {
+  if (!assignmentId) {
     return (
       <div className="text-center py-12">
-        <p className="text-red-600">Activity ID not found</p>
+        <p className="text-red-600">Assignment ID not found</p>
       </div>
     )
   }
 
-  if (activityLoading) {
+  if (assignmentLoading || activityLoading) {
     return (
       <div className="space-y-6">
         {[...Array(3)].map((_, i) => (
@@ -108,6 +107,27 @@ export function MemberActivityDetailPage() {
             <CardContent className="h-32" />
           </Card>
         ))}
+      </div>
+    )
+  }
+
+  if (assignmentError || !memberAssignment) {
+    return (
+      <div className="space-y-6">
+        <Button
+          variant="ghost"
+          onClick={() => navigate('/member/activities')}
+          className="mb-4"
+        >
+          <ArrowLeft className="h-4 w-4 mr-2" />
+          Back to Activities
+        </Button>
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            Failed to load assignment. Please try again.
+          </AlertDescription>
+        </Alert>
       </div>
     )
   }
@@ -197,7 +217,7 @@ export function MemberActivityDetailPage() {
   }
 
   const handleSubmitProgress = async () => {
-    if (!activityId || !progressTitle.trim() || !progressDescription.trim()) return
+    if (!assignmentId || !progressTitle.trim() || !progressDescription.trim()) return
     try {
       await submitProgressMutation.mutateAsync({
         title: progressTitle,
@@ -329,11 +349,11 @@ export function MemberActivityDetailPage() {
               </Badge>
             </div>
 
-            {memberAssignment.due_time && (
+            {memberAssignment.due_date && (
               <div>
                 <p className="text-sm text-gray-600 mb-1">Due Date</p>
                 <p className="font-semibold">
-                  {formatActivityDate(memberAssignment.due_time)}
+                  {formatActivityDate(memberAssignment.due_date)}
                 </p>
               </div>
             )}
@@ -348,7 +368,19 @@ export function MemberActivityDetailPage() {
               </Alert>
             )}
 
-            {/* Start Activity Button — only ASSIGNED assignments may be started per contract */}
+            {/* IN_PROGRESS: assignment is already started */}
+            {memberAssignment.status === 'IN_PROGRESS' && (
+              <Alert>
+                <CheckCircle className="h-4 w-4 text-blue-600" />
+                <AlertDescription className="text-blue-700">
+                  ✓ You are currently working on this activity. Add progress updates and evidence below.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {/* Start Activity Button — only ASSIGNED assignments show Start button */}
+            {/* IN_PROGRESS assignments are already started - show progress/evidence UI instead */}
+            {/* ISSUE #2 FIX: Only show Start button when status is exactly ASSIGNED, not IN_PROGRESS */}
             {memberAssignment.status === 'ASSIGNED' && (
               <div className="flex gap-3 pt-4 border-t">
                 {showStartConfirm ? (
@@ -496,8 +528,8 @@ export function MemberActivityDetailPage() {
           {/* Offline / pending-evidence synchronization. Renders only when
               there is something to report (offline, pending, syncing, lost). */}
           <EvidenceSyncStatus
-            assignmentId={memberAssignment.assignment_id}
-            onRecapture={() => navigate(`/member/assignments/${memberAssignment.assignment_id}/evidence`)}
+            assignmentId={memberAssignment.id}
+            onRecapture={() => navigate(`/member/assignments/${memberAssignment.id}/evidence`)}
             className="mt-6"
           />
 
@@ -508,7 +540,7 @@ export function MemberActivityDetailPage() {
               <div className="flex gap-2">
                 {memberAssignment.status === 'IN_PROGRESS' && (
                   <Button
-                    onClick={() => navigate(`/member/activities/${memberAssignment.assignment_id}/submit`)}
+                    onClick={() => navigate(`/member/activities/${assignmentId}/submit`)}
                     size="sm"
                     className="bg-green-600 hover:bg-green-700"
                   >
@@ -519,7 +551,7 @@ export function MemberActivityDetailPage() {
                 {(memberAssignment.status === 'IN_PROGRESS' ||
                   memberAssignment.status === 'NEEDS_CHANGES') && (
                   <Button
-                    onClick={() => navigate(`/member/assignments/${memberAssignment.assignment_id}/evidence`)}
+                    onClick={() => navigate(`/member/assignments/${memberAssignment.id}/evidence`)}
                     size="sm"
                     className="bg-blue-600 hover:bg-blue-700"
                   >
@@ -555,7 +587,7 @@ export function MemberActivityDetailPage() {
                 </div>
                 {memberAssignment.status === 'NEEDS_CHANGES' && (
                   <Button
-                    onClick={() => navigate(`/member/activities/${memberAssignment.assignment_id}/submit`)}
+                    onClick={() => navigate(`/member/activities/${assignmentId}/submit`)}
                     className="w-full bg-orange-600 hover:bg-orange-700"
                   >
                     Resubmit with Changes

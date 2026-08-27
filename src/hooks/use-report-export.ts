@@ -33,9 +33,11 @@ export function useReportExport(
   reportType: ReportType,
   /** Human filename stem, e.g. the event name or "all-events". */
   filenameStem: string,
+  /** ISSUE #3 FIX: Optional event ID for attendance reports */
+  eventId?: string,
 ): UseReportExportResult {
   const mutation = useMutation<Blob, unknown, ReportFormat>({
-    mutationFn: (format) => reportingService.export(reportType, format),
+    mutationFn: (format) => reportingService.export(reportType, format, eventId),
     onSuccess: (blob, format) => {
       const extension = format.toLowerCase() as 'csv' | 'xlsx'
       downloadBlob(blob, buildExportFilename(`${filenameStem}-${reportType.toLowerCase()}`, extension))

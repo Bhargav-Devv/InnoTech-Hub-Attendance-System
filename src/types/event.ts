@@ -34,13 +34,19 @@ export interface EventSummary {
   end_time: string // ISO 8601
 }
 
-/** Full event configuration (POST /sessions response; base of the detail view). */
+/** Full event configuration (POST /sessions response; base of the detail view). 
+ * 
+ * Note: The request uses `boundary`, but the response always returns `geojson`
+ * (the normalized storage format) and optionally `captured_points` (when 
+ * boundary_type was CAPTURED_POINTS).
+ */
 export interface Event extends EventSummary {
   purpose?: string
   date: string
   grace_period_minutes: number
   boundary_type: BoundaryType
-  boundary: EventBoundary
+  geojson: EventBoundary // Backend always returns geojson (normalized)
+  captured_points?: unknown // Backend returns captured_points when boundary_type was CAPTURED_POINTS
   gps_update_interval: number
   outside_grace_period: number
   auto_timeout_minutes: number

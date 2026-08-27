@@ -59,6 +59,7 @@ class Activity(Base):
     session = relationship("Session", back_populates="activities", foreign_keys=[session_id])
     creator = relationship("User", foreign_keys=[created_by])
     canceller = relationship("User", foreign_keys=[cancelled_by])
+    assignments = relationship("ActivityAssignment", foreign_keys="[ActivityAssignment.activity_id]", back_populates="activity")
     
     def __repr__(self):
         return f"<Activity(id={self.id}, title={self.title}, status={self.status})>"

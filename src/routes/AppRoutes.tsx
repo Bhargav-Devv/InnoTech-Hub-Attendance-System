@@ -47,6 +47,7 @@ const MemberActivityDashboardPage = lazy(() => import('@/pages/member/MemberActi
 const MemberAssignmentDetailPage = lazy(() => import('@/pages/member/MemberAssignmentDetailPage').then(m => ({ default: m.MemberAssignmentDetailPage })))
 const MemberActivitiesPage = lazy(() => import('@/pages/member/MemberActivitiesPage').then(m => ({ default: m.MemberActivitiesPage })))
 const MemberActivityHistoryPage = lazy(() => import('@/pages/member/MemberActivityHistoryPage').then(m => ({ default: m.MemberActivityHistoryPage })))
+const MemberEmergencyRequestPage = lazy(() => import('@/pages/member/MemberEmergencyRequestPage').then(m => ({ default: m.MemberEmergencyRequestPage })))
 const EvidenceCapture = lazy(() => import('@/pages/member/evidence/EvidenceCapture').then(m => ({ default: m.EvidenceCapture })))
 const MemberActivitySubmitPage = lazy(() => import('@/pages/member/MemberActivitySubmitPage').then(m => ({ default: m.MemberActivitySubmitPage })))
 
@@ -121,6 +122,7 @@ export function AppRoutes() {
               <Route path="/member/events" element={<MemberEventsPage />} />
               <Route path="/member/check-in/:eventId" element={<MemberCheckInPage />} />
               <Route path="/member/attendance" element={<MemberAttendanceHistoryPage />} />
+              <Route path="/member/emergency-request" element={<MemberEmergencyRequestPage />} />
               <Route path="/member/activities" element={<MemberActivityPage />} />
               <Route path="/member/my-activities" element={<MemberActivitiesPage />} />
               <Route path="/member/activities/:id" element={<MemberActivityDetailPage />} />

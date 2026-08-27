@@ -25,6 +25,7 @@ import type {
   ProgressUpdatePayload,
   ActivityFilters,
   Assignment,
+  AssignmentStatus,
   Progress,
   Review,
   ActivityTemplate,
@@ -46,12 +47,42 @@ export const activityManagementService = {
    * List all activities with optional filtering and pagination.
    * Filtered by user role: admins see all, members see assigned activities.
    *
+   * Backend returns a bare array: List[ActivityRead] → [{...}, {...}]
+   * Frontend expects pagination envelope: { items: [...], total, skip, limit }
+   * This wrapper transforms the bare array into the expected shape.
+   *
+   * Note: Backend Activity records include all fields but assignment_count
+   * must be derived or defaulted.
+   *
    * @param filters - Query filters and pagination
    * @returns Paginated list of activities
    */
   async listActivities(filters?: ActivityFilters): Promise<ActivityListResponse> {
-    const { data } = await api.get<ActivityListResponse>('/activities', { params: filters })
-    return data
+    const { data } = await api.get<Activity[]>('/activities', { params: filters })
+    
+    // Backend returns bare array - wrap it in pagination envelope
+    // Transform Activity[] to ActivityListItem[] by extracting list fields
+    const items = data.map((activity) => ({
+      id: activity.id,
+      title: activity.title,
+      category: activity.category,
+      priority: activity.priority,
+      status: activity.status,
+      event_id: activity.event_id,
+      event_title: activity.event_title,
+      created_by_name: activity.created_by_name,
+      created_date: activity.created_date,
+      due_date: activity.due_date,
+      assignment_count: activity.assignments?.length ?? 0, // Count assignments or default to 0
+      progress: 0, // Simplified - backend may provide actual progress
+    }))
+
+    return {
+      items,
+      total: data.length,
+      skip: filters?.skip ?? 0,
+      limit: filters?.limit ?? 10,
+    }
   },
 
   /**
@@ -282,12 +313,14 @@ export const activityManagementService = {
       notes?: string
       hours_completed?: number
     },
-  ): Promise<Assignment> {
-    const { data } = await api.post<Assignment>(
+  ): Promise<{ assignment_id: string; status: string; submitted_at: string }> {
+    // ISSUE #2 FIX: Backend returns { success, message, data: { assignment_id, status, submitted_at } }
+    // Return the data directly instead of trying to fetch full assignment
+    const { data } = await api.post<{ success: boolean; message: string; data: { assignment_id: string; status: string; submitted_at: string } }>(
       `/assignments/${assignmentId}/submit`,
       payload,
     )
-    return data
+    return data.data
   },
 
   /**
@@ -427,13 +460,13 @@ export const activityManagementService = {
    * POST /activity-templates
    * Create a new activity template (admin only).
    *
-   * @param payload - name, event_type, activities[] per API Contract
+   * @param payload - name, event_type, items[] per API Contract
    * @returns Created template id
    */
   async createTemplate(payload: {
     name: string
     event_type: string
-    activities: Array<{ title: string; category: string; priority: string }>
+    items: Array<{ title: string; category: string; priority: string; display_order: number }>
   }): Promise<{ template_id: string }> {
     const { data } = await api.post<{
       success: boolean
@@ -625,12 +658,54 @@ export const activityManagementService = {
    * GET /assignments/{id}
    * Get single assignment detail (member or admin).
    *
+   * Per API Contract Response: { success, message, data: { assignment_id, activity_id, member_id, status, started_at, submitted_at, verified_at, assigned_at } }
+   * Frontend needs to map backend snake_case to camelCase Assignment interface.
+   *
    * @param assignmentId - Assignment ID
    * @returns Assignment record
    */
   async getAssignmentDetail(assignmentId: string): Promise<Assignment> {
-    const { data } = await api.get<Assignment>(`/assignments/${assignmentId}`)
-    return data
+    const { data } = await api.get<{
+      success: boolean
+      message: string
+      data: {
+        assignment_id: string
+        activity_id: string
+        member_id: string
+        status: string
+        started_at: string | null
+        submitted_at: string | null
+        verified_at: string | null
+        assigned_at: string
+      }
+    }>(`/assignments/${assignmentId}`)
+
+    // Map backend response to frontend Assignment interface
+    const backendAssignment = data.data
+    return {
+      id: backendAssignment.assignment_id,
+      activity_id: backendAssignment.activity_id,
+      assigned_to_user_id: backendAssignment.member_id,
+      assigned_to_name: '', // Not provided by this endpoint
+      assigned_by_user_id: '', // Not provided by this endpoint
+      assigned_by_name: '', // Not provided by this endpoint
+      status: backendAssignment.status as AssignmentStatus,
+      assigned_date: backendAssignment.assigned_at,
+      start_date: backendAssignment.started_at || undefined,
+      due_date: undefined, // Not provided by this endpoint
+      completion_date: backendAssignment.verified_at || undefined,
+      notes: undefined,
+      admin_notes: undefined,
+      hours_estimated: undefined,
+      hours_completed: undefined,
+      submission_date: backendAssignment.submitted_at || undefined,
+      review_status: undefined,
+      admin_remarks: undefined,
+      revision_required_by: undefined,
+      verified_date: backendAssignment.verified_at || undefined,
+      verified_by_user_id: undefined,
+      verified_by_name: undefined,
+    }
   },
 
   /**
@@ -769,6 +844,37 @@ export const activityManagementService = {
     limit: number
   }> {
     const { data } = await api.get(`/activity/${userId}`, { params: filters })
+    return data
+  },
+
+  // ========================================================================
+  // SESSION-SCOPED ACTIVITY DISCOVERY (NEW ENDPOINTS)
+  // ========================================================================
+
+  /**
+   * GET /sessions/{sessionId}/activities
+   * Get all activities linked to a session.
+   * Member role: returns only PUBLISHED activities
+   * Admin role: returns ALL activities (any status)
+   *
+   * @param sessionId - Session ID
+   * @returns Array of activities linked to this session
+   */
+  async getSessionActivities(sessionId: string): Promise<Activity[]> {
+    const { data } = await api.get<Activity[]>(`/sessions/${sessionId}/activities`)
+    return data
+  },
+
+  /**
+   * POST /activities/{activityId}/choose
+   * Member self-assigns to an activity (member only).
+   * Creates an ActivityAssignment with assigned_by = member_id.
+   *
+   * @param activityId - Activity ID
+   * @returns Created assignment record
+   */
+  async chooseActivity(activityId: string): Promise<Assignment> {
+    const { data } = await api.post<Assignment>(`/activities/${activityId}/choose`, {})
     return data
   },
 

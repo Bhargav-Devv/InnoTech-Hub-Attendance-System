@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { useCreateActivity, useActivityTemplates } from '@/hooks/use-activity-management'
+import { useEvents } from '@/hooks/use-events'
 import { ActivityForm, type ActivityFormValues } from '@/components/activities/ActivityForm'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -29,12 +30,12 @@ export function AdminActivityCreatePage() {
   const [selectedTemplate, setSelectedTemplate] = useState<string>('')
   const [seedValues, setSeedValues] = useState<Partial<ActivityFormValues> | undefined>(undefined)
   /**
-   * Templates can carry success criteria, which the form does not edit. Held
-   * here so applying a template does not silently drop them on submit.
+   * Note: Backend does not currently accept success_criteria in CreateActivityRequest.
+   * Template integration simplified until backend schema matches.
    */
-  const [successCriteria, setSuccessCriteria] = useState<string[] | undefined>(undefined)
 
   const { data: templates, isLoading: templatesLoading } = useActivityTemplates()
+  const { data: sessions, isLoading: sessionsLoading } = useEvents()
   const createMutation = useCreateActivity()
 
   function handleUseTemplate() {
@@ -44,7 +45,6 @@ export function AdminActivityCreatePage() {
     setSeedValues({
       title: template.name,
     })
-    setSuccessCriteria(undefined)
   }
 
   async function handleSubmit(values: ActivityFormValues) {
@@ -53,14 +53,9 @@ export function AdminActivityCreatePage() {
       description: values.description,
       category: values.category,
       priority: values.priority,
-      start_date: values.start_date || undefined,
-      due_date: values.due_date || undefined,
-      estimated_hours: Number.isFinite(values.estimated_hours)
-        ? values.estimated_hours
-        : undefined,
-      instructions: values.instructions || undefined,
-      success_criteria: successCriteria,
-      template_id: selectedTemplate || undefined,
+      session_id: values.session_id || undefined,
+      // Backend only accepts: session_id, title, description, category, priority
+      // Remove extra fields that cause 422 errors
     }
 
     try {
@@ -142,6 +137,8 @@ export function AdminActivityCreatePage() {
         onCancel={() => navigate('/admin/activities')}
         isSubmitting={createMutation.isPending}
         error={createMutation.isError ? createMutation.error : undefined}
+        sessions={sessions}
+        sessionsLoading={sessionsLoading}
       />
     </div>
   )

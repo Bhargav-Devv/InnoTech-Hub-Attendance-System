@@ -22,7 +22,7 @@ const CATEGORIES: ActivityCategory[] = [
   'other',
 ]
 
-const PRIORITIES: ActivityPriority[] = ['low', 'medium', 'high', 'urgent']
+const PRIORITIES: ActivityPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
 
 /**
  * Template Filter Bar

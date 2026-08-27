@@ -31,6 +31,7 @@ class User(Base):
     # Relationships
     sessions = relationship("Session", back_populates="creator", foreign_keys="Session.created_by")
     attendance_records = relationship("AttendanceRecord", back_populates="member", foreign_keys="AttendanceRecord.member_id")
+    emergency_tickets = relationship("EmergencyTicket", back_populates="volunteer", foreign_keys="EmergencyTicket.user_id")
     
     def __repr__(self):
         return f"<User(id={self.id}, email={self.email}, role={self.role})>"

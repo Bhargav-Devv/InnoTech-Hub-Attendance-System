@@ -91,6 +91,15 @@ export function MemberCheckInPage() {
       // Store the created attendance record for the early check-out form.
       setAttendanceRecord(result)
       setStep('success')
+      
+      // ISSUE #2 FIX: Store attendance_id in localStorage for emergency leave requests
+      try {
+        const attendanceMap = JSON.parse(localStorage.getItem('attendance_ids') || '{}')
+        attendanceMap[result.session_id] = result.id
+        localStorage.setItem('attendance_ids', JSON.stringify(attendanceMap))
+      } catch (err) {
+        console.error('Failed to store attendance_id:', err)
+      }
     } catch (err) {
       const errorCode = (err as Error & { code?: string })?.code || 'UNKNOWN'
       setCheckInResult({
@@ -322,7 +331,7 @@ export function MemberCheckInPage() {
 
                   // Client-side pre-check: ensure captured point is inside the stored boundary
                   try {
-                    const corners = extractCorners(session.boundary)
+                    const corners = extractCorners(session.geojson)
                     if (corners.length >= 3) {
                       const inside = isPointInPolygon(lat, lon, corners)
                       if (!inside) {
@@ -369,6 +378,7 @@ export function MemberCheckInPage() {
             optional={false}
             disabled={checkInMutation.isPending}
             isLoading={checkInMutation.isPending}
+            enableFaceDetection={true}
           />
         </div>
       )}

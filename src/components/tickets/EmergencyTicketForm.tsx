@@ -3,8 +3,14 @@ import { AlertCircle, CheckCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useCreateTicket } from '@/hooks/use-tickets'
 import { getTicketErrorMessage } from '@/lib/error-messages'
 import { isApiError } from '@/lib/api'
@@ -15,6 +21,14 @@ interface EmergencyTicketFormProps {
 }
 
 const DESCRIPTION_MAX = 100
+
+const EMERGENCY_REASONS = [
+  'Medical Emergency',
+  'Family Emergency',
+  'Transportation Issue',
+  'Personal Emergency',
+  'Other',
+] as const
 
 /**
  * Member emergency-leave request — per API_contract.md → POST /tickets
@@ -66,15 +80,20 @@ export function EmergencyTicketForm({ attendanceId, onSuccess }: EmergencyTicket
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="space-y-2">
             <label htmlFor="ticket-reason" className="text-sm font-medium">
-              Reason
+              Reason *
             </label>
-            <Input
-              id="ticket-reason"
-              placeholder="e.g., Medical emergency"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              disabled={mutation.isPending}
-            />
+            <Select value={reason} onValueChange={setReason} disabled={mutation.isPending} required>
+              <SelectTrigger id="ticket-reason">
+                <SelectValue placeholder="Select a reason" />
+              </SelectTrigger>
+              <SelectContent>
+                {EMERGENCY_REASONS.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {r}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-2">

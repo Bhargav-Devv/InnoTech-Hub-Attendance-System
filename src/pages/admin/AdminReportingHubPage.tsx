@@ -246,6 +246,7 @@ function AttendanceReportPanel() {
           filenameStem="attendance"
           disabled={!eventId}
           disabledReason="Choose a session to export its attendance report."
+          eventId={eventId}
         />
       </CardHeader>
       <CardContent className="space-y-4">

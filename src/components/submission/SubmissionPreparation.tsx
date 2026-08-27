@@ -33,20 +33,21 @@ interface SubmissionPreparationProps {
 export function SubmissionPreparation({
   assignment,
   activity,
-  evidence = [],
+  evidence,
   isLoading = false,
   isSubmitting = false,
   onSubmit,
   onCancel,
 }: SubmissionPreparationProps) {
+  // Normalize evidence to empty array if undefined
+  const evidenceList = evidence || []
+  
   // Validate submission readiness
   const errors: string[] = []
-  if (!evidence || evidence.length === 0) {
+  if (evidenceList.length === 0) {
     errors.push('At least one evidence file is required')
   }
-  if (!assignment.hours_completed || assignment.hours_completed <= 0) {
-    errors.push('Hours completed must be greater than 0')
-  }
+  // REMOVED: Hours completed validation - hours are not required for submission
 
   const canSubmit = errors.length === 0
 
@@ -201,13 +202,13 @@ export function SubmissionPreparation({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {evidence.length > 0 ? (
+          {evidenceList.length > 0 ? (
             <div className="space-y-3">
               <p className="text-sm font-medium text-green-700">
-                ✓ {evidence.length} file{evidence.length !== 1 ? 's' : ''} submitted
+                ✓ {evidenceList.length} file{evidenceList.length !== 1 ? 's' : ''} submitted
               </p>
               <div className="bg-green-50 border border-green-200 rounded p-3 space-y-2">
-                {evidence.map((file) => (
+                {evidenceList.map((file) => (
               <div key={file.id || file.local_id} className="text-sm text-gray-700 flex items-center gap-2">
                     <CheckCircle className="h-3 w-3 text-green-600 flex-shrink-0" />
                     <span className="font-medium">{file.file_name}</span>
@@ -255,13 +256,6 @@ export function SubmissionPreparation({
               </div>
             </div>
             <div className="flex gap-3">
-              <CheckCircle className="h-4 w-4 text-green-600 flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="font-medium text-gray-900">Hours Completed</p>
-                <p className="text-gray-600">Total time spent on this activity</p>
-              </div>
-            </div>
-            <div className="flex gap-3">
               <AlertCircle className="h-4 w-4 text-blue-600 flex-shrink-0 mt-0.5" />
               <div>
                 <p className="font-medium text-gray-900">Review Process</p>
@@ -279,7 +273,7 @@ export function SubmissionPreparation({
         <CardContent className="pt-6">
           <p className="text-sm text-blue-900">
             By clicking Submit, you confirm that all information and evidence are accurate and
-            complete. The administrator will review your submission within 3-5 business days.
+            complete. An administrator will review your submission as soon as possible.
           </p>
         </CardContent>
       </Card>

@@ -21,6 +21,7 @@ import {
 } from '@/lib/activity-utils'
 import { isApiError } from '@/lib/api'
 import type { ActivityCategory, ActivityPriority } from '@/types/activity'
+import type { EventSummary } from '@/types/event'
 
 /**
  * Shared create/edit form for an activity.
@@ -35,6 +36,7 @@ export interface ActivityFormValues {
   description: string
   category: ActivityCategory
   priority: ActivityPriority
+  session_id?: string  // Session link (optional)
   start_date?: string
   due_date?: string
   estimated_hours?: number
@@ -50,7 +52,7 @@ const CATEGORIES: ActivityCategory[] = [
   'other',
 ]
 
-const PRIORITIES: ActivityPriority[] = ['low', 'medium', 'high', 'urgent']
+const PRIORITIES: ActivityPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
 
 export interface ActivityFormProps {
   mode: 'create' | 'edit'
@@ -61,6 +63,10 @@ export interface ActivityFormProps {
   /** Normalised API error from the mutation, surfaced inline. */
   error?: unknown
   submitLabel?: string
+  /** Available sessions for linking activity (optional) */
+  sessions?: EventSummary[]
+  /** Whether sessions are loading */
+  sessionsLoading?: boolean
 }
 
 export function ActivityForm({
@@ -71,6 +77,8 @@ export function ActivityForm({
   isSubmitting = false,
   error,
   submitLabel,
+  sessions,
+  sessionsLoading = false,
 }: ActivityFormProps) {
   const [validationErrors, setValidationErrors] = useState<string[]>([])
 
@@ -79,7 +87,7 @@ export function ActivityForm({
       title: '',
       description: '',
       category: 'other',
-      priority: 'medium',
+      priority: 'MEDIUM',
       ...initialValues,
     },
   })
@@ -92,7 +100,7 @@ export function ActivityForm({
         title: '',
         description: '',
         category: 'other',
-        priority: 'medium',
+        priority: 'MEDIUM',
         ...initialValues,
       })
     }
@@ -100,6 +108,7 @@ export function ActivityForm({
 
   const category = watch('category')
   const priority = watch('priority')
+  const sessionId = watch('session_id')
 
   /**
    * `validateActivityCreation` is the single source of validation.
@@ -155,6 +164,41 @@ export function ActivityForm({
                 </ul>
               </AlertDescription>
             </Alert>
+          )}
+
+          {/* Session selector (optional) - only shown when sessions are provided */}
+          {sessions && (
+            <div className="space-y-1.5">
+              <Label htmlFor="activity-session">Session (optional)</Label>
+              <Select
+                value={sessionId || ''}
+                onValueChange={(value) => setValue('session_id', value || undefined)}
+                disabled={sessionsLoading}
+              >
+                <SelectTrigger id="activity-session">
+                  <SelectValue
+                    placeholder={
+                      sessionsLoading
+                        ? 'Loading sessions…'
+                        : sessions?.length
+                          ? 'Link to a session (optional)…'
+                          : 'No sessions available'
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">None (no session link)</SelectItem>
+                  {sessions?.map((session) => (
+                    <SelectItem key={session.id} value={session.id}>
+                      {session.title} ({new Date(session.start_time).toLocaleDateString()})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Link this activity to a session so volunteers can discover and choose it.
+              </p>
+            </div>
           )}
 
           <div className="space-y-1.5">

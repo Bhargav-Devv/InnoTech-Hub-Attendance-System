@@ -3,6 +3,8 @@
  */
 
 export interface Corner {
+  /** Optional unique identifier for React keys */
+  id?: string
   /** Latitude in decimal degrees (-90 to 90) */
   lat: number
   /** Longitude in decimal degrees (-180 to 180) */

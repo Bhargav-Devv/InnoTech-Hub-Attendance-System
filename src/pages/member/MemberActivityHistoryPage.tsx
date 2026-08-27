@@ -5,46 +5,45 @@
 
 import { useState, useMemo } from 'react'
 import { AlertCircle, Calendar } from 'lucide-react'
-import { useAuth } from '@/hooks/use-auth'
-import { useActivityHistory, type ActivityHistoryFilters } from '@/hooks/use-activity-history'
+import { useMemberActivityHistory } from '@/hooks/use-activity'
+import type { ActivityHistoryItem } from '@/types/activity'
 import { PageHeader } from '@/pages/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 
 export function MemberActivityHistoryPage() {
-  const { user } = useAuth()
   const [currentPage, setCurrentPage] = useState(0)
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const itemsPerPage = 20
 
-  // Build filters
-  const filters: ActivityHistoryFilters = {
+  // Build params for the /activity/me endpoint
+  const params = {
     skip: currentPage * itemsPerPage,
     limit: itemsPerPage,
-    category: selectedCategory || undefined,
-    start_date: dateFrom || undefined,
-    end_date: dateTo || undefined,
+    ...(selectedCategory && { filter_action: selectedCategory }),
+    ...(dateFrom && { filter_date_from: dateFrom }),
+    ...(dateTo && { filter_date_to: dateTo }),
   }
 
-  // Fetch activity history
+  // Fetch activity history using the correct hook that calls /activity/me
   const {
     data: historyResponse,
     isLoading,
     error,
     refetch,
-  } = useActivityHistory(user?.id || '', filters)
+  } = useMemberActivityHistory(params)
 
-  const items = historyResponse?.items || []
+  const items: ActivityHistoryItem[] = historyResponse?.items || []
   const total = historyResponse?.total || 0
   const hasMore = (currentPage + 1) * itemsPerPage < total
 
   // Extract unique categories for filter
-  const categories = useMemo(() => {
+  const categories = useMemo<string[]>(() => {
     if (!historyResponse?.items) return []
-    const cats = new Set(historyResponse.items.map((item) => item.category))
+    const cats = new Set<string>(historyResponse.items.map((item) => item.category))
     return Array.from(cats).sort()
   }, [historyResponse?.items])
 
@@ -190,7 +189,7 @@ export function MemberActivityHistoryPage() {
               <CardContent className="pt-6">
                 <div className="space-y-2">
                   {/* Title */}
-                  <h3 className="font-semibold">{item.activity_title || item.title}</h3>
+                  <h3 className="font-semibold">{item.title}</h3>
 
                   {/* Metadata */}
                   <div className="flex flex-wrap gap-2 text-sm text-gray-600">
@@ -211,13 +210,13 @@ export function MemberActivityHistoryPage() {
 
                   {/* Timestamp */}
                   <p className="text-xs text-gray-500">
-                    {new Date(item.timestamp).toLocaleString()}
+                    {new Date(item.created_at).toLocaleString()}
                   </p>
 
-                  {/* Metadata Fields */}
-                  {item.metadata && Object.keys(item.metadata).length > 0 && (
+                  {/* Extra Data Fields */}
+                  {item.extra_data && Object.keys(item.extra_data).length > 0 && (
                     <div className="mt-2 text-xs text-gray-600 space-y-1">
-                      {Object.entries(item.metadata).map(([key, value]) => (
+                      {Object.entries(item.extra_data).map(([key, value]) => (
                         <p key={key}>
                           <span className="font-medium">{key}:</span> {String(value)}
                         </p>

@@ -1,15 +1,32 @@
 """Presence monitoring API routes."""
 
 from uuid import UUID
-from fastapi import APIRouter, Depends
+from typing import Optional, List
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_member
-from app.schemas.presence import PresenceLocationCreate, PresenceLocationResponse, PresenceTimelineResponse
+from app.schemas.presence import PresenceLocationCreate, PresenceLocationResponse, PresenceTimelineResponse, PresenceEventRead
 from app.services import presence_service
 
 router = APIRouter()
+
+
+@router.get("", response_model=List[PresenceEventRead])
+async def list_presence_events(
+    event_id: Optional[UUID] = Query(None, description="Filter by session ID"),
+    volunteer_id: Optional[UUID] = Query(None, description="Filter by member ID"),
+    current_user = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """List presence events with optional filters."""
+    events = await presence_service.list_presence_events(
+        session_id=event_id,
+        member_id=volunteer_id,
+        db=db
+    )
+    return events
 
 
 @router.post("/location", response_model=PresenceLocationResponse)

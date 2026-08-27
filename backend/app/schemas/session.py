@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, model_validator, ConfigDict
-from typing import Optional, Literal, List, Dict
+from typing import Optional, Literal, List, Dict, Union
 from datetime import datetime
 from datetime import date as date_type
 from uuid import UUID
@@ -16,7 +16,7 @@ class SessionCreate(BaseModel):
     
     # Boundary configuration (NO RADIUS)
     boundary_type: Literal["GEOJSON", "CAPTURED_POINTS"] = Field(..., description="Boundary type")
-    boundary: dict = Field(..., description="Boundary definition (dict format)")  # Validated by service layer
+    boundary: Union[Dict, List] = Field(..., description="Boundary definition (dict for GEOJSON, list for CAPTURED_POINTS)")
     
     # Phase 2 presence monitoring config
     gps_update_interval: int = Field(default=15, gt=0, description="GPS update interval in seconds")
@@ -76,12 +76,36 @@ class AttendanceRecordInSession(BaseModel):
     
     id: UUID
     member_id: UUID
-    member_name: str
+    member_name: str = Field(default="Unknown")
     check_in_time: datetime
+    distance_meters: float
     gps_accuracy_meters: float
     final_status: str
     current_presence_status: Optional[str] = None
     last_location_update: Optional[datetime] = None
+    
+    @model_validator(mode='before')
+    @classmethod
+    def extract_member_name(cls, data):
+        """Extract member_name from the member relationship."""
+        if isinstance(data, dict):
+            return data
+        # If data is an ORM model instance
+        if hasattr(data, 'member') and data.member:
+            # Create a dict with all attributes
+            result = {
+                'id': data.id,
+                'member_id': data.member_id,
+                'member_name': data.member.full_name,
+                'check_in_time': data.check_in_time,
+                'distance_meters': data.distance_meters,
+                'gps_accuracy_meters': data.gps_accuracy_meters,
+                'final_status': data.final_status.value if hasattr(data.final_status, 'value') else data.final_status,
+                'current_presence_status': None,
+                'last_location_update': None,
+            }
+            return result
+        return data
 
 
 # Update forward reference

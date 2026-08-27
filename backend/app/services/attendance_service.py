@@ -25,6 +25,7 @@ async def check_in(
     db: AsyncSession
 ) -> AttendanceRecord:
     """Check-in using boundary detection (NO Haversine distance)."""
+    from app.services import sessions_service
     
     # Get session
     result = await db.execute(select(Session).where(Session.id == session_id))
@@ -32,6 +33,13 @@ async def check_in(
     
     if not session:
         raise HTTPException(404, detail={"code": "NOT_FOUND", "message": "Session not found"})
+    
+    # Compute current status
+    computed_status = sessions_service.compute_session_status(session)
+    if session.status != computed_status:
+        session.status = computed_status
+        await db.commit()
+        await db.refresh(session)
     
     # Check session is open
     if session.status != SessionStatus.OPEN:
@@ -50,8 +58,12 @@ async def check_in(
     # Detect if inside boundary (NO HAVERSINE - use shapely)
     if session.boundary_type.value == "GEOJSON":
         inside = boundary_service.point_in_geojson(lat, lng, session.geojson)
+        distance_meters = boundary_service.calculate_distance_to_boundary(lat, lng, session.geojson)
     elif session.boundary_type.value == "CAPTURED_POINTS":
         inside = boundary_service.point_in_captured_points(lat, lng, session.captured_points)
+        # Convert captured points to GeoJSON for distance calculation
+        geojson = boundary_service.convert_captured_points_to_geojson(session.captured_points)
+        distance_meters = boundary_service.calculate_distance_to_boundary(lat, lng, geojson)
     else:
         raise HTTPException(500, detail={"code": "INVALID_BOUNDARY_TYPE", "message": "Unknown boundary type"})
     
@@ -86,6 +98,7 @@ async def check_in(
         latitude=lat,
         longitude=lng,
         gps_accuracy_meters=gps_accuracy,
+        distance_meters=distance_meters,
         photo_path=photo_path,
         final_status=final_status,
         flag_reason=flag_reason
@@ -135,8 +148,13 @@ async def save_photo(photo_file: UploadFile, member_id: UUID, session_id: UUID) 
 
 async def get_attendance_history(member_id: UUID, db: AsyncSession):
     """Get member's attendance history."""
+    from sqlalchemy.orm import selectinload
+    
     result = await db.execute(
-        select(AttendanceRecord).where(AttendanceRecord.member_id == member_id).order_by(AttendanceRecord.created_at.desc())
+        select(AttendanceRecord)
+        .options(selectinload(AttendanceRecord.session))
+        .where(AttendanceRecord.member_id == member_id)
+        .order_by(AttendanceRecord.created_at.desc())
     )
     return result.scalars().all()
 

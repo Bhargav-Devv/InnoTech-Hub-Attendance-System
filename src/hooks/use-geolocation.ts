@@ -13,14 +13,48 @@ interface GeolocationOptions {
   enableHighAccuracy?: boolean
   timeout?: number
   maximumAge?: number
+  /** Minimum accuracy (meters) required to accept a position. Default: 100 */
+  minAccuracy?: number
+  /** Minimum distance (meters) from previous position to trigger update. Default: 5 */
+  distanceThreshold?: number
+}
+
+/**
+ * Calculate distance between two coordinates using Haversine formula (meters).
+ */
+function calculateDistance(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
+  const R = 6371e3 // Earth radius in meters
+  const φ1 = (lat1 * Math.PI) / 180
+  const φ2 = (lat2 * Math.PI) / 180
+  const Δφ = ((lat2 - lat1) * Math.PI) / 180
+  const Δλ = ((lon2 - lon1) * Math.PI) / 180
+
+  const a =
+    Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+    Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2)
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+
+  return R * c
 }
 
 /**
  * Custom hook for capturing device geolocation.
  * Handles permission requests, errors, and provides real-time location updates.
+ * Implements filtering to reduce GPS noise and unnecessary updates.
  */
 export function useGeolocation(options: GeolocationOptions = {}) {
-  const { enableHighAccuracy = true, timeout = 10000, maximumAge = 0 } = options
+  const {
+    enableHighAccuracy = true,
+    timeout = 10000,
+    maximumAge = 0,
+    minAccuracy = 100,
+    distanceThreshold = 5,
+  } = options
 
   const [state, setState] = useState<GeolocationState>({
     latitude: null,
@@ -32,6 +66,7 @@ export function useGeolocation(options: GeolocationOptions = {}) {
   })
 
   const watchIdRef = useRef<number | null>(null)
+  const lastAcceptedPosition = useRef<{ lat: number; lng: number } | null>(null)
 
   // Single location capture
   const captureLocation = useCallback(
@@ -75,6 +110,7 @@ export function useGeolocation(options: GeolocationOptions = {}) {
             }
 
             setState(newState)
+            lastAcceptedPosition.current = { lat: latitude, lng: longitude }
             resolve(newState)
           },
           (error) => {
@@ -115,7 +151,7 @@ export function useGeolocation(options: GeolocationOptions = {}) {
     [enableHighAccuracy, timeout, maximumAge],
   )
 
-  // Watch location (real-time updates)
+  // Watch location (real-time updates with filtering)
   const startWatching = useCallback(() => {
     if (!navigator.geolocation) {
       setState({
@@ -135,6 +171,30 @@ export function useGeolocation(options: GeolocationOptions = {}) {
       (position) => {
         const { latitude, longitude, accuracy } = position.coords
         const timestamp = new Date(position.timestamp).toISOString()
+
+        // Filter by accuracy - reject low-quality readings
+        if (accuracy > minAccuracy) {
+          // Don't update state, but don't show error either - just wait for better reading
+          return
+        }
+
+        // Filter by distance - only update if moved significantly
+        if (lastAcceptedPosition.current) {
+          const distance = calculateDistance(
+            lastAcceptedPosition.current.lat,
+            lastAcceptedPosition.current.lng,
+            latitude,
+            longitude,
+          )
+
+          // If haven't moved enough, don't update (prevents fluttering)
+          if (distance < distanceThreshold) {
+            return
+          }
+        }
+
+        // Accept this position
+        lastAcceptedPosition.current = { lat: latitude, lng: longitude }
 
         setState({
           latitude,
@@ -175,13 +235,14 @@ export function useGeolocation(options: GeolocationOptions = {}) {
         maximumAge,
       },
     )
-  }, [enableHighAccuracy, timeout, maximumAge])
+  }, [enableHighAccuracy, timeout, maximumAge, minAccuracy, distanceThreshold])
 
   // Stop watching location
   const stopWatching = useCallback(() => {
     if (watchIdRef.current !== null) {
       navigator.geolocation.clearWatch(watchIdRef.current)
       watchIdRef.current = null
+      lastAcceptedPosition.current = null
     }
   }, [])
 

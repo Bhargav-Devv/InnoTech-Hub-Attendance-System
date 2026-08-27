@@ -76,10 +76,11 @@ export function TemplateCreatePage() {
       await createTemplateMutation.mutateAsync({
         name: name.trim(),
         event_type: eventType.trim(),
-        activities: validActivities.map((a) => ({
+        items: validActivities.map((a, index) => ({
           title: a.title.trim(),
           category: a.category.trim() || 'General',
           priority: a.priority,
+          display_order: index + 1,
         })),
       })
       navigate('/admin/templates')

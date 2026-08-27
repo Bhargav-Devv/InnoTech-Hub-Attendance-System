@@ -223,10 +223,21 @@ function MemberEventCard({
   hasCheckedIn: boolean
   onCheckIn: () => void
 }) {
+  const navigate = useNavigate()
   const canCheckIn = event.status === 'open' && !hasCheckedIn
+  // ISSUE #4 FIX: Show emergency leave button for active sessions where user has checked in
+  const canRequestEmergencyLeave = event.status === 'open' && hasCheckedIn && isEventActive(event.start_time, event.end_time)
+
+  // Navigate to activities filtered by this session
+  const handleCardClick = () => {
+    navigate(`/member/activities?session=${event.id}`)
+  }
 
   return (
-    <Card className="flex flex-col">
+    <Card 
+      className="flex flex-col cursor-pointer hover:border-primary/50 transition-colors" 
+      onClick={handleCardClick}
+    >
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-3">
           <CardTitle className="truncate text-lg">{event.title}</CardTitle>
@@ -247,14 +258,50 @@ function MemberEventCard({
           </p>
         </div>
 
-        <div className="mt-auto border-t pt-3">
+        <div className="mt-auto border-t pt-3 space-y-2">
           {hasCheckedIn ? (
-            <p className="flex items-center gap-2 text-sm text-success">
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              You checked in
-            </p>
+            <>
+              <p className="flex items-center gap-2 text-sm text-success">
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                You checked in
+              </p>
+              {canRequestEmergencyLeave && (
+                <Button 
+                  size="sm" 
+                  variant="outline"
+                  className="w-full text-orange-600 border-orange-300 hover:bg-orange-50" 
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    // ISSUE #2 FIX: Get attendance_id from localStorage and navigate to emergency form
+                    try {
+                      const attendanceMap = JSON.parse(localStorage.getItem('attendance_ids') || '{}')
+                      const attendanceId = attendanceMap[event.id]
+                      if (attendanceId) {
+                        navigate(`/member/emergency-request?attendance_id=${attendanceId}&session_title=${encodeURIComponent(event.title)}`)
+                      } else {
+                        // Fallback: attendance_id not found
+                        console.error('Attendance ID not found for session:', event.id)
+                        alert('Unable to find check-in record. Please try checking in again.')
+                      }
+                    } catch (err) {
+                      console.error('Failed to get attendance_id:', err)
+                      alert('An error occurred. Please try again.')
+                    }
+                  }}
+                >
+                  Request Emergency Leave
+                </Button>
+              )}
+            </>
           ) : canCheckIn ? (
-            <Button size="sm" className="w-full" onClick={onCheckIn}>
+            <Button 
+              size="sm" 
+              className="w-full" 
+              onClick={(e) => {
+                e.stopPropagation() // Prevent card click when checking in
+                onCheckIn()
+              }}
+            >
               Check in
             </Button>
           ) : (

@@ -36,9 +36,25 @@ interface EventFormProps {
   error?: ApiError | null
 }
 
-/** Convert a stored ISO string to the value a datetime-local input expects. */
+/** 
+ * Convert a stored ISO string (UTC) to the value a datetime-local input expects (local time).
+ * datetime-local expects format: "YYYY-MM-DDTHH:mm" in local timezone
+ */
 function toLocalInput(iso: string): string {
-  return iso ? iso.slice(0, 16) : ''
+  if (!iso) return ''
+  
+  // Parse the UTC ISO string
+  const date = new Date(iso)
+  
+  // Get local date components
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  
+  // Return in datetime-local format
+  return `${year}-${month}-${day}T${hours}:${minutes}`
 }
 
 /**
@@ -168,9 +184,17 @@ export function EventForm({ onSubmit, isLoading = false, error }: EventFormProps
                           ref={field.ref}
                           onBlur={field.onBlur}
                           value={toLocalInput(field.value)}
-                          onChange={(e) =>
-                            field.onChange(e.target.value ? new Date(e.target.value).toISOString() : '')
-                          }
+                          onChange={(e) => {
+                            // datetime-local gives "YYYY-MM-DDTHH:mm" in LOCAL timezone
+                            // We need to convert this to UTC for the backend
+                            if (e.target.value) {
+                              // Parse as local time and convert to UTC ISO string
+                              const localDate = new Date(e.target.value)
+                              field.onChange(localDate.toISOString())
+                            } else {
+                              field.onChange('')
+                            }
+                          }}
                         />
                       </FormControl>
                       <FormMessage />
@@ -192,9 +216,17 @@ export function EventForm({ onSubmit, isLoading = false, error }: EventFormProps
                           ref={field.ref}
                           onBlur={field.onBlur}
                           value={toLocalInput(field.value)}
-                          onChange={(e) =>
-                            field.onChange(e.target.value ? new Date(e.target.value).toISOString() : '')
-                          }
+                          onChange={(e) => {
+                            // datetime-local gives "YYYY-MM-DDTHH:mm" in LOCAL timezone
+                            // We need to convert this to UTC for the backend
+                            if (e.target.value) {
+                              // Parse as local time and convert to UTC ISO string
+                              const localDate = new Date(e.target.value)
+                              field.onChange(localDate.toISOString())
+                            } else {
+                              field.onChange('')
+                            }
+                          }}
                         />
                       </FormControl>
                       <FormMessage />

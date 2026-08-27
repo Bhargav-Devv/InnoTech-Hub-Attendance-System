@@ -113,41 +113,41 @@ export function ActivityHistoryList({ activities, isLoading, error }: ActivityHi
             <div key={activity.id} className="flex items-start space-x-4 border-l-2 border-gray-200 pl-4 pb-4">
               <div className="flex-1 pt-1">
                 <div className="flex items-center gap-2">
-                  <Badge variant={getActionVariant(activity.action)}>
-                    {getActionLabel(activity.action)}
+                  <Badge variant={getActionVariant(activity.activity_type)}>
+                    {getActionLabel(activity.activity_type)}
                   </Badge>
                   <time className="text-xs text-gray-500">
-                    {formatActivityTime(activity.timestamp)}
+                    {formatActivityTime(activity.created_at)}
                   </time>
                 </div>
 
-                {activity.session_title && (
+                {activity.title && (
                   <div className="mt-2 text-sm font-medium text-gray-900">
-                    {activity.session_title}
+                    {activity.title}
                   </div>
                 )}
 
-                {activity.details?.reason && (
+                {typeof activity.extra_data?.reason === 'string' && (
                   <div className="mt-1 text-sm text-gray-600">
-                    <strong>Reason:</strong> {activity.details.reason}
+                    <strong>Reason:</strong> {activity.extra_data.reason}
                   </div>
                 )}
 
-                {activity.details?.rejection_reason && (
+                {typeof activity.extra_data?.rejection_reason === 'string' && (
                   <div className="mt-1 text-sm text-gray-600">
-                    <strong>Rejection:</strong> {activity.details.rejection_reason}
+                    <strong>Rejection:</strong> {activity.extra_data.rejection_reason}
                   </div>
                 )}
 
-                {activity.details?.duration_minutes && (
+                {typeof activity.extra_data?.duration_minutes === 'number' && (
                   <div className="mt-1 text-sm text-gray-600">
-                    <strong>Duration:</strong> {activity.details.duration_minutes} minutes
+                    <strong>Duration:</strong> {activity.extra_data.duration_minutes} minutes
                   </div>
                 )}
 
-                {activity.details?.distance_meters && (
+                {typeof activity.extra_data?.distance_meters === 'number' && (
                   <div className="mt-1 text-sm text-gray-600">
-                    <strong>Distance:</strong> {Math.round(activity.details.distance_meters)} meters
+                    <strong>Distance:</strong> {Math.round(activity.extra_data.distance_meters)} meters
                   </div>
                 )}
               </div>

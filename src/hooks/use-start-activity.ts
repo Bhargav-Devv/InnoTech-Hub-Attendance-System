@@ -28,6 +28,9 @@ export function useStartActivity(
         queryKey: ['member-activities'],
       })
       queryClient.invalidateQueries({
+        queryKey: ['member-assignments'],
+      })
+      queryClient.invalidateQueries({
         queryKey: ['activity-detail', data.activity_id],
       })
       queryClient.invalidateQueries({

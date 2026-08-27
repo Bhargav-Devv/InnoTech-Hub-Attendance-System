@@ -44,14 +44,19 @@ export const eventListSchema = z.array(eventSummarySchema)
 /**
  * Shared event configuration. Numeric policy fields (grace periods, intervals)
  * drive check-in logic, so they must actually be numbers.
+ * 
+ * Note: The request payload uses `boundary`, but the response always returns
+ * `geojson` (the normalized storage format) and optionally `captured_points`
+ * (when boundary_type was CAPTURED_POINTS).
  */
 const eventConfigSchema = eventSummarySchema
   .extend({
     date: z.string(),
-    purpose: z.string().optional(),
+    purpose: z.string().nullish(), // Backend returns null when purpose is not provided
     grace_period_minutes: z.number(),
     boundary_type: z.enum(['GEOJSON', 'CAPTURED_POINTS']),
-    boundary: z.unknown(),
+    geojson: z.unknown(), // Backend always returns geojson (normalized)
+    captured_points: z.unknown().optional(), // Backend returns captured_points when boundary_type was CAPTURED_POINTS
     gps_update_interval: z.number(),
     outside_grace_period: z.number(),
     auto_timeout_minutes: z.number(),
@@ -114,7 +119,7 @@ export const checkInResponseSchema = z
     distance_meters: z.number(),
     gps_accuracy_meters: z.number(),
     final_status: attendanceStatusSchema,
-    flag_reason: z.string().optional(),
+    flag_reason: z.string().nullable().optional(),
   })
   .passthrough()
 

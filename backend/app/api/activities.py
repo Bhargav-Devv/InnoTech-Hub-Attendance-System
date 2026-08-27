@@ -2,7 +2,7 @@
 
 from uuid import UUID
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -91,3 +91,53 @@ async def archive_activity(
     """Archive activity."""
     activity = await activity_service.archive_activity(activity_id, current_user.id, db)
     return activity
+
+
+@router.post("/{activity_id}/duplicate", response_model=ActivityRead, status_code=201)
+async def duplicate_activity(
+    activity_id: UUID,
+    current_user = Depends(require_admin),
+    db: AsyncSession = Depends(get_db)
+):
+    """Duplicate an activity (admin only)."""
+    activity = await activity_service.duplicate_activity(activity_id, current_user.id, db)
+    return activity
+
+
+@router.post("/{activity_id}/choose", status_code=201)
+async def choose_activity(
+    activity_id: UUID,
+    current_user = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Member self-assigns to a published activity (member only).
+    
+    Authorization: Member role only (admin forbidden).
+    Returns created ActivityAssignment.
+    """
+    from app.models.user import User
+    from app.schemas.activity_assignment import AssignmentRead
+    
+    # Verify member role
+    if current_user.role != "member":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "INSUFFICIENT_PERMISSIONS", "message": "Only members can choose activities"}
+        )
+    
+    assignment = await activity_service.choose_activity(activity_id, current_user.id, db)
+    
+    # Return ActivityAssignment in same format as admin assignment
+    return {
+        "id": assignment.id,
+        "activity_id": assignment.activity_id,
+        "user_id": assignment.user_id,
+        "assigned_by": assignment.assigned_by,
+        "status": assignment.status.value,
+        "started_at": assignment.started_at,
+        "submitted_at": assignment.submitted_at,
+        "verified_at": assignment.verified_at,
+        "created_at": assignment.created_at,
+        "updated_at": assignment.updated_at
+    }

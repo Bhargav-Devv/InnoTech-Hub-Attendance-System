@@ -1,4 +1,4 @@
-/**
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    /**
  * Geographic utility functions for boundary capture and conversion
  */
 
@@ -71,7 +71,7 @@ export function cornersToGeoJSON(corners: Corner[]): GeoJSONPolygon {
   coordinates.push([firstPoint[0], firstPoint[1]])
 
   return {
-    type: 'Polygon',
+    type: 'Polygon' as const,
     coordinates: [coordinates],
   }
 }
@@ -95,6 +95,29 @@ export function geoJSONToCorners(geoJson: GeoJSONPolygon): Corner[] {
     lng: coord[0],
     lat: coord[1],
   }))
+}
+
+/**
+ * Reorder polygon points by angle from centroid to form a valid non-self-intersecting polygon.
+ * Uses centroid-based angular sorting to arrange points in counter-clockwise order.
+ */
+export function reorderPolygonPoints(corners: Corner[]): Corner[] {
+  if (corners.length < 3) return corners
+
+  // Calculate centroid
+  const centroid = {
+    lat: corners.reduce((sum, c) => sum + c.lat, 0) / corners.length,
+    lng: corners.reduce((sum, c) => sum + c.lng, 0) / corners.length,
+  }
+
+  // Sort corners by angle from centroid
+  const sorted = [...corners].sort((a, b) => {
+    const angleA = Math.atan2(a.lat - centroid.lat, a.lng - centroid.lng)
+    const angleB = Math.atan2(b.lat - centroid.lat, b.lng - centroid.lng)
+    return angleA - angleB
+  })
+
+  return sorted
 }
 
 /**
@@ -138,10 +161,11 @@ function doEdgesIntersect(a1: Corner, a2: Corner, b1: Corner, b2: Corner): boole
 
 /**
  * Validate a complete polygon
+ * Automatically reorders points if they appear to be in wrong order
  */
 export function validatePolygon(
   corners: Corner[]
-): { valid: true } | { valid: false; error: string } {
+): { valid: true; reordered?: Corner[] } | { valid: false; error: string } {
   if (corners.length < 3) {
     return { valid: false, error: 'At least 3 corners are required' }
   }
@@ -163,8 +187,17 @@ export function validatePolygon(
     return { valid: false, error: 'Duplicate corners found. Each corner must be unique.' }
   }
 
-  // Check for self-intersection
+  // Check for self-intersection with original order
   if (isPolygonSelfIntersecting(corners)) {
+    // Try reordering points by angle from centroid
+    const reordered = reorderPolygonPoints(corners)
+    
+    // Check if reordered points form a valid polygon
+    if (!isPolygonSelfIntersecting(reordered)) {
+      return { valid: true, reordered }
+    }
+    
+    // If still intersecting after reordering, it's a genuinely invalid polygon
     return { valid: false, error: 'Polygon cannot intersect itself' }
   }
 
@@ -189,7 +222,8 @@ export function calculatePolygonArea(corners: Corner[]): number {
     const lng1 = (corners[i].lng * Math.PI) / 180
     const lng2 = (corners[j].lng * Math.PI) / 180
 
-    area += (lng2 - lng1) * (2 + Math.sin(lat1) + Math.sin(lat2))
+    const contribution = (lng2 - lng1) * (2 + Math.sin(lat1) + Math.sin(lat2))
+    area += contribution
   }
 
   area = Math.abs((area * EARTH_RADIUS * EARTH_RADIUS) / 2)

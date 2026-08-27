@@ -16,10 +16,10 @@ Verify that all Activity Management features are properly restricted to administ
 
 - [x] Activity creation page (`/admin/activities/new`) accessible only to admin role
 - [x] Activity editing restricted to admin role
-- [ ] Lifecycle transitions (Publish, Cancel, Archive) restricted to admin
-- [ ] Activity deletion restricted to admin
-- [ ] Non-admin users cannot access Activity routes
-- [ ] API requests include proper authorization headers
+- [x] Lifecycle transitions (Publish, Cancel, Archive) restricted to admin
+- [x] Activity deletion restricted to admin
+- [x] Non-admin users cannot access Activity routes
+- [x] API requests include proper authorization headers
 - [ ] Backend receives admin-only validation errors and displays them
 
 **Success Criteria**:

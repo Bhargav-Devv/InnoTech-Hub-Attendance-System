@@ -142,10 +142,10 @@ export function ActivityReportsPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-1.5">
-              <Label htmlFor="eventId">Event ID</Label>
+              <Label htmlFor="eventId">Session ID (Optional)</Label>
               <Input
                 id="eventId"
-                placeholder="Optional"
+                placeholder="Filter by session"
                 value={eventId}
                 onChange={(e) => setEventId(e.target.value)}
               />

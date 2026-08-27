@@ -135,12 +135,13 @@ export const activityService = {
 
   /**
    * Helper: Get activity summary stats
-   * Count occurrences of each action type
+   * Count occurrences of each activity type
    */
   getActivityStats(history: ActivityHistoryItem[]): Record<string, number> {
     return history.reduce(
       (acc, item) => {
-        acc[item.action] = (acc[item.action] || 0) + 1
+        const activityType = item.activity_type || item.action || 'UNKNOWN'
+        acc[activityType] = (acc[activityType] || 0) + 1
         return acc
       },
       {} as Record<string, number>,

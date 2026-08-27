@@ -230,6 +230,64 @@ async def get_member_assignments(
     return assignments, total_count
 
 
+async def get_assignment(
+    assignment_id: UUID,
+    user_id: UUID,
+    user_role: str,
+    db: AsyncSession
+) -> ActivityAssignment:
+    """
+    Get a single assignment by ID.
+    
+    Business rules:
+    - Members can only view their own assignments
+    - Admins can view assignments for activities they created
+    
+    Args:
+        assignment_id: Assignment ID
+        user_id: User requesting assignment
+        user_role: User's role (member or admin)
+        db: Database session
+        
+    Returns:
+        Assignment
+        
+    Raises:
+        HTTPException 404: Assignment not found or not authorized
+    """
+    # Fetch assignment with activity
+    result = await db.execute(
+        select(ActivityAssignment)
+        .where(ActivityAssignment.id == assignment_id)
+        .options(joinedload(ActivityAssignment.activity))
+    )
+    assignment = result.scalar_one_or_none()
+    
+    if not assignment:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "ASSIGNMENT_NOT_FOUND", "message": "Assignment not found"}
+        )
+    
+    # Authorization check
+    if user_role == "member":
+        # Member can only view their own assignments
+        if assignment.user_id != user_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "ASSIGNMENT_NOT_FOUND", "message": "Assignment not found"}
+            )
+    else:
+        # Admin can view assignments for activities they created
+        if assignment.activity.created_by != user_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "ASSIGNMENT_NOT_FOUND", "message": "Assignment not found"}
+            )
+    
+    return assignment
+
+
 async def remove_assignment(
     assignment_id: UUID,
     admin_id: UUID,

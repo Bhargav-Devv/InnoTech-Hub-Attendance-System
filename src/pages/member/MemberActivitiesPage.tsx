@@ -41,10 +41,10 @@ export function MemberActivitiesPage() {
     return activities.filter((a) => a.status === selectedStatus)
   }, [activities, selectedStatus])
 
-  const handleActivityClick = (activityId: string) => {
-    // Route to the activity detail page, which resolves the member's assignment
-    // from the activity id. (The route param is an activity id, not an assignment id.)
-    navigate(`/member/activities/${activityId}`)
+  const handleActivityClick = (assignmentId: string) => {
+    // ISSUE #1 FIX: Navigate using assignment_id (not activity_id)
+    // The detail page expects assignmentId as the route parameter
+    navigate(`/member/activities/${assignmentId}`)
   }
 
   const statuses: Array<{ value: AssignmentStatus | 'all'; label: string }> = [
@@ -137,7 +137,7 @@ export function MemberActivitiesPage() {
           {filteredActivities.map((activity) => (
             <Card
               key={activity.assignment_id}
-              onClick={() => handleActivityClick(activity.activity_id)}
+              onClick={() => handleActivityClick(activity.assignment_id)}
               className="cursor-pointer transition-all hover:shadow-md"
             >
               <CardContent className="pt-6">
