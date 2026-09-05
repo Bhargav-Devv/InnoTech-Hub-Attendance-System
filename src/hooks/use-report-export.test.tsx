@@ -34,7 +34,7 @@ describe('useReportExport', () => {
     act(() => result.current.exportReport('CSV'))
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(reportingService.export).toHaveBeenCalledWith('VOLUNTEERS', 'CSV')
+    expect(reportingService.export).toHaveBeenCalledWith('VOLUNTEERS', 'CSV', undefined)
     expect(download.downloadBlob).toHaveBeenCalledTimes(1)
 
     // Filename carries the stem, the report type and a .csv extension.

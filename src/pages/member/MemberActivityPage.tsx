@@ -315,10 +315,6 @@ export function MemberActivityPage() {
                           const assignment = myAssignments?.find(a => a.activity_id === activity.id)
                           if (assignment) {
                             navigate(`/member/activities/${assignment.assignment_id}`)
-                          } else {
-                            // No assignment exists yet, just view activity info
-                            // For now, show error since activity-only view isn't implemented
-                            console.warn('No assignment found for activity:', activity.id)
                           }
                         }}
                         disabled={!isAlreadyAssigned(activity.id)}

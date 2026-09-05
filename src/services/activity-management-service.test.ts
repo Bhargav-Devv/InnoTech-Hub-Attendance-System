@@ -26,19 +26,16 @@ describe('activityManagementService', () => {
 
   describe('listActivities', () => {
     it('should fetch activities with filters', async () => {
-      const mockResponse = {
-        items: [
-          {
-            id: 'act1',
-            title: 'Activity 1',
-            status: 'PUBLISHED',
-            category: 'training',
-          },
-        ],
-        total: 1,
-        skip: 0,
-        limit: 20,
-      }
+      const mockResponse = [
+        {
+          id: 'act1',
+          title: 'Activity 1',
+          status: 'PUBLISHED',
+          category: 'training',
+          priority: 'medium',
+          assignments: [],
+        },
+      ]
 
       vi.mocked(api.get).mockResolvedValue({ data: mockResponse })
 
@@ -54,23 +51,36 @@ describe('activityManagementService', () => {
       expect(api.get).toHaveBeenCalledWith('/activities', {
         params: expect.objectContaining(filters),
       })
-      expect(result).toEqual(mockResponse)
+      expect(result).toEqual({
+        items: [
+          expect.objectContaining({
+            id: 'act1',
+            title: 'Activity 1',
+            status: 'PUBLISHED',
+            category: 'training',
+            assignment_count: 0,
+          }),
+        ],
+        total: 1,
+        skip: 0,
+        limit: 20,
+      })
     })
 
     it('should handle empty filters', async () => {
-      const mockResponse = {
-        items: [],
-        total: 0,
-        skip: 0,
-        limit: 20,
-      }
+      const mockResponse: never[] = []
 
       vi.mocked(api.get).mockResolvedValue({ data: mockResponse })
 
       const result = await activityManagementService.listActivities()
 
       expect(api.get).toHaveBeenCalledWith('/activities', { params: undefined })
-      expect(result).toEqual(mockResponse)
+      expect(result).toEqual({
+        items: [],
+        total: 0,
+        skip: 0,
+        limit: 10,
+      })
     })
   })
 

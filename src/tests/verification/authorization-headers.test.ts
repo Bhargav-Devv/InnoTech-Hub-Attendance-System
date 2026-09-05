@@ -139,10 +139,11 @@ describe('Authorization Header Verification', () => {
       try {
         await api.get('/activities')
         expect.fail('Should have thrown an error')
-      } catch (error: any) {
+      } catch (error: unknown) {
+        const apiError = error as { status?: number; code?: string }
         // The error is already normalized by the interceptor
-        expect(error.status).toBe(401)
-        expect(error.code).toBe('UNAUTHORIZED')
+        expect(apiError.status).toBe(401)
+        expect(apiError.code).toBe('UNAUTHORIZED')
       }
     })
 
@@ -156,13 +157,14 @@ describe('Authorization Header Verification', () => {
       try {
         await api.post('/activities', { title: 'New Activity' })
         expect.fail('Should have thrown an error')
-      } catch (error: any) {
+      } catch (error: unknown) {
+        const apiError = error as { status?: number; code?: string; message?: string }
         // The error is already normalized by the interceptor
-        expect(error.status).toBe(403)
-        expect(error.code).toBe('FORBIDDEN')
+        expect(apiError.status).toBe(403)
+        expect(apiError.code).toBe('FORBIDDEN')
         // Verify it's a permission-related error (either the backend message or the default 403 message)
-        expect(error.message).toBeDefined()
-        expect(['Admin access required', 'You do not have permission to perform this action.']).toContain(error.message)
+        expect(apiError.message).toBeDefined()
+        expect(['Admin access required', 'You do not have permission to perform this action.']).toContain(apiError.message)
       }
     })
 

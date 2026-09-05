@@ -321,7 +321,7 @@ describe('geo-utils', () => {
       }
     })
 
-    it('should reject self-intersecting polygon', () => {
+    it('should auto-reorder self-intersecting polygon into a valid polygon', () => {
       const corners: Corner[] = [
         { lat: 0, lng: 0 },
         { lat: 1, lng: 1 },
@@ -330,9 +330,9 @@ describe('geo-utils', () => {
       ]
 
       const result = validatePolygon(corners)
-      expect(result.valid).toBe(false)
-      if (!result.valid) {
-        expect(result.error).toContain('intersect')
+      expect(result.valid).toBe(true)
+      if (result.valid) {
+        expect(result.reordered).toBeDefined()
       }
     })
   })
