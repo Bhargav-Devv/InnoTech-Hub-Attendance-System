@@ -4491,7 +4491,15 @@ Scalability is achieved through:
 
 Phase 4 extends the backend architecture by introducing production hardening capabilities.
 
-Unlike previous phases, Phase 4 does not introduce new business domains. Instead, it strengthens the operational characteristics of the backend through reliable synchronization, comprehensive auditing, security monitoring, backup management, and background processing.
+Unlike previous phases, Phase 4 does not introduce new business domains. Instead, it strengthens the
+operational characteristics of the backend through:
+
+- reliable offline synchronization;
+- comprehensive audit logging;
+- suspicious-activity and spoofing detection;
+- backup and recovery;
+- background processing;
+- production deployment support.
 
 The existing layered architecture established during Phases 1–3 remains unchanged.
 
@@ -4502,13 +4510,14 @@ The existing layered architecture established during Phases 1–3 remains unchan
 The Phase 4 backend architecture is designed to:
 
 - support reliable offline synchronization;
-- improve production readiness;
+- keep the backend authoritative;
 - centralize audit logging;
 - detect suspicious client behaviour;
-- automate operational tasks;
 - support backup and recovery;
+- isolate background processing;
+- improve production readiness;
 - preserve backward compatibility;
-- maintain modular service boundaries.
+- maintain clear service boundaries.
 
 ---
 
@@ -4526,56 +4535,42 @@ The following remain unchanged:
 - asynchronous request processing;
 - domain-oriented modules.
 
-Production hardening is implemented by extending existing services and infrastructure rather than redesigning the backend.
+Production hardening is implemented by extending existing services and infrastructure rather than
+redesigning the backend.
 
 ---
 
 ## 31.3 Production Hardening Layer
 
-A dedicated Production Hardening Layer is introduced to provide shared operational capabilities across the backend.
+A dedicated Production Hardening Layer provides shared operational capabilities across the backend.
 
-```
+```text
 Business Services
-
         │
-
         ▼
-
-Production Hardening Layer
-
+Production Hardening Capabilities
         │
-
         ├── Synchronization Service
-
         ├── Spoofing Detection Service
-
         ├── Audit Log Service
-
         ├── Backup Service
-
         └── Background Processing
-```
-
-The Production Hardening Layer provides infrastructure services without owning business workflows.
-
----
 
 ## 31.4 Background Processing Architecture
 
 Certain backend responsibilities execute outside the normal request-response lifecycle.
 
-Background processing is divided into two independent categories:
+Background processing is divided into two categories:
 
 - Immediate Background Tasks
 - Scheduled Background Tasks
 
-This separation improves maintainability, scalability, and operational troubleshooting.
-
----
+This separation keeps request handling responsive and isolates operational work from normal
+business request processing.
 
 ### 31.4.1 Immediate Background Tasks
 
-Immediate background tasks execute immediately after successful business operations.
+Immediate background tasks may execute following successful business operations.
 
 Typical responsibilities include:
 
@@ -4583,11 +4578,9 @@ Typical responsibilities include:
 - notification delivery;
 - synchronization processing;
 - security event recording;
-- future asynchronous business operations.
+- other asynchronous operational tasks.
 
-These tasks should not delay client responses while maintaining operational consistency.
-
----
+Background execution must not bypass required transactional or business validation rules.
 
 ### 31.4.2 Scheduled Background Tasks
 
@@ -4597,12 +4590,11 @@ Typical responsibilities include:
 
 - backup execution;
 - backup verification;
-- audit retention cleanup;
+- audit retention processing;
 - log maintenance;
-- scheduled operational maintenance;
-- future scheduled jobs.
+- scheduled operational maintenance.
 
-Scheduled processing remains isolated from request handling.
+Scheduled processing remains isolated from normal request handling.
 
 ---
 
@@ -4615,13 +4607,27 @@ Responsibilities include:
 - receiving synchronization requests;
 - validating synchronization payloads;
 - processing queued operations;
+- preventing duplicate operation processing;
 - resolving synchronization conflicts;
+- maintaining required operation ordering;
 - coordinating affected business services;
 - returning synchronization results.
 
+The frontend maintains the offline queue using persistent local storage such as IndexedDB.
+
+The backend does not maintain the frontend's pending offline queue in PostgreSQL.
+
 The backend remains the authoritative source of truth.
 
-The frontend maintains the offline queue using IndexedDB.
+Synchronized operations must pass through the same applicable business validation as equivalent
+online operations.
+
+Repeated synchronization of the same client operation must not create duplicate business records.
+
+Dependent operations must be processed in the required order.
+
+For activity submission, required evidence synchronization must complete before the corresponding
+submission is processed.
 
 ---
 
@@ -4629,23 +4635,69 @@ The frontend maintains the offline queue using IndexedDB.
 
 Spoofing detection is implemented as a dedicated backend service.
 
-The Spoofing Detection Service evaluates:
+The Spoofing Detection Service evaluates available signals such as:
 
-- mock location detection;
+- mock-location indicators where reliable information is available;
 - impossible travel;
 - abnormal GPS movement;
-- emulator detection where supported;
-- device time manipulation;
-- rooted or jailbroken devices where supported;
-- repeated suspicious behaviour.
+- suspicious repeated location behaviour;
+- GPS accuracy anomalies;
+- inconsistent client timestamps;
+- other reliable security signals supported by the implementation.
+
+Platform-specific signals such as emulator detection or rooted/jailbroken-device detection may be
+used only where reliable platform information is available.
+
+The architecture does not assume guaranteed detection of all forms of spoofing.
 
 Detection results generate security events rather than directly enforcing administrative actions.
+
+Suspicious detection does not automatically:
+
+- ban a user;
+- deny authentication;
+- invalidate an attendance record;
+- determine disciplinary action.
 
 Administrative review remains responsible for enforcement decisions.
 
 ---
 
-## 31.7 Backup Architecture
+## 31.7 Audit Logging Architecture
+
+Audit logging is implemented as a cross-cutting backend capability.
+
+The Audit Log Service records security- and business-significant actions including:
+
+- login;
+- check-in;
+- check-out;
+- activity assignment;
+- evidence submission;
+- review decisions;
+- emergency actions;
+- administrative changes;
+- relevant security actions;
+- backup operations.
+
+Audit records include, where applicable:
+
+- actor;
+- action;
+- affected entity;
+- server-side timestamp;
+- previous values;
+- resulting values;
+- relevant contextual metadata.
+
+Audit records are append-only and immutable after creation.
+
+Existing business services remain responsible for deciding which business operations occurred.
+The Audit Log Service is responsible for recording the corresponding historical event.
+
+---
+
+## 31.8 Backup and Recovery Architecture
 
 Backup management is coordinated through a dedicated Backup Service.
 
@@ -4656,120 +4708,112 @@ Responsibilities include:
 - validating backup completion;
 - verifying backup integrity;
 - coordinating recovery procedures;
-- maintaining backup metadata.
+- maintaining backup metadata;
+- applying configured retention rules.
 
-Backup files remain external to PostgreSQL while operational metadata remains stored within the application database.
+Backup files remain external to PostgreSQL.
 
----
+Backup metadata is stored within the application database.
 
-## 31.8 Service Collaboration
+The backup lifecycle is:
 
-Phase 4 introduces additional collaboration between existing business services and production services.
-
-Example request flow:
-
-```
-Attendance Service
-
+```text
+Backup Initiation
         │
-
         ▼
-
-Presence Service
-
+Backup Creation
         │
-
         ▼
-
-Spoofing Detection Service
-
-        │
-
-        ▼
-
-Audit Log Service
-
-        │
-
-        ▼
-
-Immediate Background Processing
-```
-
-Synchronization workflow:
-
-```
-Synchronization Service
-
-        │
-
-        ▼
-
-Attendance Service
-
-        │
-
-        ▼
-
-Presence Service
-
-        │
-
-        ▼
-
-Activity Service
-```
-
-Scheduled workflow:
-
-```
-Scheduler
-
-        │
-
-        ▼
-
-Backup Service
-
-        │
-
-        ▼
-
 Backup Verification
-
         │
-
         ▼
+Verified Backup
+        │
+        ▼
+Retention
+        │
+        ▼
+Recovery when required
 
+## 31.9 Service Collaboration
+
+Phase 4 introduces additional collaboration between existing business services and production
+services.
+
+### Online operation
+
+```text
+Client
+   │
+   ▼
+API Endpoint
+   │
+   ▼
+Business Service
+   │
+   ├──────────────► Spoofing Detection
+   │
+   └──────────────► Audit Log Service
+   │
+   ▼
+Database
+Offline synchronization
+Frontend IndexedDB Queue
+          │
+          ▼
+Synchronization Service
+          │
+          ▼
+Business Service
+          │
+          ├──────────────► Spoofing Detection
+          │
+          └──────────────► Audit Log Service
+          │
+          ▼
+Database
+          │
+          ▼
+Synchronization Result
+Backup processing
+Scheduler / Administrator
+          │
+          ▼
+Backup Service
+          │
+          ▼
+Backup Creation
+          │
+          ▼
+Backup Verification
+          │
+          ▼
+External Backup Storage
+          │
+          ▼
 Backup Metadata
-```
 
 Each service continues to own only its respective business or operational responsibility.
 
----
-
-## 31.9 Design Principles
-
-Phase 4 follows the following architectural principles:
-
-- extend existing architecture rather than redesigning it;
-- preserve single responsibility across services;
-- separate business services from production infrastructure;
-- isolate request processing from scheduled processing;
-- maintain backend authority;
-- preserve transactional consistency;
-- support independent testing;
-- support future scalability;
-- remain deployment-platform agnostic.
-
----
+Production-hardening capabilities support existing business services without replacing their
+ownership.
 
 ## 31.10 Phase 4 Summary
 
-Phase 4 extends the backend architecture with production hardening capabilities while preserving the layered, modular, and service-oriented architecture established throughout Phases 1–3.
+Phase 4 extends the backend architecture with production hardening capabilities while preserving
+the layered, modular, and service-oriented architecture established throughout Phases 1–3.
 
-The resulting architecture improves operational reliability, security, auditability, recoverability, and maintainability without altering existing business workflows or API contracts.
+The backend now provides architectural support for:
 
+offline synchronization;
+immutable audit logging;
+suspicious-activity and spoofing detection;
+backup and recovery;
+background processing;
+production operational readiness.
+
+These capabilities strengthen reliability, security, auditability, recoverability, and maintainability
+without introducing new business domains or changing existing business workflows.
 
 # 32. Conclusion
 

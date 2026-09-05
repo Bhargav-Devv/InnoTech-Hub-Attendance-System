@@ -168,3 +168,273 @@ manual intervention.
 - Extended attendance reports generate successfully.
 - Any deferred ideas relevant to Phase 3 are captured in `enhancements.md` before Phase 3 planning
   begins.
+
+  ## 7. Phase 3 milestones
+
+Phase 3 introduces the activity layer on top of the existing attendance system. Members work on
+activities assigned by administrators, submit progress and evidence under those assignments, and
+administrators review the submitted work.
+
+### Milestone 1 — Activity foundation (backend-led, frontend follows)
+
+- Backend:
+  - Activity and activity-assignment data model and migrations.
+  - Activity creation and management.
+  - Assignment of activities to members.
+  - Assignment status and lifecycle handling.
+  - Activity-related API endpoints.
+- Frontend:
+  - Administrator activity management interface.
+  - Activity assignment interface.
+  - Member view of assigned activities.
+  - Assignment status display.
+
+**Definition of done:** Administrators can create activities and assign them to members, and assigned
+members can see their assignments through the UI.
+
+---
+
+### Milestone 2 — Progress updates (both)
+
+- Backend:
+  - Activity progress update model and migration.
+  - Progress update creation and retrieval.
+  - Progress timeline generation.
+  - Validation that progress updates belong to the correct activity assignment.
+- Frontend:
+  - Progress update submission interface.
+  - Assignment progress timeline.
+  - Progress status and history display.
+
+**Definition of done:** Members can submit progress updates under their assigned activities, and the
+complete progress timeline is visible in the assignment context.
+
+---
+
+### Milestone 3 — Evidence submission (both)
+
+- Backend:
+  - Evidence submission handling.
+  - Evidence validation and storage metadata.
+  - Association of evidence with the correct activity assignment and progress.
+  - Evidence retrieval for members and administrators.
+- Frontend:
+  - Evidence submission interface.
+  - Evidence history under the relevant assignment.
+  - Submission status and error handling.
+
+**Definition of done:** Members can submit evidence for their assigned activities, and administrators
+can retrieve the evidence from the corresponding assignment.
+
+---
+
+### Milestone 4 — Activity review & reporting (both)
+
+- Backend:
+  - Activity evidence review workflow.
+  - Review decision handling.
+  - Review history.
+  - Activity-related filtering.
+  - Additional activity/report data in Excel exports.
+- Frontend:
+  - Administrator activity review interface.
+  - Evidence review workflow.
+  - Activity and assignment filters.
+  - Updated reporting interface.
+
+**Definition of done:** Administrators can review submitted activity evidence, record review
+decisions, filter activity information, and export the extended report.
+
+---
+
+### Milestone 5 — Phase 3 validation
+
+- Both:
+  - Validate activity creation and assignment.
+  - Verify progress update ownership and ordering.
+  - Verify evidence submission and retrieval.
+  - Verify review decisions and history.
+  - Verify activity filters.
+  - Verify extended reporting.
+  - Resolve remaining implementation issues.
+
+**Definition of done:** A complete activity workflow (activity creation → assignment → progress
+updates → evidence submission → administrator review → reporting) can be demonstrated without
+manual intervention.
+
+## 8. Exit criteria for Phase 3
+
+- All Phase 3 milestones are complete.
+- Activities can be created and assigned correctly.
+- Members can manage progress under their assignments.
+- Evidence is associated with the correct assignment and progress context.
+- Administrators can review submitted evidence.
+- Activity filtering works correctly.
+- Extended reports generate successfully.
+- Any deferred ideas relevant to Phase 4 are captured in `enhancements.md` before Phase 4 planning
+  begins.
+
+## 9. Phase 4 milestones
+
+Phase 4 hardens the completed attendance and activity system for production use. It focuses on
+offline synchronization, auditability, suspicious-activity detection, backup and recovery, and
+deployment.
+
+Background processing is supporting infrastructure for these capabilities and is not treated as a
+separate Phase 4 feature.
+
+### Milestone 1 — Offline foundation
+
+- Frontend:
+  - Persistent offline queue using IndexedDB or equivalent persistent client-side storage.
+  - Unique client-generated operation IDs.
+  - Offline operation persistence across page reloads and application restarts.
+  - Offline-capable navigation for locally available functionality.
+  - Clear distinction between locally stored data and server-confirmed data.
+- Backend:
+  - Synchronization API contract and synchronization handling.
+  - Validation of synchronized operations using the same applicable business rules as online
+    operations.
+
+**Definition of done:** Supported operations can be created while offline, persist locally, and are
+ready for synchronization without treating local state as server-authoritative.
+
+---
+
+### Milestone 2 — Synchronization
+
+- Backend:
+  - Synchronization service.
+  - Idempotent operation processing.
+  - Business validation through the appropriate business service.
+  - Synchronization result handling.
+  - Conflict and invalid-payload handling.
+- Frontend:
+  - Connectivity status.
+  - Automatic synchronization after connectivity is restored.
+  - Synchronization progress and failure feedback.
+  - Operation ordering and dependency handling.
+  - Retry handling using the same operation ID.
+  - Partial synchronization failure handling.
+  - Evidence synchronization before dependent activity submission.
+
+**Definition of done:** Offline operations synchronize correctly after reconnection, preserve required
+ordering and dependencies, and repeated retries do not create duplicate records.
+
+---
+
+### Milestone 3 — Audit & security monitoring
+
+- Backend:
+  - Immutable, append-only audit logging.
+  - Audit records for relevant authentication, attendance, activity, evidence, review,
+    administrative, security, and backup actions.
+  - Suspicious-activity and spoofing event recording.
+  - Reliable platform-signal processing for suspicious activity.
+  - Security event status and resolution workflow.
+- Frontend:
+  - Administrator audit-log interface.
+  - Security-event interface.
+  - Suspicious-activity information display.
+  - Security event resolution workflow for authorized administrators.
+  - Read-only presentation of audit history.
+
+The system must not treat spoofing detection as guaranteed. The frontend must not independently
+determine spoofing, automatically ban users, invalidate attendance, or make disciplinary decisions.
+
+**Definition of done:** Relevant system actions are auditable, suspicious activity can be surfaced
+through backend-generated security events, and authorized administrators can investigate and resolve
+security events.
+
+---
+
+### Milestone 4 — Backup & recovery
+
+- Backend:
+  - Full, Incremental, and Differential backup support.
+  - Backup metadata tracking.
+  - Backup status and verification tracking.
+  - Backup retention handling.
+  - Backup failure handling.
+  - Recovery validation.
+- Frontend:
+  - Administrator backup management interface.
+  - Backup history and details.
+  - Verification status display.
+  - Recovery-point safety feedback.
+
+Backup files remain external to PostgreSQL; PostgreSQL stores the associated backup metadata.
+
+A newly created but failed or unverified backup must not replace an older verified recovery point.
+
+**Definition of done:** Administrators can view backup history and verification status, valid recovery
+points remain identifiable, and recovery procedures can be verified successfully.
+
+---
+
+### Milestone 5 — Production UX & deployment hardening
+
+- Backend:
+  - Production configuration validation.
+  - Secure environment configuration.
+  - Production logging and error handling.
+  - Background processing isolation from request handling.
+  - Deployment configuration.
+  - Health and readiness verification.
+- Frontend:
+  - Production loading, empty, and error states.
+  - Offline and synchronization feedback.
+  - Responsive behavior.
+  - Accessibility validation.
+  - Route protection.
+  - Safe user-facing error messages.
+  - Background processing feedback where applicable.
+- Both:
+  - Production deployment.
+  - Configuration verification.
+  - API and frontend integration verification.
+  - Regression testing.
+
+**Definition of done:** The complete system can be deployed using the documented deployment process
+and operates correctly with production configuration, safe error handling, responsive UI,
+accessibility support, and the Phase 4 hardening features enabled.
+
+---
+
+### Milestone 6 — Phase 4 final verification
+
+- Both:
+  - Verify offline operation and persistence.
+  - Verify synchronization ordering and idempotency.
+  - Verify partial synchronization failures.
+  - Verify audit-log immutability and authorization.
+  - Verify suspicious-activity handling.
+  - Verify security event resolution.
+  - Verify backup creation and verification.
+  - Verify recovery-point safety.
+  - Verify deployment and environment configuration.
+  - Verify frontend/backend contract consistency.
+  - Run regression tests across Phases 1–4.
+  - Resolve remaining production issues.
+
+**Definition of done:** The complete system (authentication → session creation → check-in → presence
+monitoring → check-out → activity workflow → offline synchronization → audit/security monitoring →
+backup/recovery → production deployment) can be demonstrated successfully without manual
+workarounds.
+
+## 10. Exit criteria for Phase 4
+
+- All Phase 4 milestones are complete.
+- Offline-supported operations persist correctly.
+- Synchronization is idempotent and preserves required ordering and dependencies.
+- Audit logs are immutable and appropriately protected.
+- Suspicious-activity events are recorded and handled without unsupported automatic disciplinary
+  decisions.
+- Verified backups and recovery points are available.
+- Recovery procedures have been validated.
+- Production deployment succeeds using `deployment_guide.md`.
+- Frontend and backend remain consistent with their documented contracts and rules.
+- Loading, empty, error, responsive, accessibility, and authentication behavior have been verified.
+- Regression testing across the complete system passes.
+- The production system can be demonstrated without manual workarounds.
+- Any future improvements are captured in `enhancements.md`.

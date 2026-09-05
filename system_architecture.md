@@ -449,215 +449,378 @@ Phase 3 extends the existing architecture with a dedicated Activity Management L
 
 The resulting architecture continues to support incremental development, independent testing, clear service boundaries, and future extensibility without disrupting the existing Attendance platform.
 
-## 11. Phase 4 Architecture Extension
+# 11. Phase 4 Architecture Extension
 
-Phase 4 focuses on preparing the system for production deployment.
+Phase 4 strengthens the existing system for production use without introducing a new business
+domain.
 
-Unlike previous phases, Phase 4 does not introduce new business features. Instead, it strengthens the reliability, security, recoverability, observability, and operational readiness of the existing system.
+The architecture remains centered on the existing Attendance and Activity workflows established
+during Phases 1–3.
 
-The architecture established during Phases 1–3 remains unchanged. Phase 4 extends the platform by introducing production hardening capabilities.
+Phase 4 adds five production-hardening capabilities:
 
----
+1. Offline Synchronization
+2. Audit Logging
+3. Spoofing and Suspicious-Activity Detection
+4. Backup and Recovery
+5. Production Deployment
 
-### 11.1 Phase 4 Objectives
-
-The primary architectural objectives of Phase 4 are:
-
-- support reliable offline operation;
-- automatically synchronize offline data;
-- improve system security through spoofing detection;
-- provide comprehensive audit logging;
-- improve operational monitoring;
-- support backup and disaster recovery;
-- prepare the system for production deployment;
-- preserve backward compatibility with all previous phases.
+These capabilities extend the existing architecture rather than replacing it.
 
 ---
 
-### 11.2 Architectural Continuity
+## 11.1 Architectural Continuity
 
-Phase 4 preserves all previous architectural decisions.
+The following architectural decisions remain unchanged:
 
-The following remain unchanged:
+- React + TypeScript frontend;
+- FastAPI backend;
+- PostgreSQL as the system of record;
+- SQLAlchemy ORM;
+- Alembic migrations;
+- JWT authentication;
+- Attendance architecture;
+- Presence architecture;
+- Activity Management architecture;
+- backend authority over business decisions.
 
-- React + TypeScript frontend
-- FastAPI backend
-- PostgreSQL system of record
-- SQLAlchemy ORM
-- Alembic migrations
-- JWT authentication
-- Attendance architecture
-- Presence architecture
-- Activity Management architecture
-
-Production hardening extends the existing architecture rather than replacing it.
-
----
-
-### 11.3 Production Hardening Architecture
-
-The overall platform architecture evolves into:
-
-```
-Authentication
-
-↓
-
-Event Management
-
-↓
-
-Attendance Management
-
-↓
-
-Presence Monitoring
-
-↓
-
-Activity Management
-
-↓
-
-Production Hardening
-
-↓
-
-Reporting
-```
-
-Production Hardening provides shared infrastructure services used throughout the application rather than introducing an independent business module.
+Phase 4 must preserve existing Phase 1–3 functionality and business rules.
 
 ---
 
-### 11.4 Offline Synchronization Architecture
+## 11.2 Production Hardening Architecture
 
-Offline Synchronization enables supported operations to continue during temporary network interruptions.
+Production hardening provides shared operational capabilities across the existing system.
 
-The architecture consists of:
+Conceptually:
 
-- offline request queue;
-- local operation storage;
-- automatic synchronization;
-- synchronization monitoring;
-- conflict detection;
-- synchronization recovery.
+```text
+                    Existing Application
+                           │
+          ┌────────────────┼────────────────┐
+          │                │                │
+          ▼                ▼                ▼
+     Attendance         Activity        Emergency
+          │                │                │
+          └────────────────┼────────────────┘
+                           │
+                           ▼
+                Production Hardening
+                           │
+        ┌──────────────────┼──────────────────┐
+        │                  │                  │
+        ▼                  ▼                  ▼
+  Offline Sync        Audit Logging     Security Checks
+        │                                     │
+        └──────────────────┬──────────────────┘
+                           │
+                           ▼
+                    Backup & Recovery
+                           │
+                           ▼
+                    Production Runtime
+---
+### 11.3 Offline Synchronization Architecture
 
-The backend remains the authoritative source of truth.
+Offline synchronization allows supported client operations to continue during temporary network
+unavailability.
 
-Synchronization should occur automatically when connectivity is restored.
+The frontend maintains a persistent local queue for supported offline operations.
+
+Supported operations are:
+
+- check-in;
+- check-out;
+- presence updates;
+- activity evidence upload;
+- activity submission;
+- emergency ticket creation.
+
+The synchronization lifecycle is:
+
+```text
+User Operation
+      ↓
+Local Queue
+      ↓
+Connectivity Restored
+      ↓
+Synchronization Request
+      ↓
+Backend Validation
+      ↓
+Business Service
+      ↓
+Database
+      ↓
+Synchronization Result
 
 ---
 
-### 11.5 Offline Queue Architecture
+### 11.4 Audit Logging Architecture
 
-Pending offline operations are stored locally using IndexedDB.
+Audit logging provides an immutable historical record of security- and business-significant
+actions.
 
-The offline queue is responsible for:
+The system records audit events for:
 
-- preserving pending operations;
-- maintaining operation order where required;
-- tracking synchronization status;
-- retrying failed synchronization;
-- removing completed operations after successful synchronization.
+- login;
+- check-in;
+- check-out;
+- activity assignment;
+- evidence submission;
+- review decisions;
+- emergency actions;
+- administrative changes.
 
-The queue remains independent of business modules while supporting Attendance, Presence, Activity Management, and future capabilities.
+Each audit record should contain, where applicable:
 
----
+- actor;
+- action;
+- affected entity;
+- server-side timestamp;
+- previous value;
+- resulting value.
 
-### 11.6 Conflict Resolution Architecture
+Audit records are append-only and immutable after creation.
 
-Synchronization follows a server-authoritative model.
+Audit logging is a cross-cutting capability used by existing business services.
 
-If synchronized data conflicts with server state:
+It does not introduce a separate business workflow.
 
-- server state remains authoritative;
-- conflicting operations are rejected or reconciled according to documented business rules;
-- local state is updated using the confirmed server response.
+Authorized administrators may retrieve audit history.
 
-Conflict resolution remains centralized and consistent across all supported modules.
-
----
-
-### 11.7 Background Processing Architecture
-
-Certain production operations execute asynchronously through a dedicated background processing layer.
-
-Typical responsibilities include:
-
-- audit log persistence;
-- synchronization processing;
-- notification delivery;
-- scheduled maintenance tasks;
-- backup scheduling;
-- future production services.
-
-The architecture intentionally separates background processing from synchronous request handling to improve responsiveness and scalability.
-
-Implementation technology remains an implementation decision rather than an architectural requirement.
+Members may not modify or delete audit records.
 
 ---
 
-### 11.8 Audit Logging Architecture
+## 11.5 Spoofing and Suspicious-Activity Detection Architecture
 
-Audit Logging provides a centralized, immutable record of important system operations.
+Spoofing detection evaluates available attendance and location signals for suspicious behaviour.
 
-Audit logging should capture:
+The system may evaluate:
 
-- authentication events;
-- authorization events;
-- attendance operations;
-- activity operations;
-- administrative operations;
-- reporting operations;
-- configuration changes;
-- backup and recovery events;
-- deployment-related administrative actions.
-
-Audit logging operates asynchronously through the background processing layer.
-
-Audit records are immutable and available only through authorized administrative interfaces.
-
-Audit retention follows a configurable policy.
-
----
-
-### 11.9 Anti-Spoofing Architecture
-
-The Anti-Spoofing subsystem assists in identifying potentially suspicious behaviour.
-
-Detection mechanisms may include:
-
-- mock location detection;
-- impossible travel analysis;
+- mock-location indicators where reliable platform information is available;
+- impossible travel;
 - abnormal GPS movement;
-- emulator detection where supported;
-- device time manipulation detection;
-- repeated suspicious behaviour analysis;
-- rooted or jailbroken device detection where supported.
+- suspicious repeated location patterns;
+- GPS accuracy anomalies;
+- inconsistent client timestamps.
 
-Detection results are treated as security indicators rather than definitive proof of misconduct.
+Detection results are recorded as security events.
 
-The architecture supports administrator review before enforcement decisions are made.
+The architecture does not claim guaranteed detection of all forms of:
 
+- device rooting;
+- device jailbreaking;
+- emulator usage;
+- GPS spoofing.
+
+Such signals may be supported in future platform-specific implementations where reliable detection
+is available.
+
+Suspicious detection does not automatically:
+
+- ban a member;
+- deny authentication;
+- invalidate an attendance record;
+- determine disciplinary action.
+
+Instead:
+
+```text
+Attendance / Presence Event
+          ↓
+Suspicious Signal Evaluation
+          ↓
+Security Event
+          ↓
+Audit / Administrator Visibility
+          ↓
+Administrator Review
 ---
 
-### 11.10 Backup and Recovery Architecture
+## 11.6 Backup and Recovery Architecture
 
-The platform supports comprehensive recovery from operational failures.
+Backup and recovery protect application data against operational failures.
 
-The backup architecture includes:
+The backup strategy covers:
 
-- PostgreSQL database backups;
-- uploaded evidence and media backups;
-- configurable backup schedules;
-- configurable retention policies;
-- backup verification;
-- recovery validation;
-- rollback support.
+PostgreSQL application data;
+evidence files stored outside PostgreSQL.
 
-Backup and recovery procedures are considered part of normal production operations.
+Backup files remain external to the application database.
 
+Backup metadata may be stored in PostgreSQL.
+
+Backups may be initiated:
+
+automatically according to the configured schedule;
+manually by authorized administrators.
+
+The backup lifecycle is:
+
+Backup Initiation
+      ↓
+Backup Creation
+      ↓
+Backup Verification
+      ↓
+Verified Backup
+      ↓
+Retention
+      ↓
+Recovery when required
+
+A backup that fails verification must not be treated as a recoverable backup.
+
+Previously verified backups must remain available when a newer backup fails.
+
+Recovery is restricted to authorized administrators.
+
+Recovery operations must:
+
+validate the selected backup;
+restore the required data;
+verify the restored data;
+record the recovery operation.
+
+## 11.7 Production Deployment Architecture
+
+Production deployment remains hosting-provider independent.
+
+The logical production environment consists of:
+
+                Internet
+                   │
+                   ▼
+             ┌────────────┐
+             │  Frontend  │
+             └─────┬──────┘
+                   │ HTTPS
+                   ▼
+             ┌────────────┐
+             │  Backend   │
+             │  FastAPI   │
+             └─────┬──────┘
+                   │
+          ┌────────┴────────┐
+          ▼                 ▼
+   ┌─────────────┐   ┌──────────────┐
+   │ PostgreSQL  │   │ Evidence /   │
+   │             │   │ File Storage │
+   └─────────────┘   └──────────────┘
+
+Production deployment must support:
+
+environment-specific configuration;
+protected secrets;
+HTTPS;
+database migrations;
+application health checks;
+backup and recovery procedures;
+rollback procedures.
+
+Production secrets must not be committed to source control or exposed through client-side code.
+
+Database schema changes must use the project's migration system.
+
+Deployment remains independent of a specific hosting provider until a provider is selected during
+deployment planning.
+
+## 11.8 Service and Capability Collaboration
+
+Phase 4 capabilities extend existing services without replacing their ownership.
+
+For an online attendance operation:
+
+Client
+  ↓
+Attendance API
+  ↓
+Attendance Service
+  ↓
+Validation
+  ↓
+Database
+  ↓
+Audit Record
+
+For an offline attendance operation:
+
+Client
+  ↓
+Local Queue
+  ↓
+Synchronization
+  ↓
+Attendance Service
+  ↓
+Validation
+  ↓
+Database
+  ↓
+Audit Record
+
+For suspicious activity:
+
+Attendance / Presence
+        ↓
+Suspicious Signal Evaluation
+        ↓
+Security Event
+        ↓
+Audit / Administrator Visibility
+
+For backup:
+
+Scheduler / Administrator
+          ↓
+Backup Process
+          ↓
+Verification
+          ↓
+Backup Storage
+          ↓
+Backup Metadata
+
+The existing business services remain responsible for their own business rules.
+
+Production-hardening capabilities provide supporting infrastructure around those services.
+
+## 11.9 Architectural Principles
+
+Phase 4 follows these principles:
+
+preserve existing Phase 1–3 architecture;
+extend rather than replace existing business workflows;
+keep the backend authoritative;
+apply identical business rules to online and synchronized operations;
+prevent duplicate synchronization;
+keep audit records immutable;
+distinguish suspicious signals from confirmed misuse;
+avoid automatic enforcement based solely on spoofing detection;
+preserve verified backups when newer backups fail;
+protect production secrets;
+use migrations for production database changes;
+remain deployment-platform independent;
+keep production infrastructure separate from business-domain logic.
+
+
+## 11.10 Phase 4 Summary
+
+Phase 4 strengthens the existing Attendance and Activity Tracking Application for production use.
+
+The architecture adds:
+
+reliable offline synchronization;
+immutable audit logging;
+suspicious-activity detection;
+backup and recovery capabilities;
+production deployment support.
+
+These capabilities improve reliability, security, traceability, recoverability, and operational readiness
+while preserving the business workflows established during Phases 1–3.
 ---
 
 ### 11.11 Production Deployment Architecture
@@ -678,8 +841,6 @@ The architecture remains deployment-platform agnostic.
 
 Specific deployment technologies are implementation decisions documented separately.
 
----
-
 ### 11.12 Architectural Principles
 
 Phase 4 follows the following principles:
@@ -695,11 +856,8 @@ Phase 4 follows the following principles:
 - deployments remain repeatable;
 - rollback procedures remain available.
 
----
-
 ### 11.13 Phase 4 Summary
 
 Phase 4 extends the existing architecture with production hardening capabilities while preserving the architectural decisions established throughout Phases 1–3.
 
 The resulting architecture improves operational reliability, security, recoverability, and deployment readiness without introducing new user-facing functionality or altering the existing business workflows.
-

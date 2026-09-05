@@ -2775,10 +2775,16 @@ These mechanisms help maintain data integrity during normal operations and recov
 
 
 # Phase 4 Database Extension
+# Phase 4 Database Extension
 
 Phase 4 extends the existing database schema to support production hardening.
 
-Rather than introducing new business entities, this phase adds operational capabilities that improve reliability, security, recoverability, and maintainability while preserving complete backward compatibility with Phases 1–3.
+Rather than introducing new business entities, this phase adds operational capabilities that improve
+reliability, security, recoverability, and maintainability while preserving complete backward
+compatibility with Phases 1–3.
+
+The existing Attendance, Presence, Activity Management, Assignment, Evidence, and Review data
+models remain unchanged.
 
 ---
 
@@ -2787,12 +2793,17 @@ Rather than introducing new business entities, this phase adds operational capab
 The Phase 4 database extension introduces support for:
 
 - centralized audit logging improvements;
-- spoofing detection history;
+- suspicious and spoofing detection history;
 - backup metadata;
 - production operational monitoring;
 - configurable data retention.
 
-The Offline Synchronization queue is intentionally **not** stored in PostgreSQL. Pending offline operations remain the responsibility of the frontend using IndexedDB.
+The Offline Synchronization queue is intentionally **not** stored in PostgreSQL.
+
+Pending offline operations remain the responsibility of the frontend using persistent local storage
+such as IndexedDB.
+
+The backend remains the authoritative source of truth after synchronization.
 
 ---
 
@@ -2808,7 +2819,8 @@ Additional information recorded for business-significant updates includes:
 | new_values | JSONB | Object containing values after the change |
 | retention_until | TIMESTAMP | Optional retention expiration based on configured policy |
 
-These additions allow administrators to understand exactly what changed without modifying historical records.
+These additions allow authorized administrators to understand exactly what changed without
+modifying historical records.
 
 Audit logs remain immutable after creation.
 
@@ -2816,14 +2828,16 @@ Only business-significant actions are recorded.
 
 Examples include:
 
-- authentication
-- attendance lifecycle
-- activity management
-- assignment changes
-- review decisions
-- administrator operations
-- backup execution
-- configuration changes
+- authentication;
+- attendance lifecycle operations;
+- activity management;
+- assignment changes;
+- evidence submission;
+- review decisions;
+- emergency actions;
+- administrator operations;
+- backup execution;
+- configuration changes.
 
 Routine internal database updates should not generate audit records.
 
@@ -2831,26 +2845,42 @@ Routine internal database updates should not generate audit records.
 
 ## 3 Spoofing Events
 
-A new table stores every detected spoofing event.
+A dedicated table stores detected suspicious or spoofing-related events.
 
 ### Table: `spoofing_events`
 
 | Column | Type | Description |
 |----------|------|-------------|
 | id | UUID | Primary key |
-| attendance_id | UUID FK | Related attendance session (nullable when not applicable) |
-| event_id | UUID FK | Related event |
+| attendance_id | UUID FK | Related attendance record, nullable when not applicable |
+| event_id | UUID FK | Related event, nullable when not applicable |
 | user_id | UUID FK | User involved |
 | detection_type | VARCHAR | Detection category |
-| confidence | DECIMAL | Detection confidence score |
+| confidence | DECIMAL | Detection confidence score where applicable |
 | description | TEXT | Detection details |
-| device_information | JSONB | Device metadata used during evaluation |
-| location_snapshot | JSONB | GPS information captured during detection |
+| device_information | JSONB | Device or client metadata used during evaluation |
+| location_snapshot | JSONB | Relevant GPS information captured during detection |
 | created_at | TIMESTAMP | Detection timestamp |
 
-Each suspicious event is stored independently.
+Possible detection categories include:
 
-Repeated suspicious behaviour is determined from accumulated historical events rather than a separate score table.
+- impossible travel;
+- abnormal GPS movement;
+- suspicious location behaviour;
+- GPS accuracy anomaly;
+- timestamp inconsistency;
+- mock-location indicator where available;
+- other suspicious conditions supported by the implementation.
+
+Each detected event is stored independently.
+
+Repeated suspicious behaviour is determined from accumulated historical events rather than a
+separate cumulative score table.
+
+Spoofing detection does not automatically invalidate attendance records or apply disciplinary
+action.
+
+Administrative review remains responsible for determining subsequent action.
 
 ---
 
@@ -2869,7 +2899,7 @@ Production backup operations are tracked using metadata stored within PostgreSQL
 | status | VARCHAR | Pending, Running, Completed, Failed |
 | verification_status | VARCHAR | Verification result |
 | retention_until | TIMESTAMP | Configured expiration |
-| initiated_by | UUID FK | Administrator (nullable for automated backups) |
+| initiated_by | UUID FK | Administrator who initiated the backup, nullable for automated backups |
 | notes | TEXT | Additional information |
 | created_at | TIMESTAMP | Record creation |
 
@@ -2877,13 +2907,19 @@ This table stores metadata only.
 
 Actual backup files remain external to the application database.
 
+Backup verification determines whether a backup is considered usable for recovery.
+
+A failed backup or failed verification must not replace or invalidate the latest verified backup.
+
+Previously verified backups remain available until their configured retention period expires.
+
 ---
 
 ## 5 Relationships
 
-Phase 4 introduces the following relationships:
+Phase 4 introduces the following operational relationships:
 
-```
+```text
 users
  │
  ├──────────────┐
@@ -2891,87 +2927,108 @@ users
  ▼              ▼
 audit_logs   spoofing_events
                    │
-                   ▼
-             attendance
+          ┌────────┴────────┐
+          ▼                 ▼
+       events       attendance_records
 
-events
- │
- ▼
-spoofing_events
 
 users
  │
  ▼
-backup_metadata (initiated_by)
-```
-
-These relationships provide complete traceability while preserving existing business relationships.
-
----
+backup_metadata
+(initiated_by)---
 
 ## 6 Indexing Strategy
 
 Recommended indexes include:
 
-### audit_logs
+audit_logs
+user_id;
+created_at;
+action;
+entity_type.
+spoofing_events
+attendance_id;
+event_id;
+user_id;
+detection_type;
+created_at.
+backup_metadata
+status;
+started_at;
+completed_at;
+verification_status.
 
-- user_id
-- created_at
-- action
-- entity_type
+These indexes support auditing, security investigation, backup monitoring, and administrative
+queries.
 
-### spoofing_events
-
-- attendance_id
-- event_id
-- user_id
-- detection_type
-- created_at
-
-### backup_metadata
-
-- status
-- started_at
-- completed_at
-
-These indexes improve reporting, auditing, and administrative queries.
-
----
+Indexes should be added only where they support actual query patterns and should not unnecessarily
+duplicate existing indexes.
 
 ## 7 Migration Strategy
 
 Phase 4 migrations should:
 
-1. Extend the existing `audit_logs` table.
-2. Create the `spoofing_events` table.
-3. Create the `backup_metadata` table.
-4. Create required indexes.
-5. Preserve all existing production data.
+Extend the existing audit_logs table.
+Create the spoofing_events table.
+Create the backup_metadata table.
+Create required indexes.
+Preserve all existing production data.
 
-No existing tables should require destructive schema changes.
+No existing Phase 1–3 business tables should require destructive schema changes.
 
----
+All schema changes must be implemented through the existing Alembic migration system.
 
 ## 8 Design Principles
 
 The Phase 4 schema follows these principles:
 
-- extend existing schema rather than redesign it;
-- preserve backward compatibility;
-- maintain immutable audit history;
-- separate operational data from business data;
-- keep synchronization state outside PostgreSQL;
-- support production monitoring;
-- support disaster recovery;
-- remain independently extensible.
-
----
+extend the existing schema rather than redesign it;
+preserve backward compatibility;
+maintain immutable audit history;
+separate operational data from business data;
+keep the offline synchronization queue outside PostgreSQL;
+keep the backend authoritative after synchronization;
+support security investigation;
+support disaster recovery;
+keep backup files external to PostgreSQL;
+store backup metadata in PostgreSQL;
+preserve verified backups when newer backups fail;
+remain independently extensible.
 
 ## 9 Phase 4 Summary
 
-Phase 4 extends the database schema with production-oriented capabilities while preserving the business model established throughout Phases 1–3.
+Phase 4 extends the database schema with production-oriented capabilities while preserving the
+business model established throughout Phases 1–3.
 
-The resulting schema improves auditability, operational visibility, security monitoring, and backup management without altering the existing Attendance, Presence, or Activity Management data model.
+The primary database changes are:
+
+enhancements to audit_logs;
+new spoofing_events table;
+new backup_metadata table.
+
+Offline synchronization does not require a PostgreSQL queue table.
+
+Production deployment does not require a dedicated database table.
+
+These changes provide the persistence required for auditability, suspicious-activity investigation,
+backup management, and production operations without altering the existing Attendance, Presence,
+or Activity Management data model.
+
+
+
+### One more consistency point
+
+The current Phase 4 testing document still calls the service **`Spoofing Detection Service`** and refers to `spoofing_events`, so retaining that terminology for now is the safer choice. :contentReference[oaicite:3]{index=3}
+
+So **yes, this corrected version is the one I'd use**.
+
+Don't change `system_architecture.md` again based on this. The architecture and database schema can use:
+
+**Architecture concept:** suspicious/spoofing detection  
+**Database table:** `spoofing_events`
+
+That keeps the documentation consistent without pretending that the system can definitively detect every form of spoofing.
 
 # Conclusion
 

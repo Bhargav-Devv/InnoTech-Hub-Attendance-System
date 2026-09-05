@@ -519,40 +519,44 @@ Frontend behavior authority:
 
 Any implementation conflict with the documentation should be resolved before changing the documented contract.
 
-# Updated (2026-08-05, Phase 4 Production Hardening Documentation)
+# Updated (2026-09-06, Phase 4 Production Hardening Documentation Complete)
 
 ## Documentation Status
 
-The Phase 4 documentation review and extension is currently in progress.
+The Phase 4 documentation review and extension has been completed.
 
-Phase 4 focuses on preparing the InnoTech Hub Attendance System for production readiness while preserving the architecture and functionality established during Phases 1–3.
+The documentation now covers the complete system lifecycle:
 
-The documentation continues to follow the project's guiding principles:
+- Phase 1 — Core MVP
+- Phase 2 — Attendance Monitoring
+- Phase 3 — Activity Management
+- Phase 4 — Production Hardening
 
-- extend existing documentation rather than rewrite it;
-- preserve API contracts;
-- preserve backward compatibility;
-- keep the backend authoritative;
-- introduce production capabilities without changing existing user-facing functionality.
+Phase 4 extends the existing architecture without replacing or changing the established
+business functionality from Phases 1–3.
 
 ---
 
 ## Current Phase
 
-**Phase 4 — Production Hardening Documentation**
+**Phase 4 — Production Hardening Documentation Complete**
+
+The complete documentation set is now ready to guide implementation of the production-hardening
+capabilities.
 
 ---
 
 ## Current Milestone
 
-**Phase 4 Documentation Review & Extension**
+**Documentation Complete — Ready for Phase 4 Implementation**
 
 Current objectives:
 
-- Extend all remaining documentation for Phase 4.
-- Preserve all existing architectural decisions.
-- Document production-ready capabilities.
-- Finalize implementation guidance before development begins.
+- Begin Phase 4 implementation according to the approved roadmap.
+- Follow the backend and frontend Phase 4 milestone sequences.
+- Preserve the approved API contracts and business rules.
+- Keep the backend authoritative for all business decisions.
+- Cross-check implementation against the documentation after every milestone.
 
 ---
 
@@ -566,7 +570,8 @@ Current objectives:
 | `system_architecture.md` | ✅ Phase 4 complete |
 | `PRD.md` | ✅ Phase 4 complete |
 | `API_contract.md` | ✅ Phase 4 complete |
-| `deployment_guide.md` | 🚧 Phase 4 review in progress |
+| `development_roadmap.md` | ✅ Phase 4 complete |
+| `deployment_guide.md` | ✅ Phase 4 complete |
 
 ### Backend Documents
 
@@ -588,11 +593,11 @@ Current objectives:
 |----------|--------|
 | `frontend_ui_spec.md` | ✅ Phase 4 complete |
 | `frontend_routing.md` | ✅ Phase 4 complete |
-| `frontend_state_management.md` | ✅ Phase 4 complete |
+| `frontend_statement_management.md` | ✅ Phase 4 complete |
 | `frontend_component_guidelines.md` | ✅ Phase 4 complete |
 | `frontend_design_system.md` | ✅ Phase 4 complete |
 | `rules_frontend.md` | ✅ Phase 4 complete |
-| `frontend_todo.md` | 🚧 Phase 4 extension in progress |
+| `frontend_todo.md` | ✅ Phase 4 complete |
 
 ---
 
@@ -600,9 +605,10 @@ Current objectives:
 
 | Area | Status |
 |------|--------|
-| Core Documentation | 🚧 In Progress |
-| Backend Documentation | ✅ Complete |
-| Frontend Documentation | 🚧 In Progress |
+| Phase 1 Documentation | ✅ Complete |
+| Phase 2 Documentation | ✅ Complete |
+| Phase 3 Documentation | ✅ Complete |
+| Phase 4 Documentation | ✅ Complete |
 | Backend Development | ⏳ Pending |
 | Frontend Development | ⏳ Pending |
 | Integration Testing | ⏳ Pending |
@@ -614,47 +620,160 @@ Current objectives:
 
 ### Repository A — Documentation
 
-- ✅ Documentation remains the authoritative reference.
-- ✅ Repository archived and read-only.
-- ✅ Phase 4 documentation continues following the established architecture.
+- ✅ Documentation finalized.
+- ✅ Repository remains the authoritative documentation reference.
+- ✅ Repository is archived/read-only.
 
 ### Repository B — Development
 
 - ✅ Documentation synchronized with Repository A.
-- ⏳ Awaiting completion of Phase 4 documentation.
-- ⏳ Production implementation begins after documentation completion.
+- ⏳ Production implementation pending.
+- ⏳ Backend and frontend implementation will follow their respective Phase 4 roadmaps.
 
 ---
 
-## Phase 4 Scope
+## Phase 4 Implementation Scope
 
-Phase 4 introduces production hardening while preserving all existing application functionality.
+Phase 4 hardens the completed attendance and activity system for production use.
 
-Major capabilities include:
+### Offline Synchronization
 
-- Offline operation
-- Automatic synchronization
-- Audit logging
-- Security monitoring
-- Spoofing detection support
-- Backup management
-- Production deployment guidance
-- Production verification
-- Operational monitoring
-- Recovery and rollback planning
+- Persistent frontend offline queue using IndexedDB or equivalent persistent client-side storage.
+- Unique client-generated operation IDs.
+- Offline operation persistence across reloads and restarts.
+- Automatic synchronization after connectivity is restored.
+- Required operation ordering and dependencies.
+- Idempotent synchronization and safe retries.
+- Partial synchronization failure handling.
+- Evidence synchronization before dependent activity submission.
+- Backend validation through the appropriate business service.
 
-No existing user-facing business functionality is replaced during Phase 4.
+There is no PostgreSQL offline queue table.
+
+### Audit Logging
+
+- Immutable, append-only audit records.
+- Audit history for relevant authentication, attendance, activity, evidence, review,
+  administrative, security, and backup actions.
+- Administrator-focused read-only audit access.
+- Audit history remains available independently of later resource deletion where required.
+
+### Suspicious Activity & Spoofing
+
+- Backend-generated suspicious-activity and spoofing events.
+- Use of reliable platform signals where available.
+- Security event severity and investigation status.
+- Administrator investigation and resolution workflow.
+
+Spoofing detection is not guaranteed.
+
+The frontend does not independently determine spoofing and does not automatically ban users,
+invalidate attendance, or make disciplinary decisions.
+
+### Backup & Recovery
+
+- Full backups.
+- Incremental backups.
+- Differential backups.
+- Backup metadata and status tracking.
+- Backup verification.
+- Retention handling.
+- Recovery validation.
+- Administrator-controlled backup management.
+
+Backup files remain external to PostgreSQL; PostgreSQL stores backup metadata.
+
+A failed or unverified newer backup must not replace an older verified recovery point.
+
+### Deployment & Production Hardening
+
+- Production environment configuration.
+- Secure configuration and secrets handling.
+- Production logging and error handling.
+- Health/readiness verification.
+- Provider-agnostic deployment.
+- Rollback to the previous stable deployment.
+- Production UX, accessibility, responsiveness, and route protection.
+- Background processing isolated from request handling.
+
+Background processing is supporting infrastructure and is not a separate Phase 4 feature.
 
 ---
 
-## Immediate Next Steps
+## Phase 4 Implementation Milestones
 
-1. Complete the remaining Phase 4 documentation.
-2. Finalize deployment documentation.
-3. Finalize frontend implementation roadmap.
-4. Review the complete documentation set.
-5. Begin Phase 4 implementation using the approved roadmaps.
-6. Continue updating `progress.md` after every working session.
+### Milestone 1 — Offline Foundation
+
+- Implement persistent offline storage.
+- Implement client-generated operation IDs.
+- Persist queued operations.
+- Support appropriate offline navigation.
+- Distinguish local state from server-confirmed state.
+
+**Definition of done:** Supported operations can be created offline, persist safely, and remain ready
+for synchronization.
+
+### Milestone 2 — Synchronization
+
+- Implement synchronization service and APIs.
+- Implement ordering and dependency handling.
+- Implement idempotent processing.
+- Implement automatic synchronization after reconnection.
+- Implement retry and partial-failure handling.
+- Verify evidence-before-submission dependencies.
+
+**Definition of done:** Offline operations synchronize correctly without duplicate processing and
+with required ordering preserved.
+
+### Milestone 3 — Audit & Security
+
+- Implement audit logging.
+- Implement suspicious-activity/spoofing event handling.
+- Implement security event status and resolution.
+- Implement administrator audit and security interfaces.
+
+**Definition of done:** Relevant actions are auditable and security events can be investigated and
+resolved by authorized administrators.
+
+### Milestone 4 — Backup & Recovery
+
+- Implement backup management.
+- Implement Full, Incremental, and Differential backup handling.
+- Implement verification.
+- Implement retention and recovery validation.
+- Implement administrator backup interfaces.
+
+**Definition of done:** Verified recovery points can be identified and recovery procedures have been
+validated.
+
+### Milestone 5 — Production UX & Deployment
+
+- Complete production loading, empty, and error states.
+- Complete responsive and accessibility validation.
+- Complete route protection.
+- Complete production configuration.
+- Complete logging and health checks.
+- Complete deployment and rollback validation.
+
+**Definition of done:** The system can be deployed using the documented deployment process and
+operates correctly under production conditions.
+
+### Milestone 6 — Final Verification
+
+- Verify offline operation.
+- Verify synchronization and idempotency.
+- Verify audit logging.
+- Verify suspicious-activity handling.
+- Verify security event resolution.
+- Verify backup and recovery.
+- Verify deployment.
+- Verify frontend/backend contract consistency.
+- Run regression testing across Phases 1–4.
+- Resolve remaining production issues.
+
+**Definition of done:** The complete system can be demonstrated from authentication through
+attendance, activity management, production synchronization, security/audit handling, backup and
+recovery, and deployment without manual workarounds.
 
 ---
 
@@ -662,34 +781,51 @@ No existing user-facing business functionality is replaced during Phase 4.
 
 The following rules remain mandatory:
 
-- Preserve API contracts.
+- Preserve approved API contracts.
 - Preserve backward compatibility.
-- Extend documentation instead of rewriting.
 - Backend remains authoritative.
 - Frontend must not duplicate backend business rules.
+- Business rules remain centralized in the backend.
+- Offline operations must use the same applicable business rules as online operations.
+- Synchronization must be idempotent.
+- Required operation ordering and dependencies must be preserved.
+- Audit records are immutable and append-only.
+- Spoofing detection must not be treated as guaranteed.
+- Security events must not automatically impose disciplinary decisions.
+- Failed or unverified backups must not replace verified recovery points.
+- Background processing must remain isolated from request handling.
 - Run relevant tests after every completed milestone.
-- Cross-check implementation against Repository A after every milestone.
+- Cross-check implementation against the documentation after every milestone.
 - Record proposed architectural changes in `enhancements.md`.
-- Stop and request clarification whenever documentation conflicts are identified.
+- Stop and resolve documentation conflicts before changing implementation or contracts.
 
 ---
 
 ## Phase 4 Key Decisions
 
-The following production decisions are finalized:
+The following decisions are finalized:
 
-- Offline-first frontend architecture.
-- Automatic synchronization.
-- Global synchronization status indicator.
-- Persistent offline queue.
-- Audit Logs remain read-only.
-- Audit Logs and Security Monitoring share a unified administrator interface.
-- Backup restoration is administrator controlled.
-- Automatic backup verification.
-- Spoofing events generate logs and administrator notifications without automatic enforcement.
+- Offline queue is stored on the frontend using persistent client-side storage.
+- PostgreSQL does not contain an offline synchronization queue table.
+- Each offline operation has a unique client-generated operation ID.
+- Retries reuse the same operation ID.
+- Synchronization is idempotent.
+- Required operation ordering and dependencies are preserved.
+- Evidence must synchronize before dependent activity submission.
 - Backend remains the single source of truth.
+- Audit Logs are immutable and read-only.
+- Audit records remain available independently of resource deletion where required.
+- Existing `spoofing_events` table is retained.
+- Spoofing detection generates security events without automatic enforcement.
+- Frontend does not determine spoofing or impose disciplinary action.
+- Existing `backup_metadata` is retained.
+- Full, Incremental, and Differential backups are supported.
+- Backup files remain external to PostgreSQL.
+- Unverified or failed backups are not valid recovery points.
+- Older verified recovery points remain available if a newer backup fails.
 - Production deployment remains hosting-provider independent.
-- Rollback should restore the previous stable deployment.
+- Rollback restores the previous stable deployment.
+- Background processing is supporting infrastructure, not a separate Phase 4 feature.
 
 ---
 
@@ -700,19 +836,46 @@ The following production decisions are finalized:
 | Phase 1 | ✅ Complete | ✅ Complete |
 | Phase 2 | ✅ Complete | ✅ Complete |
 | Phase 3 | ✅ Complete | ⏳ Planned |
-| Phase 4 | 🚧 In Progress | ⏳ Not Started |
+| Phase 4 | ✅ Complete | ⏳ Not Started |
 
 ---
 
 ## Notes for Next Session
 
-Continue the Phase 4 documentation review until every document has been extended and verified.
+Phase 4 documentation is complete.
 
-After documentation completion:
+The next development session should begin from the approved implementation roadmaps rather than
+redesigning the documented requirements.
 
-1. Review the complete documentation set.
-2. Cross-check consistency across all documents.
-3. Begin backend implementation using `backend_todo.md`.
-4. Begin frontend implementation using `frontend_todo.md`.
-5. Verify implementation after every milestone.
-6. Keep Repository A as the authoritative documentation reference.
+### Backend
+
+Follow:
+
+`backend_todo.md`
+
+### Frontend
+
+Follow:
+
+`frontend_todo.md`
+
+### API Authority
+
+`API_contract.md`
+
+### Backend Business Rules
+
+`rules_backend.md`
+
+### Frontend Rules
+
+`rules_frontend.md`
+
+### Deployment
+
+`deployment_guide.md`
+
+All implementation must remain consistent with the finalized documentation set.
+
+Any conflict discovered during implementation must be resolved before changing the documented
+architecture, API contract, or business rules.

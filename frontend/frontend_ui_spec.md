@@ -3555,7 +3555,7 @@ The Activity Layer should emphasize:
 
 # 16. Phase 4 Production Experience
 
-Phase 4 extends the user interface with production-ready capabilities while preserving the user experience introduced in previous phases.
+Phase 4 extends the frontend with production-readiness capabilities while preserving the existing user experience and business workflows.
 
 The primary focus is operational reliability rather than introducing new business functionality.
 
@@ -3563,220 +3563,362 @@ Phase 4 adds support for:
 
 - offline operation;
 - synchronization status;
-- audit and security management;
+- audit and security visibility;
+- security event resolution;
 - backup management;
-- production feedback;
-- improved operational visibility.
+- production feedback.
+
+The backend remains authoritative for all business and security decisions.
 
 ---
 
 ## 16.1 Offline Experience
 
-Members should be able to continue using supported application features even when network connectivity is unavailable.
+Members should be able to continue using supported application features when network connectivity is unavailable.
 
-Offline actions are stored locally and automatically synchronized once connectivity is restored.
+Supported offline actions are stored in persistent client-side storage and synchronized automatically when connectivity is restored.
 
-The application should clearly communicate the current connectivity state without interrupting the user's workflow.
+The interface must clearly distinguish between:
+
+- locally stored actions;
+- synchronization in progress;
+- successfully synchronized actions;
+- failed synchronization operations.
+
+Offline functionality must not imply that the server has accepted an operation until backend synchronization confirms it.
 
 ---
 
 ## 16.2 Global Synchronization Status
 
-Synchronization status is displayed globally throughout the application.
+Synchronization status should be visible throughout the application without requiring a dedicated synchronization screen.
 
 Recommended states include:
 
 ```text
-🟢 Online
+Online
 
-🟠 Offline • 3 Pending
+Offline • 3 Pending
 
-🔄 Syncing...
+Syncing...
 
-✅ Synced
-```
+Synced
 
-The synchronization indicator should:
+The synchronization status should:
 
-- remain visible while offline;
-- display the number of pending operations;
-- automatically update as synchronization progresses;
-- briefly display successful synchronization before returning to the normal online state.
+remain visible while offline;
+display the number of pending operations;
+indicate when synchronization is in progress;
+indicate synchronization completion;
+identify failed operations when applicable;
+update automatically as synchronization progresses.
 
-Members should never need to manually synchronize queued operations.
+Members should not need to manually synchronize queued operations.
 
 ---
 
 ## 16.3 Offline User Feedback
 
-When offline, the interface should reassure users that actions are being safely stored.
+When offline, the interface should clearly reassure users that supported actions are being stored locally.
 
 Example messaging:
 
-- "You're offline. Changes will sync automatically."
-- "Waiting for connection..."
-- "Synchronization completed."
+"You're offline. Changes will sync automatically."
+"Waiting for connection..."
+"3 actions waiting to sync."
+"Synchronization completed."
+"Some actions could not be synchronized."
 
 Technical implementation details should not be exposed to users.
+
+The interface must not describe a locally stored operation as completed or server-confirmed.
 
 ---
 
 ## 16.4 Audit & Security Management
 
-Administrators access operational history through a unified **Audit & Security** screen.
+Administrators should have access to a unified Audit & Security experience.
 
-The screen combines:
+The interface may present two clearly separated areas:
 
-### Audit Logs
+Audit Logs
 
-- Authentication events
-- Attendance changes
-- Activity changes
-- Administrative actions
-- Backup events
+Audit information may include:
 
-### Security Events
+authentication events;
+attendance changes;
+activity changes;
+administrative actions;
+emergency actions;
+relevant backup actions.
 
-- Spoofing detections
-- Suspicious logins
-- Repeated suspicious behaviour
-- Account lock events
-- Security alerts
+Audit records are read-only and cannot be modified through the frontend.
 
-Filtering options should include:
+Security Events
 
-- date;
-- user;
-- event type;
-- severity.
+Security information may include:
 
-Audit records are view-only and cannot be modified.
+spoofing detections;
+suspicious login activity;
+repeated suspicious behaviour;
+account security events;
+other backend-generated security alerts.
+
+Security events should display backend-provided information such as:
+
+event type;
+severity;
+status;
+affected user where permitted;
+detection time;
+resolution information where applicable.
+
+Filtering may include:
+
+date;
+user;
+event type;
+severity;
+status.
+
+The frontend must not determine whether activity is suspicious or modify audit records.
 
 ---
 
-## 16.5 Backup Management
+## 16.5 Security Event Resolution
 
-Backup management is available through a dedicated administrator screen.
+Authorized administrators may review and resolve security events when supported by the backend.
+
+The interface should:
+
+display the current security event status;
+provide resolution controls only to authorized administrators;
+collect required resolution information;
+display backend-confirmed resolution results.
+
+Possible statuses include:
+
+Open;
+Under Investigation;
+Resolved.
+
+Resolving a security event must not be treated as permission to modify the underlying attendance or business record unless the backend explicitly provides such an operation.
+
+---
+
+## 16.6 Spoofing and Suspicious-Activity Feedback
+
+The frontend may display backend-generated suspicious-activity or spoofing information when relevant to an administrator.
+
+The interface must not:
+
+determine whether spoofing occurred;
+automatically ban a user;
+automatically reject authentication;
+automatically invalidate attendance;
+determine disciplinary action.
+
+Security information should be presented as a backend-detected event or signal rather than as an independent frontend decision.
+
+---
+
+## 16.7 Backup Management
+
+Backup management is available only to authorized administrators through a dedicated interface.
 
 The interface should provide:
 
-- backup history;
-- manual backup execution;
-- backup verification status;
-- backup timestamps;
-- backup result summaries.
+backup history;
+backup type;
+backup timestamps;
+backup status;
+verification status;
+result summaries;
+manual backup initiation where supported.
 
-Only authorized administrators may access backup management.
+Supported backup types may include:
+
+Full;
+Incremental;
+Differential.
+
+The frontend displays backup information supplied by the backend and does not determine whether a backup is valid.
 
 ---
 
-## 16.6 Synchronization Failure
+## 16.8 Backup Verification and Recovery Safety
 
-If synchronization cannot be completed, members receive a simple, user-friendly notification.
+Backup verification status must be clearly distinguishable from backup completion status.
+
+The interface should distinguish between:
+
+completed and verified backups;
+completed but unverified backups;
+failed backups;
+backups that are otherwise unavailable for recovery.
+
+Only backend-confirmed valid recovery points should be presented as usable recovery points.
+
+A newer failed or unverified backup must not cause an older verified recovery point to be presented as invalid.
+
+The frontend must not claim that recovery is possible unless the backend confirms the required backup state.
+
+---
+
+## 16.9 Synchronization Failure
+
+If synchronization cannot be completed, the interface should provide simple and actionable feedback.
 
 Example:
 
-```
-Synchronization failed.
+Some changes could not be synchronized.
 
 We'll retry automatically when a connection is available.
-```
 
-The interface should not expose individual synchronization errors or failed operations.
+Failed operations must remain identifiable so that their state is not confused with successfully synchronized operations.
+
+The interface should distinguish between:
+
+pending;
+synchronized;
+failed.
+
+Individual technical error details should remain hidden unless they are necessary and safe for user recovery.
 
 ---
 
-## 16.7 Loading States
+## 16.10 Loading States
 
-Production features should provide clear loading indicators.
+Phase 4 production features should provide clear loading feedback.
 
 Examples include:
 
-- synchronization in progress;
-- backup generation;
-- audit history loading;
-- security event retrieval.
+synchronization in progress;
+audit history loading;
+security event retrieval;
+security event resolution;
+backup generation;
+backup verification.
 
 Loading indicators should remain consistent with the existing design system.
 
+Duplicate actions should be prevented while an operation is being processed.
+
 ---
 
-## 16.8 Empty States
+## 16.11 Empty States
 
 Examples include:
 
-### Audit & Security
+Audit Logs
 
 "No audit records available."
 
+Security Events
+
 "No security events detected."
 
-### Backup Management
+Backup Management
 
 "No backups available."
 
-### Synchronization
+Synchronization
 
 "Everything is synchronized."
 
-Empty states should reassure users without implying system errors.
+Empty states should communicate normal conditions clearly and should not imply that the system has failed.
 
 ---
 
-## 16.9 Error States
+## 16.12 Error States
 
-Error messages should be concise and actionable.
+Error messages should be concise, user-safe, and actionable.
 
-Examples:
+Examples include:
 
-- Unable to load audit history.
-- Backup could not be completed.
-- Security events could not be retrieved.
-- Connection lost.
-- Synchronization temporarily unavailable.
+Unable to load audit history.
+Security events could not be retrieved.
+Backup could not be completed.
+Backup verification failed.
+Synchronization is temporarily unavailable.
+Connection lost.
 
-Internal implementation details should never be displayed.
+Internal implementation details, stack traces, database information, or sensitive security information must not be exposed.
+
+Previously available information should remain visible whenever practical.
+
+## 16.13 Background Processing Feedback
+
+Background processing supports production workflows such as synchronization and scheduled backend operations.
+
+The frontend should communicate only the user-relevant result of background processing.
+
+Examples include:
+
+- synchronization progress;
+- pending synchronization count;
+- synchronization completion;
+- synchronization failure;
+- updated audit or security information;
+- updated backup status.
+
+Background processing should not introduce a separate user-facing business feature.
 
 ---
 
-## 16.10 Responsive Design
+## 16.14 Responsive Design
 
-Phase 4 interfaces should remain usable across supported devices.
+Phase 4 interfaces must remain usable across:
+
+- desktop;
+- laptop;
+- tablet;
+- mobile.
 
 Administrator screens should:
 
 - preserve table readability;
-- support scrolling where required;
-- maintain consistent spacing;
+- support horizontal or vertical scrolling where required;
+- maintain clear information hierarchy;
 - remain accessible on smaller displays.
 
-Member synchronization indicators should remain visible without interfering with normal navigation.
+Member synchronization indicators should remain visible without interfering with normal navigation or attendance workflows.
 
 ---
 
-## 16.11 Accessibility
+## 16.15 Accessibility
 
-Production interfaces should continue following established accessibility standards.
+Production interfaces must continue following the application's established accessibility requirements.
 
 This includes:
 
-- clear status indicators;
-- readable notifications;
 - keyboard accessibility;
+- visible focus indicators;
+- readable status messages;
 - sufficient color contrast;
-- meaningful icons with accompanying text where appropriate.
+- meaningful labels;
+- status information that does not rely solely on color;
+- accessible synchronization and error feedback.
+
+Critical production states must remain understandable to users who cannot perceive color differences.
 
 ---
 
-## 16.12 Design Principles
+## 16.16 Design Principles
 
 Phase 4 follows these interface principles:
 
 - production features should not complicate normal workflows;
 - offline capability should feel seamless;
 - synchronization should be automatic;
+- locally stored data must not be presented as server-confirmed;
+- failed operations must remain identifiable;
 - operational information should be administrator-focused;
 - audit history remains read-only;
 - security monitoring supports administrator decision-making;
+- spoofing detection remains backend-authoritative;
+- backup validity remains backend-authoritative;
+- unverified backups must not be presented as valid recovery points;
 - production feedback should be clear but unobtrusive;
-- preserve the existing design language established in previous phases.
+- background processing remains supporting infrastructure rather than a separate feature;
+- the existing design language must be preserved across all phases.

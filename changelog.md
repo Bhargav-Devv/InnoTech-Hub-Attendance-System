@@ -23,6 +23,42 @@
 ---
 
 ---
+---
+
+## [Unreleased] — 2026-09-06
+
+### Added
+
+- `docs(roadmap)` Phase 3 and Phase 4 milestone roadmaps added to `development_roadmap.md`.
+- `docs(production)` Finalized Phase 4 Production Hardening documentation across the project documentation set.
+
+### Changed
+
+- `docs(production)` Offline synchronization standardized around a persistent frontend queue using IndexedDB or equivalent client-side storage.
+- `docs(production)` Synchronization standardized around unique client-generated operation IDs, required ordering, dependency handling, and idempotent retries.
+- `docs(production)` Activity evidence synchronization clarified to occur before dependent activity submission.
+- `docs(production)` Audit logging standardized as immutable and append-only.
+- `docs(production)` Suspicious-activity and spoofing handling clarified as backend-generated security events without automatic bans, attendance invalidation, or disciplinary decisions.
+- `docs(production)` Existing `spoofing_events` table retained for consistency.
+- `docs(production)` Backup and recovery rules clarified around Full, Incremental, and Differential backups, verification, retention, and verified recovery points.
+- `docs(production)` Existing `backup_metadata` retained for backup tracking.
+- `docs(production)` Production deployment standardized as hosting-provider independent.
+- `docs(production)` Background processing clarified as supporting infrastructure rather than a separate Phase 4 feature.
+- `docs(production)` Frontend and backend Phase 4 documentation aligned around backend authority and documented API contracts.
+
+### Fixed
+
+- `docs(production)` Removed ambiguity around the location of the offline synchronization queue.
+- `docs(production)` Clarified that local frontend data must not be presented as server-confirmed data.
+- `docs(production)` Clarified that failed or unverified backups must not replace older verified recovery points.
+- `docs(production)` Clarified that frontend components must not independently determine spoofing or impose security enforcement.
+- `docs(production)` Clarified synchronization failure, retry, ordering, and dependency behavior across frontend and backend documentation.
+
+### Removed
+
+- `docs(production)` PostgreSQL offline queue requirement from the Phase 4 architecture.
+- `docs(production)` Automatic frontend enforcement based on spoofing detection.
+
 
 ## [v0.3.0] — 2026-08-06
 

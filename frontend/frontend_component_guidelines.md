@@ -1042,7 +1042,7 @@ All Activity Layer components should be:
 
 # 13. Phase 4 Production Component Architecture
 
-Phase 4 extends the component architecture to support production-ready capabilities including offline operation, automatic synchronization, audit and security management, and operational status monitoring.
+Phase 4 extends the component architecture to support production-ready capabilities including offline operation, automatic synchronization, audit and security management, backup management, and operational status monitoring.
 
 These components continue following the existing architectural principles:
 
@@ -1057,13 +1057,13 @@ These components continue following the existing architectural principles:
 
 ## 13.1 Production Feature Structure
 
-```
+```text
 src/
 
 ├── components/
-
+│
 │   └── features/
-
+│       │
 │       ├── synchronization/
 │       │   ├── SyncStatusIndicator.tsx
 │       │   ├── SyncStatusPanel.tsx
@@ -1076,14 +1076,16 @@ src/
 │       │   ├── AuditSummaryCards.tsx
 │       │   └── EventDetailDrawer.tsx
 │       │
+│       ├── backup/
+│       │   ├── BackupTable.tsx
+│       │   ├── BackupStatusBadge.tsx
+│       │   ├── BackupDetail.tsx
+│       │   └── BackupVerificationStatus.tsx
+│       │
 │       └── production/
 │           ├── OfflineBanner.tsx
 │           ├── ConnectionStatus.tsx
 │           └── ProductionStatusBadge.tsx
-```
-
-Production components should remain independent from attendance and activity components whenever practical.
-
 ---
 
 ## 13.2 Offline Components
@@ -1092,11 +1094,13 @@ Offline functionality should be represented through reusable presentation compon
 
 Examples include:
 
-- OfflineBanner;
-- ConnectionStatus;
-- SyncStatusIndicator.
+OfflineBanner;
+ConnectionStatus;
+SyncStatusIndicator.
 
-These components should communicate connectivity status without exposing implementation details.
+These components should communicate connectivity and synchronization status without exposing implementation details.
+
+The components must not determine whether an offline operation is valid.
 
 ---
 
@@ -1106,17 +1110,22 @@ Synchronization should use reusable components shared throughout the application
 
 Examples include:
 
-```
 <SyncStatusIndicator />
 
 <SyncStatusPanel />
 
 <SyncStatusBadge />
-```
 
 The global synchronization indicator should remain lightweight and accessible from every authenticated screen.
 
-Synchronization logic belongs inside reusable hooks rather than presentation components.
+The synchronization status panel may display:
+
+connection state;
+pending operation count;
+synchronization progress;
+failed operations requiring attention.
+
+Synchronization logic belongs inside reusable hooks or state-management services rather than presentation components.
 
 ---
 
@@ -1126,101 +1135,142 @@ The Audit & Security experience should be composed from reusable components.
 
 Example:
 
-```
 AuditSecurityPage
 
 ├── AuditSummaryCards
-
 ├── AuditFilterBar
-
 ├── AuditTable
-
 ├── SecurityEventTable
-
 └── EventDetailDrawer
-```
 
 Each component should maintain a single responsibility.
 
-Audit and security information should remain visually unified while consuming independent backend data.
+Audit and security information may remain visually unified while consuming independent backend data.
+
+Audit information should remain read-only.
+
+Security-event components must display backend-provided information and must not independently determine spoofing, user bans, attendance invalidation, or disciplinary outcomes.
 
 ---
 
-## 13.5 Production Status Components
+## 13.5 Backup Management Components
+
+Backup Management should be composed from reusable administrator-focused components.
+
+Example:
+
+BackupManagementPage
+
+├── BackupTable
+├── BackupStatusBadge
+├── BackupDetail
+└── BackupVerificationStatus
+
+Components may display:
+
+backup type;
+backup status;
+verification status;
+retention information;
+recovery-point availability.
+
+Only backend-confirmed backup information should be presented as authoritative.
+
+Unverified or failed backups must not be presented as valid recovery points.
+
+---
+
+## 13.6 Production Status Components
 
 Production status should be communicated using reusable components.
 
 Examples include:
 
-- ConnectionStatus;
-- ProductionStatusBadge;
-- SyncStatusBadge.
+ConnectionStatus;
+ProductionStatusBadge;
+SyncStatusBadge;
+BackupStatusBadge.
 
 Status components should communicate operational information consistently throughout the application.
 
+Status should not rely solely on color; meaningful text or accessible labels should accompany status indicators.
+
 ---
 
-## 13.6 Component Communication
+## 13.7 Component Communication
 
 Production components should continue using parent-owned state.
 
 Typical flow:
 
-```
 Container Component
 
 ↓
 
-Reusable Hooks
+Reusable Hooks / State Services
 
 ↓
 
 Presentation Components
-```
 
-Presentation components should never communicate directly with backend services.
+Presentation components should not communicate directly with backend services.
+
+Container or feature-level logic should handle:
+
+data retrieval;
+mutations;
+synchronization;
+loading states;
+error states;
+permission-aware presentation.
 
 ---
 
-## 13.7 Production Hooks
+## 13.8 Production Hooks
 
-Production functionality should remain inside reusable hooks.
+Production functionality should remain inside reusable hooks or equivalent state-management abstractions.
 
 Examples include:
 
-- useOfflineQueue()
-- useSynchronization()
-- useAuditLogs()
-- useSecurityEvents()
+useOfflineQueue();
+useSynchronization();
+useAuditLogs();
+useSecurityEvents();
+useBackups().
 
-Hooks should coordinate backend communication, synchronization, and state updates while presentation components focus exclusively on rendering.
+Hooks should coordinate backend communication, synchronization, and state updates while presentation components focus on rendering.
+
+Hooks must not replace backend business validation.
 
 ---
 
-## 13.8 Accessibility
+## 13.9 Accessibility
 
 Production components should support:
 
-- keyboard navigation;
-- screen readers;
-- visible focus indicators;
-- accessible status announcements;
-- meaningful icons with accompanying text.
+keyboard navigation;
+screen readers;
+visible focus indicators;
+accessible status announcements;
+meaningful icons with accompanying text;
+accessible tables and dialogs.
 
 Connectivity and synchronization status should be understandable without relying solely on color.
 
----
+Production administration workflows should remain accessible while displaying potentially large operational datasets.
 
-## 13.9 Phase 4 Design Principles
+## 13.10 Phase 4 Design Principles
 
 All Phase 4 production components should be:
 
-- small and composable;
-- strongly typed;
-- reusable;
-- presentation-focused;
-- independent of business logic;
-- accessible;
-- responsive;
-- consistent with the existing design system;
-- suitable for production-ready operational workflows.
+small and composable;
+strongly typed;
+reusable;
+presentation-focused;
+independent of business logic;
+accessible;
+responsive;
+consistent with the existing design system;
+aware of offline and synchronization states;
+suitable for production-ready operational workflows;
+respectful of backend authority.

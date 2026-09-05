@@ -321,19 +321,93 @@ These remain scheduled for future phases as described in `development_roadmap.md
 | F25 | Administrator generates a report for archived activities | Archived activities remain available for reporting and auditing |
 
 
-11. Phase 4 Product Requirements
+# 11. Phase 4 Product Requirements
 
-11.1 Goals
+> Scope: This section extends the previous phases with production-hardening capabilities. Phase 4
+> focuses on reliability, auditability, security monitoring, backup/recovery, and production
+> deployment. Existing Phase 1–3 business workflows remain unchanged unless explicitly stated
+> otherwise.
 
-11.2 Functional Requirements
-    • Offline Synchronization
-    • Audit Logging
-    • Spoofing Detection
-    • Backup & Recovery
-    • Production Deployment
+Phase 4 prepares the Attendance & Activity Tracking Application for reliable operation in
+production environments.
 
-11.3 Non-Functional Requirements
+The phase focuses on five areas:
 
-11.4 Non-Goals
+1. Offline synchronization
+2. Audit logging
+3. Spoofing and suspicious-activity detection
+4. Backup and recovery
+5. Production deployment
 
-11.5 Acceptance Criteria
+---
+
+## 11.1 Goals (Phase 4)
+
+1. Allow supported member operations to continue when connectivity is temporarily unavailable.
+2. Preserve and synchronize offline operations reliably without creating duplicate records.
+3. Maintain an immutable record of security- and business-significant actions.
+4. Detect suspicious attendance and location behaviour without claiming guaranteed spoofing prevention.
+5. Protect application data through verified backups and documented recovery procedures.
+6. Prepare the application for secure and repeatable production deployment.
+
+---
+
+## 11.2 Functional Requirements (Phase 4)
+
+### Offline Synchronization
+
+- **FR-71:** The system shall support offline queuing for check-in, check-out, presence updates, activity evidence upload, activity submission, and emergency ticket creation.
+- **FR-72:** Each queued offline operation shall have a unique client-generated identifier.
+- **FR-73:** Each offline operation shall preserve its client event timestamp and local queue creation timestamp.
+- **FR-74:** The backend shall record the server receipt timestamp when an offline operation is synchronized.
+- **FR-75:** The backend shall validate synchronized operations using the same applicable business rules used for online operations.
+- **FR-76:** Synchronizing the same offline operation more than once shall not create duplicate business records.
+- **FR-77:** Dependent offline operations shall be synchronized in the required order.
+- **FR-78:** Failed synchronization attempts shall remain identifiable and retryable.
+- **FR-79:** The client shall clearly indicate when supported operations remain pending synchronization.
+- **FR-80:** The backend shall remain the authoritative source of truth for synchronized data.
+
+### Audit Logging
+
+- **FR-81:** The system shall create audit records for login, check-in, check-out, activity assignment, evidence submission, review decisions, emergency actions, and administrative changes.
+- **FR-82:** Each audit record shall identify the actor responsible for the action.
+- **FR-83:** Each audit record shall identify the affected entity where applicable.
+- **FR-84:** Each audit record shall record the action performed and the server-side timestamp.
+- **FR-85:** Where applicable, audit records shall preserve relevant previous and resulting values for changes.
+- **FR-86:** Audit records shall be immutable after creation.
+- **FR-87:** Members shall not be permitted to modify or delete audit records.
+- **FR-88:** Authorized administrators shall be able to view relevant audit history.
+
+### Spoofing and Suspicious-Activity Detection
+
+- **FR-89:** The system shall evaluate available attendance and location signals for suspicious behaviour.
+- **FR-90:** The system shall support detection of impossible travel and abnormal GPS movement.
+- **FR-91:** The system shall evaluate GPS accuracy and timestamp consistency for suspicious conditions.
+- **FR-92:** Where reliable platform information is available, the system may use mock-location indicators as an additional suspicious signal.
+- **FR-93:** Suspicious detection results shall be recorded as security events.
+- **FR-94:** Security events shall retain sufficient information for authorized administrators to investigate the detected condition.
+- **FR-95:** Spoofing detection shall not automatically ban a member or invalidate an attendance record solely because a suspicious signal was detected.
+
+### Backup and Recovery
+
+- **FR-96:** The system shall support scheduled backups of application data.
+- **FR-97:** The system shall support authorized manual backup initiation.
+- **FR-98:** The backup strategy shall include PostgreSQL application data.
+- **FR-99:** The backup strategy shall include evidence files stored outside PostgreSQL.
+- **FR-100:** Backup completion and failure shall be detectable.
+- **FR-101:** Backup integrity shall be verifiable.
+- **FR-102:** Backup metadata shall record the relevant backup status and timestamps.
+- **FR-103:** Previously verified backups shall remain available when a newer backup fails.
+- **FR-104:** The project shall maintain a documented recovery procedure using a verified backup.
+- **FR-105:** Recovery shall include verification of restored data before the system returns to normal operation.
+
+### Production Deployment
+
+- **FR-106:** The application shall support deployment as separate frontend, backend, database, and evidence-storage components.
+- **FR-107:** Production configuration shall use environment-specific configuration and protected secrets.
+- **FR-108:** Production secrets shall not be committed to source control or exposed through client-side code.
+- **FR-109:** Production database changes shall be applied through the project's migration system.
+- **FR-110:** Production services shall provide appropriate health checks.
+- **FR-111:** Production application traffic shall use HTTPS.
+- **FR-112:** The deployment process shall include documented rollback and recovery procedures.
+- **FR-113:** Production deployment shall preserve the configured backup and recovery strategy.

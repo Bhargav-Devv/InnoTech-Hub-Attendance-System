@@ -982,124 +982,151 @@ Priority order:
 
 Business logic inside the Activity services should receive the highest level of automated test coverage.
 
-# 14. Phase 4 Testing Strategy
+14. Phase 4 Testing Strategy
+Phase 4 introduces production hardening through offline synchronization, audit logging, spoofing and suspicious-activity detection, backup and recovery, and production deployment.
+These capabilities require testing beyond traditional business workflows to ensure synchronization reliability, audit integrity, security monitoring, recoverability, and deployment readiness.
 
-Phase 4 introduces production hardening through offline synchronization, audit logging, spoofing detection, backup management, and background processing.
-
-These capabilities require extensive testing beyond traditional business workflows to ensure operational reliability, security, and recoverability.
-
----
-
-## 14.1 Test Structure
-
+14.1 Test Structure
 Extend the existing structure.
-
-```
 tests/
 
 ├── test_sync.py
 ├── test_audit_logs.py
 ├── test_spoofing.py
 ├── test_backups.py
-├── test_background_processing.py
+└── test_deployment.py
 
 ├── unit/
 │   ├── test_synchronization_service.py
 │   ├── test_audit_log_service.py
 │   ├── test_spoofing_detection_service.py
-│   ├── test_backup_service.py
-│   └── test_background_processing_service.py
+│   └── test_backup_service.py
 
 └── integration/
     └── test_phase4_workflow.py
-```
+Background processing tests may be included with the relevant service tests or in a dedicated test module when implementation requires it.
 
----
-
-## 14.2 Unit Tests
-
-Service layer tests should verify production services independently of API endpoints.
-
-### Synchronization Service
-
-- queue validation;
-- queue replay;
-- synchronization ordering;
+14.2 Unit Tests
+Service layer tests should verify Phase 4 business and infrastructure behavior independently of API endpoints.
+Synchronization Service
+Required coverage:
+- synchronization payload validation;
+- client operation ID validation;
 - duplicate operation detection;
-- conflict resolution;
-- synchronization result generation.
+- idempotent replay;
+- required operation ordering;
+- delegation to the appropriate business service;
+- preservation of existing business rules;
+- successful synchronization result generation;
+- partial synchronization failure handling;
+- synchronization conflict handling.
+The backend must remain authoritative during synchronization.
 
-### Audit Log Service
-
+Audit Log Service
+Required coverage:
 - audit record creation;
 - immutable audit records;
-- before and after value recording;
 - actor recording;
-- timestamp generation.
+- action recording;
+- entity/resource recording;
+- previous value recording;
+- new value recording;
+- timestamp generation;
+- retention metadata handling where applicable.
 
-### Spoofing Detection Service
+Spoofing Detection Service
+Required coverage:
+- mock-location detection where supported;
+- impossible-travel detection;
+- abnormal GPS movement detection;
+- GPS accuracy anomaly detection;
+- timestamp inconsistency detection;
+- suspicious repeated-location behavior;
+- security event creation;
+- confidence recording.
 
-- mock GPS detection;
-- impossible travel detection;
-- abnormal movement detection;
-- device evaluation;
-- suspicious behaviour accumulation;
-- confidence score generation.
-
-### Backup Service
-
+Detection tests must use only signals reliably available from the supported platform.
+Spoofing detection must not automatically:
+- ban the user;
+- reject authentication;
+- invalidate attendance;
+- determine disciplinary action.
+Backup Service
+Required coverage:
 - manual backup creation;
 - scheduled backup execution;
-- backup verification;
+- Full backup handling;
+- Incremental backup handling;
+- Differential backup handling;
 - backup metadata persistence;
-- backup failure handling.
-
-### Background Processing Service
-
+- backup verification;
+- failed backup handling;
+- failed verification handling;
+- preservation of previously verified backups.
+Backup files remain external to PostgreSQL while backup metadata is stored in the database.
+Background Processing
+Background processing is a supporting implementation mechanism rather than a separate Phase 4 capability.
+Tests should verify:
 - immediate background task execution;
 - scheduled background task execution;
-- task scheduling;
-- execution ordering;
-- failure recovery.
+- task isolation from request handling;
+- task failure handling;
+- task retry or recovery behavior where implemented;
+- execution ordering where ordering is required.
 
----
-
-## 14.3 API Integration Tests
-
-Create endpoint tests for:
-
-### Synchronization
-
+14.3 API Integration Tests
+Create endpoint tests for the Phase 4 API surface.
+Synchronization
+Test:
 - synchronization request processing;
+- valid synchronization payloads;
+- invalid synchronization payloads;
+- duplicate operation handling;
 - synchronization result generation;
 - synchronization conflict handling;
-- invalid synchronization payloads.
-
-### Backup
-
+- repeated synchronization requests;
+- required operation ordering.
+Audit Logs
+Test:
+- administrator audit-log retrieval;
+- pagination;
+- filtering;
+- chronological ordering;
+- access control;
+- preservation of audit history.
+Audit records must not expose an API operation that allows modification or deletion.
+Spoofing and Suspicious Activity
+Test:
+- suspicious activity event creation;
+- security-event retrieval;
+- severity handling;
+- event status handling;
+- administrator access control;
+- event resolution where supported.
+Resolving a security event must preserve the corresponding audit history.
+Backups
+Test:
 - administrator backup execution;
 - backup status retrieval;
-- backup verification results.
+- backup metadata retrieval;
+- backup verification results;
+- recovery/restore authorization.
+Deployment and Health
+Test:
+- application startup;
+- health endpoint availability;
+- readiness checks where implemented;
+- database connectivity;
+- required environment configuration;
+- failure behavior when required dependencies are unavailable.
 
-### Authentication
-
-- login rate limiting;
-- account locking;
-- administrator unlock;
-- JWT revocation.
-
----
-
-## 14.4 Offline Synchronization Tests
-
+14.4 Offline Synchronization Tests
 Verify the complete synchronization lifecycle.
-
-```
-Offline Operations
+Offline Operation
 
 ↓
 
-Queue Creation
+Frontend Persistent Queue
 
 ↓
 
@@ -1107,15 +1134,27 @@ Synchronization Request
 
 ↓
 
-Queue Validation
+Payload Validation
 
 ↓
 
-Replay Operations
+Idempotency Check
 
 ↓
 
-Business Services
+Operation Ordering
+
+↓
+
+Appropriate Business Service
+
+↓
+
+Business Validation
+
+↓
+
+Repository
 
 ↓
 
@@ -1124,203 +1163,237 @@ Database
 ↓
 
 Synchronization Result
-```
 
+The persistent offline queue is maintained on the frontend using persistent local storage such as IndexedDB. PostgreSQL must not be used as the offline operation queue.
 Required scenarios:
-
 - successful synchronization;
-- duplicate operations;
-- partial synchronization failures;
-- conflict resolution;
-- invalid payloads;
+- synchronization after temporary connectivity loss;
+- duplicate operation submission;
+- repeated synchronization request;
 - operation ordering;
-- repeated synchronization requests.
+- dependency ordering;
+- evidence synchronization before activity submission;
+- partial synchronization failure;
+- invalid synchronization payload;
+- business-rule rejection;
+- synchronization conflict;
+- retry after failed synchronization;
+- idempotent replay.
+Each offline operation must use its unique client-generated operation ID.
+A successfully processed operation must not create duplicate records when replayed.
+Offline operations must use the same applicable business validation as equivalent online operations.
 
-Business rules must remain identical to online requests.
-
----
-
-## 14.5 Audit Log Tests
-
+14.5 Audit Log Tests
 Verify:
-
 - audit record creation;
-- immutable audit records;
-- correct actor recording;
-- correct entity recording;
-- before values;
-- after values;
-- timestamps;
-- administrator retrieval.
+- correct actor;
+- correct action;
+- correct entity/resource;
+- previous values where applicable;
+- new values where applicable;
+- server-side timestamp;
+- immutable records;
+- administrator-only retrieval;
+- pagination;
+- filtering;
+- descending timestamp ordering by default;
+- retention behavior where configured.
+Audit history must remain available after the related business resource is modified or deleted when retention requirements apply.
+Audit records must never be modified or deleted through normal application operations.
 
-Audit history must never be modified after creation.
-
----
-
-## 14.6 Spoofing Detection Tests
-
-Create simulated scenarios for:
-
-- mock GPS;
+14.6 Spoofing and Suspicious-Activity Tests
+Create simulated scenarios for supported detection signals:
+- mock-location detection where available;
 - impossible travel;
 - abnormal GPS movement;
-- repeated suspicious behaviour;
-- configurable threshold escalation;
-- administrator notification generation.
+- GPS accuracy anomalies;
+- timestamp inconsistencies;
+- suspicious repeated location behavior;
+- multiple suspicious events for the same user;
+- different confidence levels.
+Verify that detected suspicious activity creates a record in spoofing_events.
+Verify that the security event contains the available detection information, such as:
+- user;
+- detection type;
+- confidence;
+- description;
+- device information where available;
+- location snapshot where available;
+- creation timestamp.
+Verify that spoofing detection does not automatically:
+- ban the user;
+- reject authentication;
+- invalidate attendance;
+- determine disciplinary action.
+The final administrative decision remains outside the spoofing detection service.
 
-Verify that spoofing detection records security events without automatically blocking users.
-
----
-
-## 14.7 Backup Tests
-
+14.7 Backup and Recovery Tests
+Backup Creation
 Verify:
-
-Manual backups:
-
-- successful execution;
-- metadata persistence;
-- verification success.
-
-Scheduled backups:
-
-- scheduled execution;
-- automatic verification;
-- failure detection;
-- administrator notification.
-
-Recovery tests:
-
+- manual backup creation;
+- scheduled backup creation;
+- Full backups;
+- Incremental backups;
+- Differential backups;
+- backup metadata persistence;
+- successful completion status;
+- failed completion status.
+Backup Verification
+Verify:
+- successful verification;
 - failed verification;
-- invalid backup;
-- backup metadata consistency.
-
-Previously verified backups must remain available when a new backup fails.
-
----
-
-## 14.8 Background Processing Tests
-
-Immediate Background Processing:
-
+- corrupted or invalid backup detection;
+- verification status persistence;
+- administrator visibility of verification results.
+Recovery
 Verify:
+- restore authorization;
+- restoration from a valid verified backup;
+- rejection of an invalid backup;
+- recovery after a failed new backup;
+- consistency of backup metadata after recovery operations.
+A newly failed or unverified backup must not remove or replace the latest previously verified recovery point.
+Previously verified backups must remain available when a newer backup fails.
 
-- audit logging;
+14.8 Background Processing Tests
+Background processing supports Phase 4 operations and must remain isolated from normal request handling.
+Immediate Background Processing
+Verify applicable immediate tasks such as:
+- audit persistence where implemented asynchronously;
 - notification generation;
-- synchronization completion;
+- synchronization-related background work;
 - security event recording.
-
-Scheduled Background Processing:
-
-Verify:
-
+Scheduled Background Processing
+Verify applicable scheduled tasks such as:
 - scheduled backup execution;
 - backup verification;
-- retention cleanup;
-- maintenance jobs.
+- retention processing;
+- maintenance tasks.
+Verify that:
+- background failures do not silently corrupt business data;
+- scheduled tasks can be retried or recovered where implemented;
+- request handling does not depend on long-running scheduled work;
+- immediate and scheduled processing remain independently testable.
 
-Immediate and scheduled processing should be tested independently.
+14.9 Authorization and Security Tests
+Verify that Phase 4 administrative capabilities enforce authorization correctly.
+Administrators
+Verify that authorized administrators can:
+- access audit history;
+- review spoofing events;
+- review security-event information;
+- execute authorized backup operations;
+- access deployment/operational endpoints where applicable.
+Members
+Verify that members:
+- cannot access administrative audit history;
+- cannot modify audit records;
+- cannot execute administrative backup operations;
+- cannot modify spoofing/security events;
+- cannot access restricted production administration endpoints.
+Security tests must verify authorization at the API/service boundary and not rely only on frontend restrictions.
 
----
-
-## 14.9 Authorization & Security Tests
-
+14.10 Performance and Reliability Tests
 Verify:
-
-Administrators:
-
-- can execute manual backups;
-- can revoke user sessions;
-- can unlock locked accounts;
-- can access audit history;
-- can review spoofing events.
-
-Members:
-
-- cannot access production administration endpoints;
-- cannot modify audit logs;
-- cannot execute backups;
-- cannot revoke sessions.
-
-Security tests should verify all production endpoints enforce authorization correctly.
-
----
-
-## 14.10 Performance Tests
-
-Verify:
-
-- large synchronization queues;
-- audit log retrieval performance;
+- large synchronization batches;
+- repeated synchronization requests;
+- audit-log retrieval with large datasets;
 - spoofing evaluation latency;
-- scheduled job execution;
-- backup execution scalability;
-- background task responsiveness.
+- backup execution under expected database size;
+- background task responsiveness;
+- concurrent synchronization requests;
+- database transaction behavior under synchronization load.
+Verify that production services remain responsive under expected operational load.
+Synchronization tests must ensure that duplicate requests do not create duplicate business records.
 
-Ensure production services remain responsive under expected operational load.
-
----
-
-## 14.11 Error Handling Tests
-
+14.11 Error Handling Tests
 Verify expected responses for:
-
-- synchronization conflict;
 - invalid synchronization payload;
-- backup failure;
+- duplicate operation;
+- synchronization conflict;
+- synchronization business-rule rejection;
+- synchronization dependency/order failure;
+- backup creation failure;
 - backup verification failure;
-- account locked;
-- login rate limit exceeded;
-- revoked JWT;
-- spoofing detection events;
-- unauthorized administrator operations.
-
+- invalid recovery source;
+- unauthorized audit access;
+- unauthorized security-event access;
+- unauthorized backup operation;
+- unavailable database;
+- unavailable required production dependency;
+- invalid production configuration.
 Responses must continue following the standardized API error format.
+Security detection events are recorded as security information and must not be treated as a generic automatic business rejection.
 
----
+14.12 Deployment Tests
+Verify production deployment readiness.
+Application Startup
+Test:
+- successful application startup;
+- required environment variables;
+- database configuration;
+- database connectivity;
+- required external storage configuration;
+- application health checks.
+Database
+Verify:
+- production migrations execute successfully;
+- schema matches the expected Phase 4 schema;
+- application can connect after deployment;
+- migration failure prevents an unsafe deployment state.
+Service Availability
+Verify:
+- API endpoints become available after deployment;
+- health checks report the correct state;
+- readiness checks fail when required dependencies are unavailable;
+- background processing starts correctly where configured.
+Rollback
+Verify:
+- deployment failure is detected;
+- application can return to the previous known-good deployment;
+- verified backups remain available;
+- rollback does not silently discard required production data.
+Deployment tests should be performed in a production-like environment before production release.
 
-## 14.12 Acceptance Criteria
-
+14.13 Acceptance Criteria
 Each Phase 4 capability should include tests covering:
+Feature	Required Tests
+Offline Synchronization	Validation, idempotency, duplicate prevention, ordering, conflicts, retry and business-rule consistency
+Audit Logging	Creation, actor/entity recording, immutability, history, retrieval and retention
+Spoofing Detection	Supported signal detection, confidence recording, security-event creation and non-automatic enforcement
+Backup and Recovery	Manual, scheduled, verification, failure handling, restore and recovery-point preservation
+Production Deployment	Startup, configuration, migrations, health checks, dependency failures and rollback
 
-| Feature | Required Tests |
-|----------|----------------|
-| Offline Synchronization | Queue replay, ordering, conflict resolution |
-| Audit Logging | Creation, immutability, history |
-| Spoofing Detection | Detection, threshold, notification |
-| Backup Management | Manual, scheduled, verification, recovery |
-| Background Processing | Immediate and scheduled execution |
-| Production Security | Rate limiting, session revocation, authorization |
 
----
+Background processing must be tested as supporting infrastructure for these capabilities rather than as a separate Phase 4 feature.
 
-## 14.13 Coverage Goal
-
-**Phase 4 target: 95% minimum backend coverage**
-
+14.14 Coverage Goal
+Phase 4 target: 95% minimum backend coverage
 Priority order:
-
 1. Synchronization
-2. Authentication security
-3. Audit logging
-4. Spoofing detection
-5. Backup management
-6. Background processing
+2. Audit logging
+3. Spoofing and suspicious-activity detection
+4. Backup and recovery
+5. Production deployment
+6. Supporting background processing
+Business logic and production-critical infrastructure inside app/services/ should receive the highest level of automated test coverage.
 
-Production infrastructure inside `app/services/` should receive the highest level of automated test coverage.
-
----
-
-## 14.14 Phase 4 Testing Principles
-
+14.15 Phase 4 Testing Principles
 Phase 4 testing follows these principles:
-
 - verify production reliability;
 - validate operational recoverability;
-- preserve business rule consistency;
-- ensure synchronization behaves identically to online operations;
+- preserve business-rule consistency;
+- ensure offline synchronization uses the same applicable business rules as online operations;
+- prevent duplicate records during synchronization replay;
+- preserve required synchronization ordering;
 - verify immutable audit history;
-- validate backup integrity through automatic verification;
-- test production security under normal and abnormal conditions;
-- isolate immediate and scheduled background processing;
-- preserve backward compatibility with all previous phases. 
+- validate backup integrity through verification;
+- preserve previously verified recovery points;
+- use only reliable signals for spoofing and suspicious-activity detection;
+- do not automatically punish or reject users based solely on spoofing detection;
+- isolate background processing from request handling;
+- verify production deployment and rollback readiness;
+- preserve backward compatibility with all previous phases.
+
+
+One important correction from your current file: **Phase 4 now ends at `14.15`, not `14.14`**, because deployment testing is being added as a proper section while background processing remains supporting infrastructure. The existing Phase 1–3 content is otherwise left untouched. :contentReference[oaicite:0]{index=0}

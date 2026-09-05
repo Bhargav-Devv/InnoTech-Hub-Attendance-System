@@ -1486,62 +1486,128 @@ All Activity Layer frontend development should follow these principles:
 
 # 14. Phase 4 Production Rules
 
-Phase 4 extends the frontend rules to support production-ready capabilities including offline operation, automatic synchronization, audit and security management, backup administration, and production monitoring.
+Phase 4 extends the frontend rules to support production-ready capabilities including:
+
+- offline operation;
+- offline synchronization;
+- audit and security information;
+- backup administration;
+- production monitoring and operational feedback.
 
 All existing frontend engineering rules remain applicable.
 
-The backend remains the authoritative source for all business decisions.
+The backend remains authoritative for all business decisions and synchronized operations.
 
 ---
 
 ## 14.1 Offline-First Operation
 
-The frontend should continue operating whenever supported features are available offline.
+The frontend should continue supporting approved workflows when network connectivity is unavailable.
 
-Offline operation must:
+Supported offline operations must:
 
-- preserve supported user actions locally;
+- be stored in persistent client-side storage;
+- remain available until synchronization succeeds or the backend rejects them;
+- preserve the required operation order;
 - clearly communicate synchronization status;
 - synchronize automatically when connectivity returns.
 
-The frontend must never present locally stored information as authoritative backend state.
+The frontend must never present locally stored data as authoritative backend state.
 
 ---
 
-## 14.2 Synchronization Rules
+## 14.2 Offline Queue Storage
 
-Synchronization is performed automatically by the frontend.
+The frontend owns the offline operation queue.
 
-Users should not be required to manually initiate synchronization during normal operation.
+The queue should use persistent client-side storage such as IndexedDB.
 
-Synchronization should:
+The frontend must not introduce a PostgreSQL table for storing the offline operation queue.
 
-- preserve operation order;
-- validate backend responses;
-- refresh affected application state after completion.
+Each queued operation must contain a unique client-generated operation ID.
 
-Business validation remains the responsibility of the backend.
+The frontend must not silently discard queued operations.
 
----
-
-## 14.3 Offline Queue Rules
-
-Offline operations are temporarily stored within the local synchronization queue.
-
-Pending operations:
-
-- must remain in creation order;
-- must not be edited;
-- must not be deleted;
-- remain pending until synchronized or rejected by the backend.
-
-The frontend should never silently discard queued operations.
+Queued operations should remain available across page reloads and browser restarts where supported by the browser storage mechanism.
 
 ---
 
-## 14.4 Connectivity Status
+## 14.3 Synchronization Rules
 
-The global synchronization indicator should remain available throughout all authenticated areas of the application.
+Synchronization is performed by the frontend synchronization mechanism when connectivity is available.
+
+The synchronization process must:
+
+- preserve required operation ordering;
+- submit operations to the backend synchronization API;
+- use the unique operation ID for each operation;
+- handle duplicate replay safely;
+- process backend validation results;
+- preserve successfully synchronized operations as completed;
+- retain failed operations when they are eligible for retry;
+- clearly communicate synchronization results.
+
+The backend remains responsible for authoritative validation and business-rule enforcement.
+
+The frontend must not bypass backend validation for offline operations.
+
+---
+
+## 14.4 Operation Ordering
+
+Queued operations must be synchronized in the order required by their dependencies.
+
+Examples:
+
+- Check-in must occur before dependent attendance operations.
+- Evidence must synchronize before the related activity submission.
+- Required preceding activity operations must complete before dependent operations are submitted.
+
+The frontend must not reorder operations merely for convenience or performance.
+
+If a required preceding operation fails, dependent operations must remain pending until the dependency is resolved or the backend determines that they cannot be processed.
+
+---
+
+## 14.5 Synchronization Idempotency
+
+The frontend must use the client-generated operation ID consistently when synchronizing an operation.
+
+If a synchronization request is retried because of:
+
+- network interruption;
+- timeout;
+- browser restart;
+- connection loss;
+- uncertain server response;
+
+the same operation ID must be reused.
+
+The frontend must not create a new operation ID for the same logical operation during retry.
+
+Duplicate replay must not result in duplicate business records.
+
+---
+
+## 14.6 Synchronization Timestamps
+
+Where required by the synchronization contract, the frontend must preserve the original operation timestamps.
+
+Relevant timestamps may include:
+
+- `client_event_at`;
+- `local_created_at`;
+- `server_received_at`.
+
+The frontend must not overwrite the original client event timestamp merely because synchronization occurs later.
+
+The backend remains responsible for assigning server-side receipt timestamps.
+
+---
+
+## 14.7 Connectivity Status
+
+The application should provide a clear synchronization indicator.
 
 Typical states include:
 
@@ -1550,123 +1616,284 @@ Typical states include:
 - Syncing
 - Synced
 - Sync Pending
+- Sync Failed
 
-Connectivity feedback should remain lightweight while clearly communicating application status.
+The indicator should communicate whether information has been synchronized without unnecessarily interrupting the user's workflow.
+
+The frontend must not imply successful server persistence while an operation remains only locally stored.
 
 ---
 
-## 14.5 Audit & Security
+## 14.8 Automatic Synchronization
 
-Audit history and security events are administrator-only features.
+When connectivity returns, the frontend should automatically attempt to synchronize pending operations.
+
+Automatic synchronization should:
+
+- avoid duplicate synchronization requests;
+- preserve queue ordering;
+- respect synchronization dependencies;
+- process backend responses;
+- update affected UI state after successful synchronization;
+- retain operations that cannot yet be synchronized.
+
+Manual synchronization controls may be provided for troubleshooting or explicit user action, but normal synchronization should not depend on manual intervention.
+
+---
+
+## 14.9 Partial Synchronization Failures
+
+Synchronization results must be handled per operation.
+
+If some operations succeed while another operation fails:
+
+- successfully synchronized operations must remain marked as synchronized;
+- failed operations must not be incorrectly marked as synchronized;
+- dependent operations must respect their failed dependencies;
+- retryable failures should remain available for retry;
+- permanent backend rejections should be clearly communicated.
+
+The frontend must never roll back successfully synchronized operations merely because another operation failed.
+
+---
+
+## 14.10 Activity Evidence Synchronization
+
+Activity evidence captured while offline must remain associated with the correct activity assignment.
+
+The frontend should clearly distinguish evidence that is:
+
+- stored locally;
+- pending synchronization;
+- uploading;
+- synchronized;
+- failed.
+
+Evidence must synchronize successfully before a dependent activity submission is synchronized.
+
+The frontend must not mark evidence as server-stored until backend confirmation is received.
+
+---
+
+## 14.11 Activity Submission Synchronization
+
+An offline activity submission must depend on successful synchronization of its required evidence.
+
+The frontend must preserve the required order:
+
+```text
+Activity Assignment
+        ↓
+Progress / Evidence
+        ↓
+Evidence Synchronization
+        ↓
+Activity Submission
+
+
+## 14.12 Audit & Security Information
+
+Audit history and security-event information are administrator-focused features.
 
 The frontend should:
 
-- request information from documented backend endpoints;
-- display records exactly as returned;
-- support approved filtering;
-- present audit history as read-only.
+request audit and security information through documented API endpoints;
+display backend-provided information accurately;
+support documented filters and pagination;
+display records as read-only;
+clearly communicate loading and retrieval failures.
 
-Audit history must never be modified by the frontend.
+The frontend must never modify audit records or security-event history.
 
-Audit information should not be cached for offline viewing.
+Audit records should not be treated as editable client-side data.
 
----
+## 14.13 Suspicious-Activity and Spoofing Information
 
-## 14.6 Backup Management
+The frontend may display backend-generated suspicious-activity or spoofing information to authorized administrators.
+
+The frontend must not independently determine that a user is spoofing their location.
+
+The frontend must not:
+
+automatically ban a user;
+automatically reject authentication;
+automatically invalidate attendance;
+automatically impose disciplinary action.
+
+Any security outcome must come from the backend's approved business and security workflows.
+
+Where supported by the API, the frontend should display:
+
+detection type;
+severity;
+status;
+relevant description;
+event timestamp;
+administrator resolution information.
+
+## 14.14 Security Event Resolution
+
+Security events may be resolved only by authorized administrators.
+
+The frontend should:
+
+display the current security-event status;
+provide resolution controls only to authorized administrators;
+collect required resolution information;
+submit the resolution through the documented API;
+refresh the event after successful resolution.
+
+The frontend must not directly modify security-event records.
+
+A successful security-event resolution must be reflected using the backend response.
+
+## 14.15 Backup Management
 
 Backup management is restricted to authorized administrators.
 
-The frontend should:
+The frontend may provide:
 
-- display backup history;
-- display verification status;
-- allow manual backup execution;
-- display backup progress.
+backup history;
+backup status;
+verification status;
+backup type;
+backup timestamps;
+retention information;
+manual backup initiation;
+recovery controls where explicitly supported by the API.
 
-Only one backup request may execute at a time.
+The frontend must not directly access or manipulate backup files.
 
-While a backup is running, additional backup actions should remain unavailable.
+Backup operations remain controlled by the backend.
 
----
+## 14.16 Backup Verification
 
-## 14.7 Automatic Retry
+The frontend should clearly distinguish backup states such as:
 
-If synchronization fails:
+running;
+completed;
+verified;
+failed;
+verification failed.
 
-- preserve queued operations;
-- continue displaying synchronization status;
-- retry automatically when connectivity becomes available.
+An unverified backup must not be presented as a valid recovery point.
 
-The frontend should not require manual synchronization during normal operation.
+If verification fails, the frontend should communicate the failure clearly and preserve the availability of previously verified recovery points.
 
----
+## 14.17 Backup and Recovery Safety
 
-## 14.8 Background Synchronization
+Recovery operations are high-impact administrative actions.
 
-Background synchronization should:
+The frontend must:
 
-- minimize disruption;
-- avoid duplicate synchronization requests;
-- refresh only affected application state;
-- preserve current navigation whenever practical.
+restrict recovery controls to authorized administrators;
+display clear warnings before recovery;
+require explicit confirmation;
+display operation progress where available;
+display the final backend result.
 
-Synchronization should operate transparently without interrupting the user's workflow.
+The frontend must not assume recovery succeeded until the backend confirms completion.
 
----
+## 14.18 Background Processing
 
-## 14.9 Error Handling
+Background processing is supporting infrastructure and must not be represented as a separate user-facing Phase 4 capability.
 
-Production errors should continue following existing frontend error handling standards.
+The frontend may receive status information resulting from background operations such as:
+
+scheduled backups;
+backup verification;
+synchronization processing;
+maintenance operations.
+
+The frontend must not assume that a background operation has succeeded without backend confirmation.
+
+## 14.19 Production Monitoring Feedback
+
+The frontend should provide appropriate operational feedback for important production states.
 
 Examples include:
 
-- synchronization failure;
-- backup failure;
-- audit retrieval failure;
-- security event retrieval failure;
-- connection loss.
+connectivity loss;
+synchronization failure;
+backup failure;
+security-event alerts;
+service availability problems.
+
+Operational messages should remain understandable to the intended user.
+
+Internal infrastructure details must not be exposed unnecessarily.
+
+## 14.20 Error Handling
+
+Production errors must continue following existing frontend error-handling standards.
+
+Examples include:
+
+synchronization failure;
+synchronization conflict;
+evidence synchronization failure;
+backup failure;
+backup verification failure;
+audit retrieval failure;
+security-event retrieval failure;
+connection loss;
+service unavailability.
 
 Only user-safe backend messages should be displayed.
 
-Internal implementation details must never be exposed.
+The frontend must not expose:
 
----
+stack traces;
+database errors;
+internal service details;
+credentials;
+tokens;
+infrastructure secrets.
 
-## 14.10 API Contract Protection
+## 14.21 API Contract Protection
 
-Phase 4 implementation must continue following `API_contract.md`.
+Phase 4 frontend implementation must continue following API_contract.md.
 
-Frontend contributors and AI development agents must never independently modify:
+Frontend contributors and AI development agents must not independently modify:
 
-- API endpoints;
-- request models;
-- response models;
-- authentication flows;
-- synchronization contracts.
+API endpoints;
+request models;
+response models;
+authentication flows;
+synchronization contracts;
+security-event contracts;
+backup contracts.
 
 If additional API capabilities are required:
 
-1. Stop implementation.
-2. Explain the requirement.
-3. Record the proposal in `enhancements.md` where appropriate.
-4. Wait for approval.
-5. Continue only after the approved documentation process.
+Stop the affected implementation.
+Explain the requirement.
+Record the proposal in enhancements.md where appropriate.
+Obtain approval.
+Continue only after the approved documentation is updated.
 
----
-
-## 14.11 Phase 4 Frontend Principles
+## 14.22 Phase 4 Frontend Principles
 
 All Phase 4 frontend development should follow these principles:
 
-- backend state remains authoritative;
-- offline operation should feel seamless;
-- synchronization is automatic;
-- queued operations remain ordered and immutable;
-- audit history is read-only;
-- security events are administrator-focused;
-- backup management is administrator-only;
-- only one backup operation executes at a time;
-- connectivity status remains visible;
-- frontend business logic remains minimal;
-- accessibility remains mandatory;
-- existing architectural patterns should be extended rather than replaced.
+backend state remains authoritative;
+offline operations are stored in persistent client-side storage;
+no PostgreSQL offline queue is introduced;
+every queued operation has a unique client-generated operation ID;
+retries reuse the same operation ID;
+required operation ordering is preserved;
+evidence synchronizes before dependent activity submission;
+locally stored data is never presented as confirmed server state;
+synchronization is automatic when connectivity returns;
+partial synchronization failures are handled per operation;
+audit history is read-only;
+suspicious/spoofing detection decisions come from the backend;
+spoofing detection does not automatically determine disciplinary outcomes;
+security-event resolution is administrator-only;
+backup management is administrator-only;
+unverified backups are not presented as valid recovery points;
+background processing remains supporting infrastructure;
+sensitive information is never exposed in the UI;
+frontend business logic remains minimal;
+accessibility remains mandatory;
+existing architectural patterns should be extended rather than replaced.

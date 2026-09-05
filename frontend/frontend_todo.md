@@ -1945,180 +1945,282 @@ Before Phase 3 frontend implementation is considered complete:
 
 # Phase 4 — Production Hardening
 
-Phase 4 focuses on preparing the application for production deployment by introducing offline capabilities, automatic synchronization, operational monitoring, backup management, and production hardening.
+Phase 4 focuses on preparing the frontend for production reliability and operational readiness.
 
-Each milestone should be completed, tested, and verified before moving to the next milestone.
+The Phase 4 scope includes:
+
+- Offline synchronization
+- Audit logs
+- Suspicious-activity and spoofing information
+- Backup management and recovery visibility
+- Production deployment readiness
+
+Background processing is supporting infrastructure for these capabilities and is not treated as a separate feature.
+
+Each milestone should be completed, tested, and verified against the approved documentation before moving to the next milestone.
 
 ---
 
 # Milestone 18 — Offline Foundation
 
-Purpose:
+## Purpose
 
-Establish the frontend infrastructure required for reliable offline operation.
+Establish the frontend infrastructure required to support reliable offline operation.
 
-Implementation Areas:
+## Implementation Areas
 
-- Connectivity detection
-- Offline queue foundation
-- Local persistence
-- Offline state management
-- Offline navigation
-- Offline UI foundation
-- Queue persistence
-- Queue recovery
+- [ ] Detect network connectivity
+- [ ] Create persistent client-side offline queue using IndexedDB
+- [ ] Define client-generated operation IDs
+- [ ] Store supported pending operations locally
+- [ ] Persist queue across application restarts
+- [ ] Restore pending operations after application restart
+- [ ] Track local operation state
+- [ ] Display offline status
+- [ ] Support locally available offline navigation
+- [ ] Ensure locally stored data is not presented as server-confirmed
 
-Verification:
+The offline queue must remain on the frontend. No PostgreSQL offline queue is required.
 
-- Offline detection works correctly
-- Queue persists after application restart
-- Offline state is restored correctly
-- Run relevant tests
-- Cross-check implementation with documentation
+## Verification
+
+- [ ] Offline detection works correctly
+- [ ] Supported operations can be queued while offline
+- [ ] Queue persists after application restart
+- [ ] Each queued operation has a unique operation ID
+- [ ] Local data is clearly distinguished from backend-confirmed data
+- [ ] Run relevant tests
+- [ ] Cross-check implementation with documentation
 
 ---
 
 # Milestone 19 — Synchronization
 
-Purpose:
+## Purpose
 
-Implement automatic synchronization between locally queued operations and backend services.
+Implement reliable synchronization between locally queued operations and backend business services.
 
-Implementation Areas:
+## Implementation Areas
 
-- Automatic synchronization
-- Global synchronization indicator
-- Synchronization status panel
-- Synchronization progress
-- Synchronization success notification
-- Queue replay
-- Queue ordering
-- Automatic retry
-- Synchronization error handling
-- Synchronization state updates
+- [ ] Detect restored connectivity
+- [ ] Automatically begin synchronization
+- [ ] Display global synchronization status
+- [ ] Display pending operation count
+- [ ] Display synchronization progress
+- [ ] Preserve operation ordering
+- [ ] Preserve operation dependencies
+- [ ] Reuse the same operation ID during retries
+- [ ] Prevent duplicate operation replay
+- [ ] Support automatic retry
+- [ ] Handle partial synchronization failures
+- [ ] Keep failed operations identifiable
+- [ ] Refresh backend state after successful synchronization
+- [ ] Synchronize required evidence before dependent activity submission
 
-Verification:
+Synchronization requests must be processed through the appropriate backend business service. The frontend must not implement business rules during synchronization.
 
-- Automatic synchronization works correctly
-- Queue ordering is preserved
-- Retry behavior functions correctly
-- Synchronization indicator reflects current state
-- Run relevant tests
-- Cross-check implementation with documentation
+## Verification
+
+- [ ] Automatic synchronization works correctly
+- [ ] Operation ordering is preserved
+- [ ] Operation dependencies are preserved
+- [ ] Duplicate replay does not create duplicate records
+- [ ] Retry reuses the original operation ID
+- [ ] Partial failures are represented correctly
+- [ ] Failed operations remain identifiable
+- [ ] Synchronization status reflects actual operation state
+- [ ] Run relevant tests
+- [ ] Cross-check implementation with documentation
 
 ---
 
 # Milestone 20 — Audit & Security
 
-Purpose:
+## Purpose
 
-Implement administrator operational monitoring for audit history and security events.
+Implement administrator-facing visibility for audit history and backend-generated security events.
 
-Implementation Areas:
+## Implementation Areas
 
-- Audit & Security page
-- Audit history
-- Security events
-- Filtering
-- Pagination
-- Read-only audit records
-- Administrator routing
-- State management
-- Loading states
-- Empty states
-- Error handling
+### Audit Logs
 
-Verification:
+- [ ] Create Audit Logs interface
+- [ ] Display immutable audit records
+- [ ] Display audit action
+- [ ] Display affected resource information
+- [ ] Display timestamp
+- [ ] Display relevant previous values where provided
+- [ ] Display relevant new values where provided
+- [ ] Support documented filtering
+- [ ] Support pagination
+- [ ] Display audit records in descending timestamp order by default
+- [ ] Keep audit records read-only
 
-- Audit history displays correctly
-- Security events display correctly
-- Filtering works correctly
-- Administrator permissions are enforced
-- Run relevant tests
-- Cross-check implementation with documentation
+### Security Events
+
+- [ ] Create Security Events interface
+- [ ] Display backend-generated security events
+- [ ] Display event severity
+- [ ] Display event status
+- [ ] Display detection time
+- [ ] Display affected user where permitted
+- [ ] Support documented filtering
+- [ ] Support pagination
+- [ ] Display security event details
+
+### Suspicious Activity and Spoofing
+
+- [ ] Display backend-generated spoofing information
+- [ ] Display suspicious-activity information where provided
+- [ ] Display relevant detection signals
+- [ ] Clearly distinguish detected signals from confirmed business decisions
+- [ ] Do not determine spoofing on the frontend
+- [ ] Do not automatically ban users
+- [ ] Do not automatically invalidate attendance
+- [ ] Do not determine disciplinary action
+
+### Security Event Resolution
+
+- [ ] Display current security event status
+- [ ] Provide resolution controls only to authorized administrators
+- [ ] Support `OPEN`
+- [ ] Support `UNDER_INVESTIGATION`
+- [ ] Support `RESOLVED`
+- [ ] Collect required resolution information
+- [ ] Display backend-confirmed resolution result
+
+## Verification
+
+- [ ] Audit history displays correctly
+- [ ] Audit records remain read-only
+- [ ] Security events display correctly
+- [ ] Spoofing information is displayed only from backend responses
+- [ ] Security event resolution permissions are enforced
+- [ ] Filtering works correctly
+- [ ] Pagination works correctly
+- [ ] Run relevant tests
+- [ ] Cross-check implementation with documentation
 
 ---
 
 # Milestone 21 — Backup Management
 
-Purpose:
+## Purpose
 
-Implement administrator backup management interfaces.
+Implement administrator-facing backup management and recovery visibility.
 
-Implementation Areas:
+## Implementation Areas
 
-- Backup Management page
-- Backup history
-- Manual backup
-- Verification status
-- Backup progress
-- Running state
-- Prevent duplicate backup requests
-- Loading states
-- Error handling
+- [ ] Create Backup Management interface
+- [ ] Display backup history
+- [ ] Display backup type
+- [ ] Display backup start time
+- [ ] Display backup completion time
+- [ ] Display backup status
+- [ ] Display verification status
+- [ ] Display retention information
+- [ ] Support Full backups
+- [ ] Support Incremental backups
+- [ ] Support Differential backups
+- [ ] Support manual backup initiation where approved
+- [ ] Display backup progress
+- [ ] Prevent duplicate backup requests
+- [ ] Handle backup failures
+- [ ] Handle backup verification failures
+- [ ] Display only backend-confirmed backup information
 
-Verification:
+## Backup Recovery Safety
 
-- Backup history displays correctly
-- Manual backup works correctly
-- Running state is displayed correctly
-- Administrator permissions are enforced
-- Run relevant tests
-- Cross-check implementation with documentation
+- [ ] Distinguish verified and unverified backups
+- [ ] Distinguish failed backups
+- [ ] Do not present unverified backups as valid recovery points
+- [ ] Preserve visibility of older verified recovery points
+- [ ] Do not claim recovery availability without backend confirmation
+
+## Verification
+
+- [ ] Backup history displays correctly
+- [ ] Backup types display correctly
+- [ ] Manual backup works where supported
+- [ ] Running state is displayed correctly
+- [ ] Verification status is displayed correctly
+- [ ] Failed backups are displayed correctly
+- [ ] Valid recovery points are determined from backend state
+- [ ] Administrator permissions are enforced
+- [ ] Run relevant tests
+- [ ] Cross-check implementation with documentation
 
 ---
 
 # Milestone 22 — Production UX & Hardening
 
-Purpose:
+## Purpose
 
-Improve production readiness through user experience, accessibility, security, and performance enhancements.
+Complete production-facing UX, accessibility, reliability, and performance improvements.
 
-Implementation Areas:
+## Implementation Areas
 
-- Production loading states
-- Production empty states
-- Production error states
-- Responsive improvements
-- Accessibility improvements
-- Route protection review
-- Performance optimization
-- React Query optimization
-- Lazy loading review
-- Production notifications
+- [ ] Implement production loading states
+- [ ] Implement production empty states
+- [ ] Implement production error states
+- [ ] Improve responsive behavior
+- [ ] Verify accessibility
+- [ ] Review route protection
+- [ ] Review role-based access
+- [ ] Optimize frontend performance
+- [ ] Optimize TanStack Query caching
+- [ ] Review lazy loading
+- [ ] Verify synchronization feedback
+- [ ] Verify production notifications
+- [ ] Verify user-safe error messages
+- [ ] Verify status indicators do not rely solely on color
+- [ ] Verify background processing feedback does not introduce a separate business feature
 
-Verification:
+## Verification
 
-- Accessibility requirements are satisfied
-- Responsive behavior is verified
-- Route protection is verified
-- Performance improvements are validated
-- Run relevant tests
-- Cross-check implementation with documentation
+- [ ] Accessibility requirements are satisfied
+- [ ] Responsive behavior is verified
+- [ ] Route protection is verified
+- [ ] Authorization behavior is verified
+- [ ] Production error handling is verified
+- [ ] Performance improvements are validated
+- [ ] Synchronization feedback is accurate
+- [ ] Run relevant tests
+- [ ] Cross-check implementation with documentation
 
 ---
 
 # Milestone 23 — Phase 4 Final Verification
 
-Purpose:
+## Purpose
 
-Verify that all Phase 4 functionality complies with the approved architecture, documentation, and API contract before implementation is considered complete.
+Verify that all Phase 4 frontend functionality complies with the approved architecture, documentation, business rules, and API contract before Phase 4 implementation is considered complete.
 
-Verification:
+## Final Verification
 
-- Verify UI matches `frontend_ui_spec.md`
-- Verify routing matches `frontend_routing.md`
-- Verify state behavior matches `frontend_state_management.md`
-- Verify components follow `frontend_component_guidelines.md`
-- Verify visual behavior follows `frontend_design_system.md`
-- Verify implementation follows `rules_frontend.md`
-- Verify all requests match `API_contract.md`
-- Verify backend remains authoritative
-- Verify offline synchronization implementation
-- Verify Audit & Security implementation
-- Verify Backup Management implementation
-- Verify all Phase 4 frontend tests pass
-- Verify existing Phase 1 functionality remains unaffected
-- Verify existing Phase 2 functionality remains unaffected
-- Verify existing Phase 3 functionality remains unaffected
-- Cross-check implementation against Repository A documentation
+- [ ] Verify UI matches `frontend_ui_spec.md`
+- [ ] Verify routing matches `frontend_routing.md`
+- [ ] Verify state behavior matches `frontend_state_management.md`
+- [ ] Verify components follow `frontend_component_guidelines.md`
+- [ ] Verify visual behavior follows `frontend_design_system.md`
+- [ ] Verify implementation follows `rules_frontend.md`
+- [ ] Verify all requests match `API_contract.md`
+- [ ] Verify backend remains authoritative
+- [ ] Verify IndexedDB offline queue implementation
+- [ ] Verify operation IDs and synchronization idempotency
+- [ ] Verify operation ordering and dependencies
+- [ ] Verify offline evidence synchronization
+- [ ] Verify audit log implementation
+- [ ] Verify suspicious-activity and spoofing information
+- [ ] Verify security event resolution
+- [ ] Verify backup management
+- [ ] Verify backup verification and recovery-point safety
+- [ ] Verify production error handling
+- [ ] Verify accessibility
+- [ ] Verify responsive behavior
+- [ ] Verify authorization and route protection
+- [ ] Verify all Phase 4 frontend tests pass
+- [ ] Verify existing Phase 1 functionality remains unaffected
+- [ ] Verify existing Phase 2 functionality remains unaffected
+- [ ] Verify existing Phase 3 functionality remains unaffected
+- [ ] Cross-check implementation against Repository A documentation

@@ -2639,6 +2639,15 @@ Every error code used across the entire API:
 | REPORT_NOT_AVAILABLE | 404 | Requested report could not be generated. |
 | INVALID_EXPORT_FORMAT | 400 | Unsupported export format. |
 
+
+## Phase 4 Error Codes
+
+| Error Code | HTTP Status | Description |
+|------------|-------------|-------------|
+| `SYNC_CONFLICT` | 409 | Offline synchronization cannot be completed because the submitted operation conflicts with the current server state. |
+| `INVALID_SYNC_PAYLOAD` | 422 | Offline synchronization payload or operation data is invalid. |
+| `BACKUP_FAILED` | 500 | Backup creation failed. |
+| `BACKUP_VERIFICATION_FAILED` | 500 | Backup verification failed. |
 ---
 
 # Status Enums
@@ -7300,14 +7309,12 @@ Administrator access only.
 
 | Field | Type | Required | Description |
 |--------|------|----------|-------------|
-| type | String | Yes | Backup type. Supported values: `MANUAL`. |
+| type | String | Yes | Backup initiation type. Supported value: `MANUAL`. |
 | description | String | No | Optional description for the backup. |
 
 ## Validation Rules
 
-- Only manual backups may be requested through this endpoint.
-- A new backup cannot be started while another backup is currently in progress.
-- Description is optional but cannot exceed the maximum supported length.
+- Only manually initiated backups may be requested through this endpoint.
 
 ## Successful Response
 
@@ -7365,7 +7372,7 @@ Administrator access only.
 |----------|------|----------|-------------|
 | page | Integer | No | Page number. Default: `1`. |
 | pageSize | Integer | No | Number of records per page. Default: `20`. |
-| type | String | No | Filter by backup type (`MANUAL`, `SCHEDULED`). |
+| type | String | No | Filter by backup initiation type (`MANUAL`, `SCHEDULED`). |
 | status | String | No | Filter by backup status (`IN_PROGRESS`, `COMPLETED`, `FAILED`, `VERIFIED`, `RESTORED`). |
 | verified | Boolean | No | Filter by verification status. |
 | startDate | ISO-8601 Datetime | No | Return backups created on or after this date. |
@@ -7412,7 +7419,7 @@ Administrator access only.
 ## Business Rules
 
 - Only administrators may retrieve backup information.
-- Both manual and scheduled backups are returned.
+- Both manually initiated and automatically scheduled backups are returned.
 - Results are returned using pagination.
 - Multiple filters may be combined.
 - Search performs a partial match on the backup description.

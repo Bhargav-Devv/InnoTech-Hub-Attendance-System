@@ -400,10 +400,12 @@ Phase 4 introduces configuration for:
 
 - offline synchronization;
 - audit logging;
-- spoofing detection;
-- login protection;
+- spoofing and suspicious-activity detection;
+- authentication protection;
 - backup management;
 - scheduled background processing.
+
+Background processing is a supporting implementation mechanism and is not treated as a separate Phase 4 business capability.
 
 ---
 
@@ -413,41 +415,44 @@ The following optional environment variables are introduced.
 
 | Variable | Type | Default | Required | Notes |
 |---|---|---|---|---|
-| `MAX_LOGIN_ATTEMPTS` | int | `5` | no | Maximum failed login attempts before account lock |
+| `MAX_LOGIN_ATTEMPTS` | int | `5` | no | Maximum failed login attempts before temporary account lock |
 | `ACCOUNT_LOCK_MINUTES` | int | `15` | no | Temporary account lock duration |
-| `SPOOFING_ALERT_THRESHOLD` | int | `3` | no | Number of suspicious events before administrator notification |
-| `MAX_SYNC_BATCH_SIZE` | int | `500` | no | Maximum operations processed in a single synchronization request |
-| `SYNC_TIMEOUT_SECONDS` | int | `120` | no | Synchronization request timeout |
+| `SPOOFING_ALERT_THRESHOLD` | int | `3` | no | Number of repeated suspicious events before administrator notification |
+| `MAX_SYNC_BATCH_SIZE` | int | `500` | no | Maximum operations accepted in a single synchronization request |
+| `SYNC_TIMEOUT_SECONDS` | int | `120` | no | Maximum synchronization request processing time |
 | `AUDIT_RETENTION_DAYS` | int | Organization Defined | no | Audit retention policy |
-| `BACKUP_STORAGE_PATH` | string | `./backups` | no | Directory used to store database backup files |
+| `BACKUP_STORAGE_PATH` | string | `./backups` | no | Backup storage location when filesystem storage is used |
 | `BACKUP_VERIFICATION_ENABLED` | bool | `true` | no | Automatically verify completed backups |
 | `BACKUP_RETENTION_DAYS` | int | Organization Defined | no | Backup retention policy |
+
+The frontend offline queue does not require a backend environment variable because it is maintained in frontend persistent storage such as IndexedDB.
 
 ---
 
 ## 14.2 Updated `.env.example`
 
-Append the following values.
+Append the following values:
 
 ```env
 # Phase 4 Production Hardening
 
+# Authentication protection
 MAX_LOGIN_ATTEMPTS=5
-
 ACCOUNT_LOCK_MINUTES=15
 
+# Suspicious-activity detection
 SPOOFING_ALERT_THRESHOLD=3
 
+# Offline synchronization
 MAX_SYNC_BATCH_SIZE=500
-
 SYNC_TIMEOUT_SECONDS=120
 
+# Audit logging
 AUDIT_RETENTION_DAYS=<organization_defined>
 
+# Backup management
 BACKUP_STORAGE_PATH=./backups
-
 BACKUP_VERIFICATION_ENABLED=true
-
 BACKUP_RETENTION_DAYS=<organization_defined>
 ```
 
@@ -459,37 +464,73 @@ Phase 4 introduces configurable backup management.
 
 Backup configuration controls:
 
-- backup storage location;
-- verification behavior;
-- retention policy.
+backup storage location;
+verification behavior;
+retention policy.
+
+Supported backup types remain:
+
+Full;
+Incremental;
+Differential.
 
 Backup files remain external to PostgreSQL.
 
 Only backup metadata is stored within the application database.
 
-Every completed backup should automatically undergo verification before being considered valid.
+Backup metadata may include:
+
+backup type;
+start time;
+completion time;
+status;
+verification status;
+retention information;
+initiating actor where applicable;
+operational notes.
+
+Every completed backup must undergo verification when BACKUP_VERIFICATION_ENABLED=true.
+
+A backup must not be treated as a valid recovery point until verification succeeds.
 
 If verification fails:
 
-- mark backup as failed;
-- notify administrators;
-- preserve previous verified backups.
+record the verification failure;
+mark the backup as failed or invalid according to the backup workflow;
+notify administrators;
+preserve previously verified backups;
+do not replace the last known verified recovery point with an unverified backup.
 
 ---
 
-## 14.4 Synchronization Configuration
+## 14.4 ynchronization Configuration
 
 Offline synchronization is configurable through environment variables.
 
 Configuration controls:
 
-- maximum synchronization batch size;
-- synchronization timeout;
-- operational tuning.
+maximum synchronization batch size;
+synchronization timeout;
+operational tuning.
 
-The frontend continues maintaining the offline queue using IndexedDB.
+The frontend maintains the offline queue using persistent client-side storage such as IndexedDB.
 
-The backend remains responsible for processing synchronization requests.
+The backend remains authoritative for processing synchronized operations.
+
+The backend does not maintain a PostgreSQL offline-operation queue.
+
+Each offline operation must contain a unique client-generated operation ID so that synchronization can be processed idempotently.
+
+The synchronization service must:
+
+validate synchronization requests;
+enforce the same applicable business rules used by online operations;
+preserve required operation ordering;
+prevent duplicate replay;
+return operation-level synchronization results;
+handle partial failures without corrupting successfully synchronized data.
+
+Environment configuration must not change backend business rules.
 
 ---
 
@@ -499,11 +540,15 @@ Authentication security introduces configurable protection.
 
 Configuration includes:
 
-- failed login threshold;
-- temporary account lock duration;
-- spoofing alert threshold.
+failed login threshold;
+temporary account lock duration;
+suspicious-activity alert threshold.
 
-These values remain configurable without requiring application changes.
+These values remain configurable without requiring application code changes.
+
+Authentication protection must remain consistent across deployment environments.
+
+Security thresholds must be reviewed before production deployment.
 
 ---
 
@@ -511,32 +556,47 @@ These values remain configurable without requiring application changes.
 
 Production hardening features should be configured according to deployment environment.
 
-| Feature | Development | Staging | Production |
-|---|---|---|---|
-| Audit Logging | Enabled | Enabled | Enabled |
-| Login Rate Limiting | Optional | Enabled | Enabled |
-| Spoofing Detection | Optional | Enabled | Enabled |
-| Automatic Backup Verification | Optional | Enabled | Enabled |
-| Scheduled Background Jobs | Optional | Enabled | Enabled |
+Feature	    Development	    Staging	    Production
+Audit Logging	    Enabled	    Enabled	    Enabled
+Login Protection	Optional	Enabled     Enabled
+Spoofing Detection	Optional	Enabled	    Enabled
+Automatic Backup Verification	Optional	Enabled	    Enabled
+Scheduled Background Jobs	Optional	Enabled	    Enabled
 
 These profiles represent recommended operational defaults.
 
-Individual deployments may override them through environment configuration.
+Individual deployments may override them through environment configuration where appropriate.
+
+Core security and integrity controls must not be disabled in production merely to simplify deployment.
 
 ---
 
 ## 14.7 Logging Configuration
 
-Production logging should additionally capture:
+Production logging should additionally capture operational events related to:
 
-- authentication events;
-- synchronization operations;
-- spoofing detections;
-- backup execution;
-- backup verification;
-- scheduled job execution.
+authentication activity;
+synchronization processing;
+suspicious/spoofing detections;
+security event processing;
+backup execution;
+backup verification;
+scheduled background jobs.
 
 Sensitive information must never be written to logs.
+
+Logs must not contain:
+
+passwords;
+JWT secrets;
+access tokens;
+database credentials;
+private evidence contents;
+unnecessary sensitive request data.
+
+Operational logs and immutable audit logs serve different purposes.
+
+Operational logs may be rotated according to infrastructure policy, while required audit records must follow the configured audit retention policy.
 
 ---
 
@@ -544,14 +604,52 @@ Sensitive information must never be written to logs.
 
 Before deploying Phase 4 verify:
 
-- backup directory exists;
-- backup directory permissions are correct;
-- automatic verification is enabled;
-- synchronization configuration is valid;
-- login protection thresholds are configured;
-- audit retention policy is configured;
-- backup retention policy is configured;
-- scheduled background processing is operational.
+Environment and Secrets
+production environment variables are configured;
+required secrets are present;
+production secrets are different from development and staging secrets;
+secrets are not committed to source control;
+CORS origins contain only approved frontend origins;
+ENVIRONMENT=production is configured.
+
+Database
+production PostgreSQL connection is valid;
+required migrations have been reviewed;
+migrations execute successfully;
+database connectivity is verified;
+connection-pool settings are appropriate for the deployment.
+
+Synchronization
+MAX_SYNC_BATCH_SIZE is configured;
+SYNC_TIMEOUT_SECONDS is configured;
+frontend IndexedDB synchronization is available;
+no PostgreSQL offline queue is expected;
+synchronization endpoints are reachable;
+idempotent replay behavior is verified.
+
+Audit and Security
+audit logging is enabled;
+audit retention policy is configured;
+authentication protection thresholds are configured;
+spoofing/suspicious-activity detection is enabled where supported;
+security-event handling is operational;
+sensitive information is excluded from logs.
+
+Backups
+backup storage is available;
+backup permissions are correct;
+supported backup types are configured;
+automatic verification is enabled;
+backup retention policy is configured;
+at least one verified recovery point exists;
+recovery procedures have been tested.
+
+Background Processing
+required scheduled jobs are configured;
+background processing is isolated from request handling;
+failed jobs are observable;
+backup and verification jobs execute successfully;
+background jobs do not bypass business rules.
 
 ---
 
@@ -561,12 +659,22 @@ Phase 4 extends the existing environment strategy.
 
 Principles:
 
-- configuration through environment variables;
-- production features remain configurable;
-- no hard-coded operational limits;
-- backup verification remains automatic;
-- synchronization remains configurable;
-- security thresholds remain configurable;
-- deployment environments remain independent;
-- preserve backward compatibility.
+configuration through environment variables;
+secrets are supplied securely and never hard-coded;
+production configuration is isolated from development configuration;
+operational limits remain configurable;
+backup verification remains enabled according to production policy;
+synchronization remains configurable;
+offline queue storage remains frontend-owned;
+no PostgreSQL offline queue is introduced;
+security thresholds remain configurable;
+spoofing detection relies only on supported and reliable signals;
+environment configuration must not override business rules;
+backup storage remains external to PostgreSQL;
+verified backups must remain protected from failed newer backups;
+background processing remains supporting infrastructure;
+deployment configuration remains provider-agnostic;
+production data and evidence remain protected;
+environment-specific configuration remains independently manageable;
+backward compatibility is preserved where possible.
 

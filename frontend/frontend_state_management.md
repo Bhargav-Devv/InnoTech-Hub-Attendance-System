@@ -2042,13 +2042,14 @@ The Activity Layer state architecture should emphasize:
 - efficient caching;
 - offline resilience;
 - scalable organization.
+
 # 23. Phase 4 Production State Management
 
-Phase 4 extends the frontend state architecture to support production-ready capabilities including offline operation, automatic synchronization, audit management, and security monitoring.
+Phase 4 extends the frontend state architecture to support production-ready capabilities including offline operation, automatic synchronization, audit visibility, security monitoring, backup administration, and production operational feedback.
 
-These additions preserve the existing architectural principles while introducing new state categories required for production environments.
+These additions preserve the existing state-management principles while introducing the state required for Phase 4 production workflows.
 
-The backend remains the authoritative source for all business information.
+The backend remains the authoritative source for all business information and business decisions.
 
 ---
 
@@ -2057,28 +2058,35 @@ The backend remains the authoritative source for all business information.
 The Phase 4 state architecture is designed to:
 
 - support offline-first operation;
-- manage synchronization state;
-- preserve locally queued operations;
+- maintain a persistent local synchronization queue;
+- track synchronization lifecycle and results;
+- preserve operation ordering and dependencies;
 - support administrator audit workflows;
-- support security monitoring;
+- support security-event monitoring;
+- support administrator backup-management workflows;
+- provide clear production status feedback;
 - maintain predictable state lifecycles.
 
 ---
 
 ## 23.2 Offline Queue State
 
-Offline Queue State represents business operations temporarily stored while network connectivity is unavailable.
+Offline Queue State represents business operations temporarily stored on the frontend while backend communication is unavailable.
 
-Examples include:
+The queue is persisted using client-side storage such as IndexedDB.
 
-- pending attendance operations;
-- pending activity updates;
-- pending evidence submissions;
-- pending synchronization requests.
+Examples include supported offline operations such as:
 
-The Offline Queue State exists only on the frontend.
+- attendance operations;
+- activity assignment operations where applicable;
+- evidence-related operations;
+- activity submission operations.
 
-Business validation continues to occur only after synchronization with the backend.
+Each queued operation must contain a unique client-generated operation identifier.
+
+The same operation identifier must be reused when an operation is retried.
+
+The frontend queue is not a replacement for backend business data and does not determine whether an operation is valid.
 
 ---
 
@@ -2086,93 +2094,30 @@ Business validation continues to occur only after synchronization with the backe
 
 Synchronization State represents the current synchronization lifecycle.
 
-Typical synchronization states include:
+Typical states include:
 
 - online;
 - offline;
-- sync pending;
+- pending;
 - synchronizing;
-- synchronized.
+- partially synchronized;
+- synchronized;
+- synchronization failed.
 
-Synchronization State is shared throughout the application to support the global synchronization indicator.
+Synchronization State is shared throughout the application to support global synchronization feedback.
 
----
-
-## 23.4 Audit State
-
-Audit State supports administrator access to audit history.
-
-Examples include:
-
-- retrieved audit records;
-- active filters;
-- pagination state;
-- selected audit record;
-- loading status.
-
-Audit information originates from the backend and remains read-only.
+The frontend must clearly distinguish between locally queued operations and operations confirmed by the backend.
 
 ---
 
-## 23.5 Security Monitoring State
+## 23.4 Operation State
 
-Security Monitoring State supports administrator visibility into production security events.
+Operation State represents the lifecycle of an individual queued synchronization operation.
 
-Examples include:
-
-- spoofing events;
-- suspicious login events;
-- repeated suspicious behaviour;
-- security alerts;
-- loading status.
-
-Although presented together with Audit Logs, Security Monitoring State remains independent because it represents a separate category of backend information.
-
----
-
-## 23.6 State Synchronization
-
-Phase 4 introduces additional synchronization responsibilities.
-
-Synchronization should automatically update:
-
-- Offline Queue State;
-- Synchronization State;
-- Audit State;
-- Security Monitoring State.
-
-Only affected state should refresh whenever practical.
-
----
-
-## 23.7 Offline Persistence
-
-Offline Queue State should persist locally across application restarts.
-
-Synchronization State should be reconstructed automatically when the application starts.
-
-Temporary UI State should not persist beyond its intended interaction unless explicitly designed as a user preference.
-
----
-
-## 23.8 Synchronization Lifecycle
-
-Offline operations follow a predictable lifecycle.
+Typical states include:
 
 ```text
-Online
-
-↓
-
-Offline
-
-↓
-
-Queue Operations
-
-↓
-
-Connectivity Restored
+Pending
 
 ↓
 
@@ -2180,40 +2125,124 @@ Synchronizing
 
 ↓
 
-Backend Validation
+Confirmed
+
+---
+
+## 23.5 Operation Ordering State
+
+The synchronization queue must preserve the required order of dependent operations.
+
+For example:
+
+Evidence Synchronization
 
 ↓
 
-Queue Cleared
-```
+Activity Submission Synchronization
 
-The frontend should automatically update synchronization state throughout this lifecycle.
+A dependent operation must not be synchronized before its required prerequisite operation has completed successfully.
 
----
-
-## 23.9 Error Recovery
-
-If synchronization cannot be completed:
-
-- preserve queued operations;
-- maintain synchronization state;
-- retry synchronization when appropriate;
-- communicate synchronization status to the user.
-
-Queued operations should never be discarded solely because synchronization temporarily fails.
+The frontend must preserve operation dependencies when retrying queued operations.
 
 ---
 
-## 23.10 Cache Management
+## 23.6 Audit State
 
-Phase 4 extends cache management for administrator functionality.
+Audit State supports administrator access to backend-generated audit history.
 
 Examples include:
 
-- audit history;
-- security event history.
+retrieved audit records;
+active filters;
+pagination state;
+selected audit record;
+loading status;
+error status.
 
-Cached production information should refresh after successful synchronization with backend services.
+Audit information originates from the backend and remains read-only from the frontend.
+
+The frontend must not create, modify, or delete audit records as part of ordinary state management.
+
+---
+
+## 23.7 Security Monitoring State
+
+Security Monitoring State supports administrator visibility into backend-generated security events and suspicious activity.
+
+Examples include:
+
+spoofing events;
+suspicious authentication activity;
+repeated suspicious behaviour;
+security event severity;
+security event status;
+investigation information;
+resolution information.
+
+The frontend displays security information provided by the backend.
+
+The frontend must not independently determine that a user is spoofing, ban a user, invalidate attendance, or determine disciplinary action.
+
+---
+
+## 23.8 Security Event Resolution State
+
+Security Event Resolution State represents the frontend state associated with administrator investigation and resolution workflows.
+
+Typical information includes:
+
+selected security event;
+current event status;
+investigation information;
+resolution form state;
+submission status.
+
+Only authorized administrators may perform resolution actions.
+
+Successful resolution must update the frontend from the backend-confirmed result.
+
+---
+
+## 23.9 Backup Management State
+
+Backup Management State supports administrator visibility and management of backend backup operations.
+
+Examples include:
+
+backup history;
+backup type;
+backup status;
+verification status;
+retention information;
+backup details;
+loading status;
+operation status.
+
+Supported backup types remain:
+
+Full;
+Incremental;
+Differential.
+
+Backup files remain external to PostgreSQL. The frontend displays backup metadata and status supplied by backend services.
+
+---
+
+## 23.10 Backup Verification State
+
+Backup Verification State represents the verification status of available backups.
+
+The frontend should distinguish between:
+
+verified backups;
+unverified backups;
+failed verification;
+unavailable recovery points.
+
+An unverified or failed backup must not be presented to users as a valid recovery point.
+
+Previously verified recovery points must remain represented as available when a newer backup fails.
 
 ---
 
@@ -2226,19 +2255,201 @@ Background synchronization should continue updating:
 - security events.
 
 Background updates should remain efficient and avoid unnecessary network activity.
+Offline Persistence
+
+Offline Queue State must persist across application restarts.
+
+Queued operations must remain available until:
+
+successfully synchronized and confirmed by the backend;
+permanently rejected according to the backend result and applicable recovery rules;
+explicitly handled through an appropriate user-facing recovery process.
+
+Synchronization State should be reconstructed when the application starts.
+
+Temporary UI State should not be persisted merely because an operation is queued.
 
 ---
 
-## 23.12 Design Principles
+## 23.12 Synchronization Lifecycle
+
+Offline operations follow a predictable lifecycle:
+
+Online
+
+↓
+
+Connectivity Lost
+
+↓
+
+Queue Operation
+
+↓
+
+Offline Usage
+
+↓
+
+Connectivity Restored
+
+↓
+
+Synchronizing
+
+↓
+
+Business Service Validation
+
+↓
+
+Backend Confirmation
+
+↓
+
+Operation Completed
+
+If synchronization fails:
+
+Synchronizing
+
+↓
+
+Synchronization Failure
+
+↓
+
+Operation Preserved
+
+↓
+
+Retry
+
+The frontend must update synchronization state throughout this lifecycle.
+
+## 23.13 Synchronization Idempotency
+
+The frontend must support idempotent synchronization behavior.
+
+When an operation is retried:
+
+- the original operation identifier must be reused;
+- the operation must not be recreated with a new identifier;
+- the frontend must correctly process an already-processed backend result;
+- duplicate successful replay must not produce duplicate application outcomes.
+
+The frontend must rely on backend idempotency guarantees rather than attempting to determine business duplication independently.
+
+---
+
+## 23.14 Synchronization Timestamps
+
+Synchronization-related state may include:
+
+- `client_event_at`;
+- `local_created_at`;
+- `server_received_at`.
+
+The frontend must preserve backend-provided timestamps when they are returned.
+
+Client-side timestamps must not be presented as proof of backend receipt or confirmation.
+
+---
+
+## 23.15 Partial Synchronization Failure
+
+Synchronization may partially succeed.
+
+If some operations succeed while others fail:
+
+- successfully confirmed operations must be removed from the pending queue;
+- failed or blocked operations must remain available;
+- dependent operations must remain blocked until their prerequisites succeed;
+- synchronization status must reflect the incomplete state;
+- the user must receive clear feedback where action is required.
+
+The frontend must not treat the entire queue as successfully synchronized when pending failures remain.
+
+---
+
+## 23.16 Cache Management
+
+Phase 4 extends cache management for production information such as:
+
+- audit history;
+- security event history;
+- backup metadata;
+- synchronization-related information.
+
+Cached production information must never override newer backend information.
+
+After successful synchronization or refresh, outdated cached information should be replaced with backend-confirmed information.
+
+---
+
+## 23.17 Background Updates
+
+Background processing may update:
+
+- synchronization status;
+- pending operation counts;
+- audit information;
+- security events;
+- backup status.
+
+Background processing is supporting infrastructure and is not a separate business state category.
+
+It must not modify business outcomes independently of backend services.
+
+---
+
+## 23.18 Error Recovery
+
+If synchronization or production-state retrieval fails:
+
+- preserve previously available valid information;
+- preserve recoverable queued operations;
+- retry when appropriate;
+- communicate the current state clearly;
+- avoid exposing unnecessary technical details.
+
+A temporary failure must not cause queued operations to be silently discarded.
+
+Backend-confirmed state takes precedence after successful synchronization.
+
+---
+
+## 23.19 Production Monitoring Feedback
+
+The frontend should provide clear operational feedback for:
+
+- connectivity state;
+- pending synchronization operations;
+- synchronization progress;
+- synchronization failures;
+- security-event status where applicable;
+- backup status where applicable.
+
+Production feedback should remain informational and should not interfere unnecessarily with the user's current workflow.
+
+---
+
+## 23.20 Design Principles
 
 The Phase 4 state architecture should emphasize:
 
 - offline-first operation;
+- persistent local queueing;
+- operation ordering;
+- synchronization idempotency;
 - backend authority;
 - predictable synchronization;
-- minimal duplication;
+- immutable audit visibility;
+- backend-driven security information;
+- safe backup visibility;
 - resilient local persistence;
 - independent state ownership;
 - efficient background updates;
+- clear production feedback;
 - scalable production architecture.
 

@@ -318,3 +318,13 @@ The proposed solution adds a query parameter to the existing endpoint rather tha
 
 ---
 
+---
+
+## Phase 4 Deferred / Future Enhancements
+
+| Date | Suggested by | Area | Suggestion | Rationale | Status |
+|---|---|---|---|---|---|
+| 2026-09-06 | Project documentation review | Product | Add a dedicated task-management feature for creating, organizing, assigning, tracking, and managing tasks beyond the current activity-assignment workflow | The current Activity Layer provides assignment and progress workflows, but a broader task-management system would introduce additional product scope and should be considered separately | Deferred — future enhancement |
+| 2026-09-06 | Project documentation review | Security | Add advanced spoofing analysis using additional reliable platform/device signals | Phase 4 only defines supported suspicious-activity and spoofing signals; stronger detection requires further platform capability, validation, and security review | Deferred — future enhancement |
+| 2026-09-06 | Project documentation review | Operations | Add advanced backup automation and recovery orchestration beyond the documented backup and verification workflow | Phase 4 establishes verified recovery points and administrator-controlled recovery; more advanced automation can be evaluated after production experience | Deferred — future enhancement |
+| 2026-09-06 | Project documentation review | Operations | Add expanded production observability such as advanced metrics, dashboards, and alerting | Phase 4 establishes operational monitoring and production verification, while more extensive observability can be introduced based on real operational requirements | Deferred — future enhancement |

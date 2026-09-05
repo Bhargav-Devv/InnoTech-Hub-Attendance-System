@@ -3872,6 +3872,18 @@ The backend remains the authoritative source of truth for every operation.
 
 ---
 
+# 22. Phase 4 Production Hardening Implementation
+
+Phase 4 extends the backend implementation by introducing production hardening capabilities while
+preserving the implementation architecture established during Phases 1–3.
+
+Unlike previous phases, Phase 4 focuses on operational reliability rather than introducing new
+business functionality.
+
+The backend remains the authoritative source of truth for every operation.
+
+---
+
 ## 22.1 Production Hardening Flow
 
 Production hardening extends the existing request pipeline.
@@ -3918,30 +3930,20 @@ Immediate Background Processing
 ↓
 
 Response
-```
-
-Immediate Background Processing may include:
-
-- audit logging;
-- notification generation;
-- synchronization result generation;
-- security event recording.
-
-The request lifecycle remains consistent across all APIs.
 
 ---
 
-## 22.2 Offline Synchronization Implementation
+22.2 Offline Synchronization Implementation
 
 Offline operations are synchronized through a dedicated Synchronization Service.
 
 The frontend maintains the offline queue using IndexedDB.
 
-When connectivity is restored, the frontend submits the entire synchronization queue in a single request.
+When connectivity is restored, the frontend submits queued synchronization operations to the
+backend.
 
 Implementation flow:
 
-```text
 Synchronization Request
 
 ↓
@@ -3954,11 +3956,15 @@ Validate Queue
 
 ↓
 
+Check Operation Identity
+
+↓
+
 Replay Operations
 
 ↓
 
-Business Services
+Appropriate Business Service
 
 ↓
 
@@ -3971,37 +3977,58 @@ Synchronization Result
 ↓
 
 Response
-```
 
-Each synchronized operation follows the same implementation pipeline as an online request.
+Each synchronized operation follows the same applicable business validation as an online request.
 
 Business rules are never duplicated for synchronization processing.
 
----
+The backend remains authoritative when resolving synchronization conflicts.
 
-## 22.3 Synchronization Validation
+22.3 Synchronization Validation
 
 Before replaying queued operations, the backend validates:
 
-- request integrity;
-- operation ordering where required;
-- authenticated user;
-- authorization;
-- payload validity.
+request integrity;
+operation identity;
+operation ordering where required;
+authenticated user;
+authorization;
+payload validity;
+duplicate operations;
+business-rule conflicts.
 
-Invalid operations are rejected individually while allowing valid operations to continue where appropriate.
+Each queued operation must have a unique client-generated operation identifier.
+
+Repeated submission of the same operation must not create duplicate business records.
+
+Invalid operations may be rejected individually while allowing independent valid operations to
+continue where appropriate.
+
+Dependent operations must be processed in the required order.
+
+For example:
+
+Evidence Upload
+
+↓
+
+Evidence Accepted
+
+↓
+
+Activity Submission
+
+An activity submission must not be processed before its required evidence has been successfully
+synchronized.
 
 The backend determines the final synchronization outcome.
 
----
-
-## 22.4 Spoofing Detection Implementation
+22.4 Spoofing Detection Implementation
 
 Spoofing detection occurs before business validation.
 
 Implementation flow:
 
-```text
 Incoming Request
 
 ↓
@@ -4010,11 +4037,7 @@ Spoofing Detection Service
 
 ↓
 
-Evaluate Device
-
-↓
-
-Evaluate Location
+Evaluate Available Signals
 
 ↓
 
@@ -4023,32 +4046,40 @@ Generate Assessment
 ↓
 
 Continue Processing
-```
 
-The service evaluates:
+The service evaluates available signals including:
 
-- mock GPS;
-- impossible travel;
-- abnormal movement;
-- emulator detection where supported;
-- device time manipulation;
-- rooted or jailbroken devices where supported.
+mock-location indicators where supported;
+impossible travel;
+abnormal movement;
+GPS accuracy anomalies;
+device timestamp inconsistencies;
+suspicious location behaviour;
+platform-specific security indicators where reliably supported.
 
-The service returns a detailed assessment object describing all detected indicators.
+The service returns an assessment describing detected indicators and their confidence where
+applicable.
 
 Detection itself does not perform enforcement.
 
+Detection does not automatically:
+
+reject authentication;
+invalidate attendance;
+ban a member;
+determine disciplinary action.
+
 Administrative decisions remain separate from detection.
 
----
+Detected suspicious activity is recorded through the spoofing_events model.
 
-## 22.5 Audit Logging Implementation
+22.5 Audit Logging Implementation
 
-Audit logging is coordinated through the Immediate Background Processing layer.
+Audit logging is coordinated through the Immediate Background Processing layer where asynchronous
+processing is appropriate.
 
 Implementation flow:
 
-```text
 Successful Business Operation
 
 ↓
@@ -4066,23 +4097,35 @@ Audit Repository
 ↓
 
 Database
-```
 
 Only business-significant operations generate audit records.
 
+Examples include:
+
+authentication;
+attendance operations;
+activity assignment;
+evidence submission;
+activity submission;
+review decisions;
+emergency actions;
+administrative changes;
+relevant security actions;
+backup operations.
+
 Audit records remain immutable after creation.
 
-Business responses should not be delayed by audit persistence.
+Where asynchronous processing is used, business responses should not be unnecessarily delayed by
+audit persistence.
 
----
+Audit logging must not bypass the transactional requirements of the underlying business operation.
 
-## 22.6 Backup Implementation
+22.6 Backup Implementation
 
 The Backup Service supports both scheduled and administrator-initiated backups.
 
 Manual backup flow:
 
-```text
 Administrator Request
 
 ↓
@@ -4112,11 +4155,9 @@ Persist Metadata
 ↓
 
 Response
-```
 
 Scheduled backup flow:
 
-```text
 Scheduler
 
 ↓
@@ -4134,11 +4175,14 @@ Verify Backup
 ↓
 
 Persist Metadata
-```
 
 Backup files remain external to PostgreSQL.
 
 Only backup metadata is stored within the application database.
+
+A backup must not be considered a verified recovery point until verification succeeds.
+
+Previously verified backups remain available when a newer backup fails.
 
 ---
 
@@ -4148,14 +4192,14 @@ Background processing is divided into two independent execution paths.
 
 ### Immediate Background Processing
 
-Executed immediately after successful business operations.
+Executed immediately or asynchronously following relevant business operations.
 
 Responsibilities include:
 
 - audit logging;
 - notification generation;
-- synchronization completion;
-- security event recording.
+- synchronization completion processing;
+- security event processing.
 
 ---
 
@@ -4167,26 +4211,34 @@ Responsibilities include:
 
 - scheduled backups;
 - backup verification;
-- audit retention cleanup;
+- audit retention processing;
 - operational maintenance;
 - future scheduled jobs.
 
 The two execution paths remain isolated from each other.
 
+Background processing must not bypass authentication, authorization, business validation, or required
+transactional rules.
+
 ---
 
 ## 22.8 Service Collaboration
 
-Production hardening services collaborate with existing business services while preserving service ownership.
+Production hardening services collaborate with existing business services while preserving service
+ownership.
 
-Example attendance workflow:
+### Online operation
 
 ```text
-Attendance Service
+Client
 
 ↓
 
-Presence Service
+API Endpoint
+
+↓
+
+Business Service
 
 ↓
 
@@ -4198,39 +4250,11 @@ Repository
 
 ↓
 
-Immediate Background Processing
+Database
 
 ↓
 
-Response
-```
-
-Synchronization workflow:
-
-```text
-Synchronization Service
-
-↓
-
-Attendance Service
-
-↓
-
-Presence Service
-
-↓
-
-Activity Service
-
-↓
-
-Synchronization Result
-```
-
-Business services remain responsible for business rules.
-
-Production services provide operational capabilities.
-
+Audit / Security Processing
 ---
 
 ## 22.9 Error Handling
