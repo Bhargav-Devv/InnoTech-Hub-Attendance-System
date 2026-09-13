@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_admin
-from app.schemas.activity import ActivityCreate, ActivityUpdate, ActivityRead
+from app.schemas.activity import ActivityCreate, ActivityRead
 from app.services import activity_service
 
 router = APIRouter()
@@ -27,11 +27,26 @@ async def create_activity(
 @router.get("", response_model=List[ActivityRead])
 async def list_activities(
     session_id: Optional[UUID] = Query(None),
+    title: Optional[str] = Query(None, description="Fuzzy search on activity title"),
+    category: Optional[str] = Query(None, description="Exact match on category"),
+    priority: Optional[str] = Query(None, description="Exact match on priority (HIGH, MEDIUM, LOW, CRITICAL)"),
+    status: Optional[str] = Query(None, description="Exact match on status (DRAFT, PUBLISHED, CANCELLED, ARCHIVED)"),
+    assigned_member: Optional[UUID] = Query(None, description="Filter by assigned member"),
     current_user = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """List activities (role-based filtering)."""
-    activities = await activity_service.list_activities(db, current_user.id, current_user.role, session_id)
+    """List activities (role-based filtering with optional search/filter parameters)."""
+    activities = await activity_service.list_activities(
+        db, 
+        current_user.id, 
+        current_user.role, 
+        session_id=session_id,
+        title=title,
+        category=category,
+        priority=priority,
+        status=status,
+        assigned_member=assigned_member
+    )
     return activities
 
 
@@ -44,19 +59,6 @@ async def get_activity(
     """Get activity by ID."""
     activity = await activity_service.get_activity(activity_id, db)
     return activity
-
-
-@router.patch("/{activity_id}", response_model=ActivityRead)
-async def update_activity(
-    activity_id: UUID,
-    data: ActivityUpdate,
-    current_user = Depends(require_admin),
-    db: AsyncSession = Depends(get_db)
-):
-    """Update activity (admin only)."""
-    activity = await activity_service.update_activity(activity_id, data, current_user.id, db)
-    return activity
-
 
 
 @router.post("/{activity_id}/publish", response_model=ActivityRead)

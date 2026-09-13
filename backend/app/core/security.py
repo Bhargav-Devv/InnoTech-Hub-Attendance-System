@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+﻿from datetime import datetime, timedelta, timezone
 from typing import Optional
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -18,7 +18,7 @@ security = HTTPBearer()
 
 
 def hash_password(password: str) -> str:
-    """Hash a password using bcrypt."""
+    """Hash a password using argon2."""
     return pwd_context.hash(password)
 
 
@@ -57,9 +57,13 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: AsyncSession = Depends(get_db)
 ):
-    """Get the current authenticated user from JWT token."""
-    from uuid import UUID  # Import UUID for type conversion
-    from app.models.user import User  # Import here to avoid circular dependency
+    """
+    Get the current authenticated user from JWT token.
+    
+    M24: Checks JWT revocation timestamp to ensure token is still valid.
+    """
+    from uuid import UUID
+    from app.models.user import User
     
     token = credentials.credentials
     payload = decode_access_token(token)
@@ -70,6 +74,9 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials"
         )
+    
+    # M24: Get token issued-at timestamp
+    token_iat = payload.get("iat")
     
     # Convert string to UUID for SQLAlchemy
     try:
@@ -88,6 +95,31 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found"
         )
+    
+    # M24: Check if JWT has been revoked
+    if user.jwt_revoked_at and token_iat:
+        token_issued_time = datetime.fromtimestamp(token_iat, tz=timezone.utc)
+        if token_issued_time < user.jwt_revoked_at:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={
+                    "code": "TOKEN_REVOKED",
+                    "message": "This token has been revoked. Please login again."
+                }
+            )
+    
+    # M24: Check if account is locked
+    if user.account_locked_until:
+        now = datetime.now(timezone.utc)
+        if user.account_locked_until > now:
+            remaining_minutes = int((user.account_locked_until - now).total_seconds() / 60)
+            raise HTTPException(
+                status_code=status.HTTP_423_LOCKED,
+                detail={
+                    "code": "ACCOUNT_LOCKED",
+                    "message": f"Account is temporarily locked. Try again in {remaining_minutes} minutes."
+                }
+            )
     
     return user
 

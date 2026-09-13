@@ -20,9 +20,22 @@ config = context.config
 # Override sqlalchemy.url with the one from settings
 # Convert async URL to sync URL for Alembic
 database_url = settings.DATABASE_URL
+
 if database_url.startswith("postgresql+asyncpg://"):
     # Use psycopg (v3) for Alembic migrations
-    database_url = database_url.replace("postgresql+asyncpg://", "postgresql+psycopg://")
+    database_url = database_url.replace(
+        "postgresql+asyncpg://",
+        "postgresql+psycopg://",
+        1,
+    )
+elif database_url.startswith("postgresql://"):
+    # Use psycopg (v3) for Alembic migrations
+    database_url = database_url.replace(
+        "postgresql://",
+        "postgresql+psycopg://",
+        1,
+    )
+
 config.set_main_option("sqlalchemy.url", database_url)
 
 # Interpret the config file for Python logging.

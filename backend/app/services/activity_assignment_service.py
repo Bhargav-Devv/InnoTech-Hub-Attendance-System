@@ -1,4 +1,4 @@
-"""Activity assignment service - business logic for assigning activities to members."""
+﻿"""Activity assignment service - business logic for assigning activities to members with M21 audit logging."""
 
 from datetime import datetime, timezone
 from typing import List
@@ -22,7 +22,7 @@ async def assign_members(
     db: AsyncSession
 ) -> List[ActivityAssignment]:
     """
-    Assign one activity to one or more members.
+    Assign one activity to one or more members with M21 audit logging.
     
     Business rules:
     - Activity must be in PUBLISHED state
@@ -128,6 +128,33 @@ async def assign_members(
         )
         db.add(assignment)
         assignments.append(assignment)
+    
+    await db.flush()
+    
+    # M21: Audit admin assignment for each member
+    from app.services.audit_log_service import record_event
+    from app.models.activity_history import HistoryCategory, ActivityType
+    
+    for member_id in new_member_ids:
+        try:
+            await record_event(
+                db=db,
+                user_id=member_id,  # Affected user (member)
+                category=HistoryCategory.ADMIN,
+                activity_type=ActivityType.ACTIVITY_ASSIGNED,
+                title="Activity Assigned by Admin",
+                description=f"Admin assigned activity '{activity.title}' to member",
+                extra_data={
+                    "activity_id": str(activity_id),
+                    "activity_title": activity.title,
+                    "admin_assigned": True
+                },
+                actor_id=admin_id,  # Admin performed the action
+                retention_days=365
+            )
+        except Exception:
+            # Don't let audit failure prevent assignment
+            pass
     
     await db.commit()
     
@@ -294,7 +321,7 @@ async def remove_assignment(
     db: AsyncSession
 ) -> None:
     """
-    Remove an assignment from a member.
+    Remove an assignment from a member with M21 audit logging.
     
     Business rules:
     - Only admins can remove assignments
@@ -342,6 +369,39 @@ async def remove_assignment(
             }
         )
     
+    # Capture info for audit before deletion
+    member_id = assignment.user_id
+    activity_title = assignment.activity.title
+    activity_id = assignment.activity_id
+    
     # Delete assignment
     await db.delete(assignment)
+    await db.flush()
+    
+    # M21: Audit admin assignment removal
+    from app.services.audit_log_service import record_event
+    from app.models.activity_history import HistoryCategory, ActivityType
+    
+    try:
+        await record_event(
+            db=db,
+            user_id=member_id,  # Affected user (member)
+            category=HistoryCategory.ADMIN,
+            activity_type=ActivityType.ACTIVITY_UPDATED,
+            title="Activity Assignment Removed by Admin",
+            description=f"Admin removed assignment for activity '{activity_title}'",
+            extra_data={
+                "activity_id": str(activity_id),
+                "activity_title": activity_title,
+                "assignment_id": str(assignment_id),
+                "admin_removed": True
+            },
+            previous_values={"assigned": True},
+            new_values={"assigned": False},
+            actor_id=admin_id,  # Admin performed the action
+            retention_days=365
+        )
+    except Exception:
+        pass
+    
     await db.commit()

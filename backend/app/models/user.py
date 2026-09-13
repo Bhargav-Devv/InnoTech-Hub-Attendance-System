@@ -1,7 +1,7 @@
-import uuid
+﻿import uuid
 import enum
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Enum as SQLEnum, Integer
+from sqlalchemy import Column, String, Enum as SQLEnum, Integer, DateTime
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 from sqlalchemy.types import DateTime
@@ -27,6 +27,11 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     role = Column(SQLEnum(UserRole, name="user_role"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    
+    # M24 Authentication Security fields
+    failed_login_attempts = Column(Integer, nullable=False, server_default='0')
+    account_locked_until = Column(DateTime(timezone=True), nullable=True, index=True)
+    jwt_revoked_at = Column(DateTime(timezone=True), nullable=True, index=True)
     
     # Relationships
     sessions = relationship("Session", back_populates="creator", foreign_keys="Session.created_by")

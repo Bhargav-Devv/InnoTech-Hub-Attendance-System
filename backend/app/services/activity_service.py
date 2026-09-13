@@ -1,4 +1,4 @@
-"""Activity service - business logic for activity management."""
+﻿"""Activity service - business logic for activity management with M21 audit logging."""
 
 from uuid import UUID
 from typing import Optional, List
@@ -9,7 +9,7 @@ from fastapi import HTTPException, status
 
 from app.models.activity import Activity, ActivityStatus, ActivityPriority
 from app.models.session import Session
-from app.schemas.activity import ActivityCreate, ActivityUpdate
+from app.schemas.activity import ActivityCreate
 
 
 async def create_activity(
@@ -18,7 +18,7 @@ async def create_activity(
     db: AsyncSession
 ) -> Activity:
     """
-    Create a new activity (admin only).
+    Create a new activity (admin only) with M21 audit logging.
     
     Args:
         data: Activity creation data
@@ -58,6 +58,41 @@ async def create_activity(
     # Persist to database
     db.add(activity)
     await db.flush()
+    
+    # M21: Audit activity creation
+    from app.services.audit_log_service import record_event
+    from app.models.activity_history import HistoryCategory, ActivityType
+    
+    try:
+        await record_event(
+            db=db,
+            user_id=admin_id,
+            category=HistoryCategory.ADMIN,
+            activity_type=ActivityType.ACTIVITY_ASSIGNED,  # Using closest available type
+            title="Activity Created",
+            description=f"Created activity '{activity.title}' in DRAFT status",
+            extra_data={
+                "activity_id": str(activity.id),
+                "title": activity.title,
+                "category": activity.category,
+                "priority": activity.priority.value,
+                "status": activity.status.value,
+                "session_id": str(activity.session_id) if activity.session_id else None
+            },
+            new_values={
+                "title": activity.title,
+                "description": activity.description,
+                "category": activity.category,
+                "priority": activity.priority.value,
+                "status": activity.status.value
+            },
+            actor_id=admin_id,
+            retention_days=365
+        )
+    except Exception:
+        # Don't let audit failure prevent activity creation
+        pass
+    
     await db.commit()
     await db.refresh(activity)
     
@@ -110,23 +145,40 @@ async def list_activities(
     db: AsyncSession,
     user_id: UUID,
     user_role: str,
-    session_id: Optional[UUID] = None
+    session_id: Optional[UUID] = None,
+    title: Optional[str] = None,
+    category: Optional[str] = None,
+    priority: Optional[str] = None,
+    status: Optional[str] = None,
+    assigned_member: Optional[UUID] = None
 ) -> List[Activity]:
     """
-    List activities (filtered by role and session).
+    List activities (filtered by role and optional search/filter parameters).
+    
+    Supports FR-60-63: Search and filtering capabilities
+    - title: Fuzzy search on activity title
+    - category: Exact match on category
+    - priority: Exact match on priority (HIGH, MEDIUM, LOW, CRITICAL)
+    - status: Exact match on status (DRAFT, PUBLISHED, CANCELLED, ARCHIVED)
+    - assigned_member: Filter by assigned member
+    - session_id: Filter by session (existing)
     
     Args:
         db: Database session
         user_id: User ID
         user_role: User role ("admin" or "member")
         session_id: Optional session filter
+        title: Optional title search (case-insensitive fuzzy)
+        category: Optional category filter
+        priority: Optional priority filter
+        status: Optional status filter
+        assigned_member: Optional assigned member filter
         
     Returns:
         List of Activity objects with assignment_count populated
     """
     from app.models.activity_assignment import ActivityAssignment
-    from sqlalchemy.orm import joinedload
-    from sqlalchemy import func, select as sql_select
+    from sqlalchemy import func, select as sql_select, or_, and_, text
     
     # Build base query
     query = select(Activity)
@@ -148,6 +200,43 @@ async def list_activities(
     if session_id is not None:
         query = query.where(Activity.session_id == session_id)
     
+    # FR-60-63: Apply search/filter parameters
+    
+    # Title filter: case-insensitive fuzzy search
+    if title is not None:
+        # Use ILIKE for case-insensitive partial match
+        query = query.where(Activity.title.ilike(f"%{title}%"))
+    
+    # Category filter: exact match
+    if category is not None:
+        query = query.where(Activity.category == category)
+    
+    # Priority filter: exact match
+    if priority is not None:
+        try:
+            priority_enum = ActivityPriority[priority.upper()]
+            query = query.where(Activity.priority == priority_enum)
+        except KeyError:
+            # Invalid priority value - return empty results
+            return []
+    
+    # Status filter: exact match
+    if status is not None:
+        try:
+            status_enum = ActivityStatus[status.upper()]
+            query = query.where(Activity.status == status_enum)
+        except KeyError:
+            # Invalid status value - return empty results
+            return []
+    
+    # Assigned member filter: check if member is assigned to the activity
+    if assigned_member is not None:
+        query = (
+            query.join(ActivityAssignment, ActivityAssignment.activity_id == Activity.id, isouter=False)
+            .where(ActivityAssignment.user_id == assigned_member)
+            .distinct()
+        )
+    
     # Order by creation date (newest first)
     query = query.order_by(Activity.created_at.desc())
     
@@ -166,90 +255,13 @@ async def list_activities(
     return list(activities)
 
 
-async def update_activity(
-    activity_id: UUID,
-    data: ActivityUpdate,
-    admin_id: UUID,
-    db: AsyncSession
-) -> Activity:
-    """
-    Update an activity (admin only, not cancelled/archived).
-    
-    Args:
-        activity_id: Activity ID
-        data: Activity update data
-        admin_id: Admin user ID
-        db: Database session
-        
-    Returns:
-        Updated Activity object
-        
-    Raises:
-        404: Activity not found or admin doesn't own it
-        409: Activity is cancelled or archived
-    """
-    # Fetch activity
-    result = await db.execute(select(Activity).where(Activity.id == activity_id))
-    activity = result.scalar_one_or_none()
-    
-    if not activity:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "ACTIVITY_NOT_FOUND", "message": "Activity not found"}
-        )
-    
-    # Verify ownership (admin can only update their own activities)
-    if activity.created_by != admin_id:
-        # Don't leak ownership info - return 404 instead of 403
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "ACTIVITY_NOT_FOUND", "message": "Activity not found"}
-        )
-    
-    # Prevent updates to cancelled or archived activities
-    if activity.status == ActivityStatus.CANCELLED:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "ACTIVITY_CANCELLED", "message": "Cannot update cancelled activity"}
-        )
-    
-    if activity.status == ActivityStatus.ARCHIVED:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "ACTIVITY_ARCHIVED", "message": "Cannot update archived activity"}
-        )
-    
-    # Update fields if provided
-    if data.title is not None:
-        activity.title = data.title
-    
-    if data.description is not None:
-        activity.description = data.description
-    
-    if data.category is not None:
-        activity.category = data.category
-    
-    if data.priority is not None:
-        activity.priority = ActivityPriority[data.priority]
-    
-    # Update timestamp
-    activity.updated_at = datetime.now(timezone.utc)
-    
-    # Persist changes
-    await db.commit()
-    await db.refresh(activity)
-    
-    return activity
-
-
-
 async def publish_activity(
     activity_id: UUID,
     admin_id: UUID,
     db: AsyncSession
 ) -> Activity:
     """
-    Publish an activity (DRAFT → PUBLISHED).
+    Publish an activity (DRAFT → PUBLISHED) with M21 audit logging.
     
     Args:
         activity_id: Activity ID
@@ -287,11 +299,40 @@ async def publish_activity(
             detail={"code": "INVALID_STATE_TRANSITION", "message": "Only DRAFT activities can be published"}
         )
     
+    # Capture previous status
+    previous_status = activity.status.value
+    
     # Update status
     activity.status = ActivityStatus.PUBLISHED
     activity.updated_at = datetime.now(timezone.utc)
     
     # Persist changes
+    await db.flush()
+    
+    # M21: Audit publication
+    from app.services.audit_log_service import record_event
+    from app.models.activity_history import HistoryCategory, ActivityType
+    
+    try:
+        await record_event(
+            db=db,
+            user_id=admin_id,
+            category=HistoryCategory.ADMIN,
+            activity_type=ActivityType.ACTIVITY_UPDATED,
+            title="Activity Published",
+            description=f"Published activity '{activity.title}'",
+            extra_data={
+                "activity_id": str(activity.id),
+                "title": activity.title
+            },
+            previous_values={"status": previous_status},
+            new_values={"status": activity.status.value},
+            actor_id=admin_id,
+            retention_days=365
+        )
+    except Exception:
+        pass
+    
     await db.commit()
     await db.refresh(activity)
     
@@ -305,7 +346,7 @@ async def cancel_activity(
     db: AsyncSession
 ) -> Activity:
     """
-    Cancel an activity.
+    Cancel an activity with M21 audit logging.
     
     Args:
         activity_id: Activity ID
@@ -344,6 +385,9 @@ async def cancel_activity(
             detail={"code": "INVALID_STATE_TRANSITION", "message": "Cannot cancel already cancelled or archived activity"}
         )
     
+    # Capture previous status
+    previous_status = activity.status.value
+    
     # Update status
     activity.status = ActivityStatus.CANCELLED
     activity.cancelled_by = admin_id
@@ -352,6 +396,36 @@ async def cancel_activity(
     activity.updated_at = datetime.now(timezone.utc)
     
     # Persist changes
+    await db.flush()
+    
+    # M21: Audit cancellation
+    from app.services.audit_log_service import record_event
+    from app.models.activity_history import HistoryCategory, ActivityType
+    
+    try:
+        await record_event(
+            db=db,
+            user_id=admin_id,
+            category=HistoryCategory.ADMIN,
+            activity_type=ActivityType.ACTIVITY_UPDATED,
+            title="Activity Cancelled",
+            description=f"Cancelled activity '{activity.title}': {reason}",
+            extra_data={
+                "activity_id": str(activity.id),
+                "title": activity.title,
+                "reason": reason
+            },
+            previous_values={"status": previous_status},
+            new_values={
+                "status": activity.status.value,
+                "cancelled_reason": reason
+            },
+            actor_id=admin_id,
+            retention_days=730  # Longer retention for cancellations
+        )
+    except Exception:
+        pass
+    
     await db.commit()
     await db.refresh(activity)
     
@@ -364,7 +438,7 @@ async def archive_activity(
     db: AsyncSession
 ) -> Activity:
     """
-    Archive an activity.
+    Archive an activity with M21 audit logging.
     
     Args:
         activity_id: Activity ID
@@ -408,12 +482,41 @@ async def archive_activity(
             detail={"code": "INVALID_STATE_TRANSITION", "message": "Activity already archived"}
         )
     
+    # Capture previous status
+    previous_status = activity.status.value
+    
     # Update status
     activity.status = ActivityStatus.ARCHIVED
     activity.archived_at = datetime.now(timezone.utc)
     activity.updated_at = datetime.now(timezone.utc)
     
     # Persist changes
+    await db.flush()
+    
+    # M21: Audit archival
+    from app.services.audit_log_service import record_event
+    from app.models.activity_history import HistoryCategory, ActivityType
+    
+    try:
+        await record_event(
+            db=db,
+            user_id=admin_id,
+            category=HistoryCategory.ADMIN,
+            activity_type=ActivityType.ACTIVITY_UPDATED,
+            title="Activity Archived",
+            description=f"Archived activity '{activity.title}'",
+            extra_data={
+                "activity_id": str(activity.id),
+                "title": activity.title
+            },
+            previous_values={"status": previous_status},
+            new_values={"status": activity.status.value},
+            actor_id=admin_id,
+            retention_days=365
+        )
+    except Exception:
+        pass
+    
     await db.commit()
     await db.refresh(activity)
     
@@ -426,7 +529,7 @@ async def duplicate_activity(
     db: AsyncSession
 ) -> Activity:
     """
-    Duplicate an activity by creating a copy with a new ID.
+    Duplicate an activity by creating a copy with a new ID, with M21 audit logging.
     
     Creates a new activity copying only the core fields (title, description,
     category, priority, session_id). Does NOT copy: assignments, evidence,
@@ -479,6 +582,38 @@ async def duplicate_activity(
     # Persist to database
     db.add(duplicate)
     await db.flush()
+    
+    # M21: Audit duplication
+    from app.services.audit_log_service import record_event
+    from app.models.activity_history import HistoryCategory, ActivityType
+    
+    try:
+        await record_event(
+            db=db,
+            user_id=admin_id,
+            category=HistoryCategory.ADMIN,
+            activity_type=ActivityType.ACTIVITY_ASSIGNED,
+            title="Activity Duplicated",
+            description=f"Duplicated activity '{original.title}' to '{duplicate.title}'",
+            extra_data={
+                "original_activity_id": str(activity_id),
+                "new_activity_id": str(duplicate.id),
+                "original_title": original.title,
+                "new_title": duplicate.title
+            },
+            new_values={
+                "title": duplicate.title,
+                "description": duplicate.description,
+                "category": duplicate.category,
+                "priority": duplicate.priority.value,
+                "status": duplicate.status.value
+            },
+            actor_id=admin_id,
+            retention_days=365
+        )
+    except Exception:
+        pass
+    
     await db.commit()
     await db.refresh(duplicate)
     
@@ -491,7 +626,7 @@ async def choose_activity(
     db: AsyncSession
 ):
     """
-    Member self-assigns to a published activity (member only).
+    Member self-assigns to a published activity (member only) with M21 audit logging.
     
     Business rules:
     - Activity must exist
@@ -564,6 +699,32 @@ async def choose_activity(
     )
     
     db.add(assignment)
+    await db.flush()
+    
+    # M21: Audit self-assignment
+    from app.services.audit_log_service import record_event
+    from app.models.activity_history import HistoryCategory, ActivityType
+    
+    try:
+        await record_event(
+            db=db,
+            user_id=member_id,
+            category=HistoryCategory.ACTIVITY,
+            activity_type=ActivityType.ACTIVITY_ASSIGNED,
+            title="Activity Self-Assigned",
+            description=f"Member chose activity '{activity.title}'",
+            extra_data={
+                "activity_id": str(activity_id),
+                "activity_title": activity.title,
+                "assignment_id": str(assignment.id),
+                "self_assigned": True
+            },
+            actor_id=member_id,
+            retention_days=365
+        )
+    except Exception:
+        pass
+    
     await db.commit()
     await db.refresh(assignment)
     

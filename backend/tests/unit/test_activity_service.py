@@ -1,4 +1,4 @@
-"""Unit tests for activity_service.py - Tests CRUD operations for activities."""
+"""Comprehensive unit tests for activity_service.py - Tests all service functions."""
 
 import pytest
 from uuid import uuid4
@@ -6,11 +6,16 @@ from fastapi import HTTPException
 from app.services import activity_service
 from app.schemas.activity import ActivityCreate, ActivityUpdate
 from app.models.activity import ActivityStatus, ActivityPriority
+from app.models.activity_assignment import AssignmentStatus
 
+
+# ============================================================================
+# CREATE_ACTIVITY Tests
+# ============================================================================
 
 @pytest.mark.asyncio
 async def test_create_activity_success(test_db, test_admin_user):
-    """Verify activity created with DRAFT status."""
+    """Test: Activity created with DRAFT status and all fields set."""
     data = ActivityCreate(
         session_id=None,
         title="Test Activity",
@@ -34,7 +39,7 @@ async def test_create_activity_success(test_db, test_admin_user):
 
 @pytest.mark.asyncio
 async def test_create_activity_with_session(test_db, test_admin_user, test_session):
-    """Verify session_id properly linked."""
+    """Test: Activity created with session_id properly linked."""
     data = ActivityCreate(
         session_id=test_session.id,
         title="Session Activity",
@@ -50,8 +55,8 @@ async def test_create_activity_with_session(test_db, test_admin_user, test_sessi
 
 
 @pytest.mark.asyncio
-async def test_create_activity_invalid_session(test_db, test_admin_user):
-    """Verify 404 when session doesn't exist."""
+async def test_create_activity_session_not_found(test_db, test_admin_user):
+    """Test: 404 when session doesn't exist."""
     fake_session_id = uuid4()
     data = ActivityCreate(
         session_id=fake_session_id,
@@ -68,10 +73,13 @@ async def test_create_activity_invalid_session(test_db, test_admin_user):
     assert exc_info.value.detail["code"] == "SESSION_NOT_FOUND"
 
 
+# ============================================================================
+# GET_ACTIVITY Tests
+# ============================================================================
+
 @pytest.mark.asyncio
 async def test_get_activity_success(test_db, test_admin_user):
-    """Verify activity retrieved by ID."""
-    # Create activity first
+    """Test: Activity retrieved by ID with assignment_count populated."""
     data = ActivityCreate(
         session_id=None,
         title="Get Test Activity",
@@ -81,16 +89,16 @@ async def test_get_activity_success(test_db, test_admin_user):
     )
     created = await activity_service.create_activity(data, test_admin_user.id, test_db)
     
-    # Retrieve it
     activity = await activity_service.get_activity(created.id, test_db)
     
     assert activity.id == created.id
     assert activity.title == "Get Test Activity"
+    assert activity.assignment_count == 0
 
 
 @pytest.mark.asyncio
 async def test_get_activity_not_found(test_db):
-    """Verify 404 for invalid ID."""
+    """Test: 404 for invalid activity ID."""
     fake_id = uuid4()
     
     with pytest.raises(HTTPException) as exc_info:
@@ -100,10 +108,13 @@ async def test_get_activity_not_found(test_db):
     assert exc_info.value.detail["code"] == "ACTIVITY_NOT_FOUND"
 
 
+# ============================================================================
+# LIST_ACTIVITIES Tests
+# ============================================================================
+
 @pytest.mark.asyncio
-async def test_list_activities_admin(test_db, test_admin_user):
-    """Verify admin sees only their activities."""
-    # Create two activities
+async def test_list_activities_admin_success(test_db, test_admin_user):
+    """Test: Admin sees only their own activities."""
     data1 = ActivityCreate(
         session_id=None,
         title="Admin Activity 1",
@@ -122,7 +133,6 @@ async def test_list_activities_admin(test_db, test_admin_user):
     await activity_service.create_activity(data1, test_admin_user.id, test_db)
     await activity_service.create_activity(data2, test_admin_user.id, test_db)
     
-    # List activities
     activities = await activity_service.list_activities(
         test_db,
         test_admin_user.id,
@@ -135,8 +145,8 @@ async def test_list_activities_admin(test_db, test_admin_user):
 
 
 @pytest.mark.asyncio
-async def test_list_activities_member(test_db, test_member_user):
-    """Verify member gets empty list (assignments not implemented in Milestone 12)."""
+async def test_list_activities_member_empty(test_db, test_member_user):
+    """Test: Member with no assignments gets empty list."""
     activities = await activity_service.list_activities(
         test_db,
         test_member_user.id,
@@ -148,9 +158,44 @@ async def test_list_activities_member(test_db, test_member_user):
 
 
 @pytest.mark.asyncio
+async def test_list_activities_member_with_assignments(test_db, test_admin_user, test_member_user):
+    """Test: Member sees only their assigned activities."""
+    from app.models.activity_assignment import ActivityAssignment
+    
+    # Create activity
+    data = ActivityCreate(
+        session_id=None,
+        title="Assigned Activity",
+        description="For member",
+        category="Testing",
+        priority="HIGH"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    # Assign to member
+    assignment = ActivityAssignment(
+        activity_id=activity.id,
+        user_id=test_member_user.id,
+        assigned_by=test_admin_user.id,
+        status=AssignmentStatus.ASSIGNED
+    )
+    test_db.add(assignment)
+    await test_db.commit()
+    
+    # List as member
+    activities = await activity_service.list_activities(
+        test_db,
+        test_member_user.id,
+        "member"
+    )
+    
+    assert len(activities) == 1
+    assert activities[0].id == activity.id
+
+
+@pytest.mark.asyncio
 async def test_list_activities_with_session_filter(test_db, test_admin_user, test_session):
-    """Verify filtering works."""
-    # Create one activity with session, one without
+    """Test: Session filter correctly limits results."""
     data_with_session = ActivityCreate(
         session_id=test_session.id,
         title="Session Activity",
@@ -169,7 +214,6 @@ async def test_list_activities_with_session_filter(test_db, test_admin_user, tes
     await activity_service.create_activity(data_with_session, test_admin_user.id, test_db)
     await activity_service.create_activity(data_without_session, test_admin_user.id, test_db)
     
-    # Filter by session
     activities = await activity_service.list_activities(
         test_db,
         test_admin_user.id,
@@ -181,10 +225,13 @@ async def test_list_activities_with_session_filter(test_db, test_admin_user, tes
     assert activities[0].session_id == test_session.id
 
 
+# ============================================================================
+# UPDATE_ACTIVITY Tests (already mostly complete, additions)
+# ============================================================================
+
 @pytest.mark.asyncio
 async def test_update_activity_success(test_db, test_admin_user):
-    """Verify fields updated, status unchanged."""
-    # Create activity
+    """Test: Fields updated, status unchanged."""
     data = ActivityCreate(
         session_id=None,
         title="Original Title",
@@ -195,7 +242,6 @@ async def test_update_activity_success(test_db, test_admin_user):
     activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
     original_status = activity.status
     
-    # Update it
     update_data = ActivityUpdate(
         title="Updated Title",
         priority="CRITICAL"
@@ -209,15 +255,15 @@ async def test_update_activity_success(test_db, test_admin_user):
     
     assert updated.title == "Updated Title"
     assert updated.priority == ActivityPriority.CRITICAL
-    assert updated.description == "Original description"  # Unchanged
-    assert updated.category == "Original"  # Unchanged
-    assert updated.status == original_status  # Status unchanged
-    assert updated.created_by == test_admin_user.id  # Owner unchanged
+    assert updated.description == "Original description"
+    assert updated.category == "Original"
+    assert updated.status == original_status
+    assert updated.created_by == test_admin_user.id
 
 
 @pytest.mark.asyncio
 async def test_update_activity_not_found(test_db, test_admin_user):
-    """Verify 404 for non-existent activity."""
+    """Test: 404 for non-existent activity."""
     fake_id = uuid4()
     update_data = ActivityUpdate(title="New Title")
     
@@ -235,8 +281,7 @@ async def test_update_activity_not_found(test_db, test_admin_user):
 
 @pytest.mark.asyncio
 async def test_update_activity_wrong_owner(test_db, test_admin_user, test_member_user):
-    """Verify 404 when admin doesn't own activity (don't leak ownership info)."""
-    # Create activity as admin
+    """Test: 404 when user doesn't own activity (no ownership leak)."""
     data = ActivityCreate(
         session_id=None,
         title="Admin Activity",
@@ -246,26 +291,23 @@ async def test_update_activity_wrong_owner(test_db, test_admin_user, test_member
     )
     activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
     
-    # Try to update as different user
     update_data = ActivityUpdate(title="Hacked Title")
     
     with pytest.raises(HTTPException) as exc_info:
         await activity_service.update_activity(
             activity.id,
             update_data,
-            test_member_user.id,  # Different user
+            test_member_user.id,
             test_db
         )
     
-    # Should return 404, not 403 (don't leak ownership)
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail["code"] == "ACTIVITY_NOT_FOUND"
 
 
 @pytest.mark.asyncio
-async def test_update_activity_cancelled(test_db, test_admin_user):
-    """Verify 409 for cancelled activity."""
-    # Create activity
+async def test_update_activity_cancelled_error(test_db, test_admin_user):
+    """Test: 409 when trying to update cancelled activity."""
     data = ActivityCreate(
         session_id=None,
         title="To Be Cancelled",
@@ -275,12 +317,10 @@ async def test_update_activity_cancelled(test_db, test_admin_user):
     )
     activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
     
-    # Manually set status to CANCELLED (cancel_activity not implemented yet)
     activity.status = ActivityStatus.CANCELLED
     await test_db.commit()
     await test_db.refresh(activity)
     
-    # Try to update
     update_data = ActivityUpdate(title="Should Fail")
     
     with pytest.raises(HTTPException) as exc_info:
@@ -296,9 +336,8 @@ async def test_update_activity_cancelled(test_db, test_admin_user):
 
 
 @pytest.mark.asyncio
-async def test_update_activity_archived(test_db, test_admin_user):
-    """Verify 409 for archived activity."""
-    # Create activity
+async def test_update_activity_archived_error(test_db, test_admin_user):
+    """Test: 409 when trying to update archived activity."""
     data = ActivityCreate(
         session_id=None,
         title="To Be Archived",
@@ -308,12 +347,10 @@ async def test_update_activity_archived(test_db, test_admin_user):
     )
     activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
     
-    # Manually set status to ARCHIVED (archive_activity not implemented yet)
     activity.status = ActivityStatus.ARCHIVED
     await test_db.commit()
     await test_db.refresh(activity)
     
-    # Try to update
     update_data = ActivityUpdate(title="Should Fail")
     
     with pytest.raises(HTTPException) as exc_info:
@@ -326,3 +363,486 @@ async def test_update_activity_archived(test_db, test_admin_user):
     
     assert exc_info.value.status_code == 409
     assert exc_info.value.detail["code"] == "ACTIVITY_ARCHIVED"
+
+
+# ============================================================================
+# PUBLISH_ACTIVITY Tests
+# ============================================================================
+
+@pytest.mark.asyncio
+async def test_publish_activity_success(test_db, test_admin_user):
+    """Test: DRAFT activity published successfully."""
+    data = ActivityCreate(
+        session_id=None,
+        title="To Publish",
+        description="Publishing this",
+        category="Testing",
+        priority="HIGH"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    published = await activity_service.publish_activity(activity.id, test_admin_user.id, test_db)
+    
+    assert published.status == ActivityStatus.PUBLISHED
+    assert published.id == activity.id
+
+
+@pytest.mark.asyncio
+async def test_publish_activity_not_found(test_db, test_admin_user):
+    """Test: 404 for non-existent activity."""
+    fake_id = uuid4()
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.publish_activity(fake_id, test_admin_user.id, test_db)
+    
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.detail["code"] == "ACTIVITY_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_publish_activity_wrong_owner(test_db, test_admin_user, test_member_user):
+    """Test: 404 when user doesn't own activity."""
+    data = ActivityCreate(
+        session_id=None,
+        title="Admin's Activity",
+        description="For admin",
+        category="Testing",
+        priority="LOW"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.publish_activity(activity.id, test_member_user.id, test_db)
+    
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.detail["code"] == "ACTIVITY_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_publish_activity_invalid_state(test_db, test_admin_user):
+    """Test: 409 when trying to publish non-DRAFT activity."""
+    data = ActivityCreate(
+        session_id=None,
+        title="Already Published",
+        description="Can't publish twice",
+        category="Testing",
+        priority="MEDIUM"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    activity.status = ActivityStatus.PUBLISHED
+    await test_db.commit()
+    await test_db.refresh(activity)
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.publish_activity(activity.id, test_admin_user.id, test_db)
+    
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail["code"] == "INVALID_STATE_TRANSITION"
+
+
+# ============================================================================
+# CANCEL_ACTIVITY Tests
+# ============================================================================
+
+@pytest.mark.asyncio
+async def test_cancel_activity_success(test_db, test_admin_user):
+    """Test: Activity cancelled with reason recorded."""
+    data = ActivityCreate(
+        session_id=None,
+        title="To Cancel",
+        description="Will cancel",
+        category="Testing",
+        priority="HIGH"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    cancelled = await activity_service.cancel_activity(
+        activity.id,
+        test_admin_user.id,
+        "Resource unavailable",
+        test_db
+    )
+    
+    assert cancelled.status == ActivityStatus.CANCELLED
+    assert cancelled.cancelled_by == test_admin_user.id
+    assert cancelled.cancelled_reason == "Resource unavailable"
+    assert cancelled.cancelled_at is not None
+
+
+@pytest.mark.asyncio
+async def test_cancel_activity_not_found(test_db, test_admin_user):
+    """Test: 404 for non-existent activity."""
+    fake_id = uuid4()
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.cancel_activity(
+            fake_id,
+            test_admin_user.id,
+            "Reason",
+            test_db
+        )
+    
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.detail["code"] == "ACTIVITY_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_cancel_activity_wrong_owner(test_db, test_admin_user, test_member_user):
+    """Test: 404 when user doesn't own activity."""
+    data = ActivityCreate(
+        session_id=None,
+        title="Admin's Activity",
+        description="For admin",
+        category="Testing",
+        priority="LOW"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.cancel_activity(
+            activity.id,
+            test_member_user.id,
+            "Reason",
+            test_db
+        )
+    
+    assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_cancel_activity_already_cancelled(test_db, test_admin_user):
+    """Test: 409 when trying to cancel already cancelled activity."""
+    data = ActivityCreate(
+        session_id=None,
+        title="Double Cancel",
+        description="Cancel twice",
+        category="Testing",
+        priority="LOW"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    await activity_service.cancel_activity(
+        activity.id,
+        test_admin_user.id,
+        "First cancellation",
+        test_db
+    )
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.cancel_activity(
+            activity.id,
+            test_admin_user.id,
+            "Second cancellation",
+            test_db
+        )
+    
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail["code"] == "INVALID_STATE_TRANSITION"
+
+
+@pytest.mark.asyncio
+async def test_cancel_activity_archived_error(test_db, test_admin_user):
+    """Test: 409 when trying to cancel archived activity."""
+    data = ActivityCreate(
+        session_id=None,
+        title="Already Archived",
+        description="Can't cancel",
+        category="Testing",
+        priority="LOW"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    activity.status = ActivityStatus.ARCHIVED
+    await test_db.commit()
+    await test_db.refresh(activity)
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.cancel_activity(
+            activity.id,
+            test_admin_user.id,
+            "Reason",
+            test_db
+        )
+    
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail["code"] == "INVALID_STATE_TRANSITION"
+
+
+# ============================================================================
+# ARCHIVE_ACTIVITY Tests
+# ============================================================================
+
+@pytest.mark.asyncio
+async def test_archive_activity_success(test_db, test_admin_user):
+    """Test: Activity archived successfully."""
+    data = ActivityCreate(
+        session_id=None,
+        title="To Archive",
+        description="Will archive",
+        category="Testing",
+        priority="HIGH"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    archived = await activity_service.archive_activity(activity.id, test_admin_user.id, test_db)
+    
+    assert archived.status == ActivityStatus.ARCHIVED
+    assert archived.archived_at is not None
+
+
+@pytest.mark.asyncio
+async def test_archive_activity_not_found(test_db, test_admin_user):
+    """Test: 404 for non-existent activity."""
+    fake_id = uuid4()
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.archive_activity(fake_id, test_admin_user.id, test_db)
+    
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.detail["code"] == "ACTIVITY_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_archive_activity_wrong_owner(test_db, test_admin_user, test_member_user):
+    """Test: 404 when user doesn't own activity."""
+    data = ActivityCreate(
+        session_id=None,
+        title="Admin's Activity",
+        description="For admin",
+        category="Testing",
+        priority="LOW"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.archive_activity(activity.id, test_member_user.id, test_db)
+    
+    assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_archive_activity_cancelled_error(test_db, test_admin_user):
+    """Test: 409 when trying to archive cancelled activity."""
+    data = ActivityCreate(
+        session_id=None,
+        title="Cancelled Activity",
+        description="Can't archive",
+        category="Testing",
+        priority="LOW"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    activity.status = ActivityStatus.CANCELLED
+    await test_db.commit()
+    await test_db.refresh(activity)
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.archive_activity(activity.id, test_admin_user.id, test_db)
+    
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail["code"] == "INVALID_STATE_TRANSITION"
+
+
+@pytest.mark.asyncio
+async def test_archive_activity_already_archived(test_db, test_admin_user):
+    """Test: 409 when trying to archive already archived activity."""
+    data = ActivityCreate(
+        session_id=None,
+        title="Already Archived",
+        description="Can't archive twice",
+        category="Testing",
+        priority="LOW"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    await activity_service.archive_activity(activity.id, test_admin_user.id, test_db)
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.archive_activity(activity.id, test_admin_user.id, test_db)
+    
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail["code"] == "INVALID_STATE_TRANSITION"
+
+
+# ============================================================================
+# DUPLICATE_ACTIVITY Tests
+# ============================================================================
+
+@pytest.mark.asyncio
+async def test_duplicate_activity_success(test_db, test_admin_user):
+    """Test: Activity duplicated with new ID, title marked as copy."""
+    data = ActivityCreate(
+        session_id=None,
+        title="Original Activity",
+        description="Original description",
+        category="Testing",
+        priority="HIGH"
+    )
+    original = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    duplicate = await activity_service.duplicate_activity(original.id, test_admin_user.id, test_db)
+    
+    assert duplicate.id != original.id
+    assert duplicate.title == "Original Activity (Copy)"
+    assert duplicate.description == original.description
+    assert duplicate.category == original.category
+    assert duplicate.priority == original.priority
+    assert duplicate.status == ActivityStatus.DRAFT
+    assert duplicate.created_by == test_admin_user.id
+
+
+@pytest.mark.asyncio
+async def test_duplicate_activity_preserves_session(test_db, test_admin_user, test_session):
+    """Test: Duplicate preserves session_id."""
+    data = ActivityCreate(
+        session_id=test_session.id,
+        title="Session Activity",
+        description="In session",
+        category="Event",
+        priority="MEDIUM"
+    )
+    original = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    duplicate = await activity_service.duplicate_activity(original.id, test_admin_user.id, test_db)
+    
+    assert duplicate.session_id == original.session_id
+
+
+@pytest.mark.asyncio
+async def test_duplicate_activity_not_found(test_db, test_admin_user):
+    """Test: 404 for non-existent activity."""
+    fake_id = uuid4()
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.duplicate_activity(fake_id, test_admin_user.id, test_db)
+    
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.detail["code"] == "ACTIVITY_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_duplicate_activity_wrong_owner(test_db, test_admin_user, test_member_user):
+    """Test: 404 when user doesn't own original activity."""
+    data = ActivityCreate(
+        session_id=None,
+        title="Admin's Activity",
+        description="For admin",
+        category="Testing",
+        priority="LOW"
+    )
+    original = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.duplicate_activity(original.id, test_member_user.id, test_db)
+    
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.detail["code"] == "ACTIVITY_NOT_FOUND"
+
+
+# ============================================================================
+# CHOOSE_ACTIVITY Tests (Member self-assignment)
+# ============================================================================
+
+@pytest.mark.asyncio
+async def test_choose_activity_success(test_db, test_admin_user, test_member_user, test_session):
+    """Test: Member successfully self-assigns to published activity."""
+    data = ActivityCreate(
+        session_id=test_session.id,
+        title="Available Activity",
+        description="For members",
+        category="Event",
+        priority="HIGH"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    # Publish it first
+    await activity_service.publish_activity(activity.id, test_admin_user.id, test_db)
+    
+    # Member chooses it
+    assignment = await activity_service.choose_activity(activity.id, test_member_user.id, test_db)
+    
+    assert assignment.activity_id == activity.id
+    assert assignment.user_id == test_member_user.id
+    assert assignment.assigned_by == test_member_user.id
+    assert assignment.status == AssignmentStatus.ASSIGNED
+
+
+@pytest.mark.asyncio
+async def test_choose_activity_not_found(test_db, test_member_user):
+    """Test: 404 for non-existent activity."""
+    fake_id = uuid4()
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.choose_activity(fake_id, test_member_user.id, test_db)
+    
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.detail["code"] == "ACTIVITY_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_choose_activity_not_published(test_db, test_admin_user, test_member_user, test_session):
+    """Test: 409 when activity is not PUBLISHED."""
+    data = ActivityCreate(
+        session_id=test_session.id,
+        title="Draft Activity",
+        description="Not published",
+        category="Event",
+        priority="LOW"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.choose_activity(activity.id, test_member_user.id, test_db)
+    
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail["code"] == "ACTIVITY_NOT_PUBLISHED"
+
+
+@pytest.mark.asyncio
+async def test_choose_activity_no_session(test_db, test_admin_user, test_member_user):
+    """Test: 409 when activity has no session."""
+    data = ActivityCreate(
+        session_id=None,
+        title="No Session Activity",
+        description="Not in session",
+        category="General",
+        priority="LOW"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    # Publish it
+    await activity_service.publish_activity(activity.id, test_admin_user.id, test_db)
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.choose_activity(activity.id, test_member_user.id, test_db)
+    
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail["code"] == "ACTIVITY_NOT_IN_SESSION"
+
+
+@pytest.mark.asyncio
+async def test_choose_activity_already_assigned(test_db, test_admin_user, test_member_user, test_session):
+    """Test: 409 when member already assigned to activity."""
+    from app.models.activity_assignment import ActivityAssignment
+    
+    data = ActivityCreate(
+        session_id=test_session.id,
+        title="Activity",
+        description="Already assigned",
+        category="Event",
+        priority="LOW"
+    )
+    activity = await activity_service.create_activity(data, test_admin_user.id, test_db)
+    
+    await activity_service.publish_activity(activity.id, test_admin_user.id, test_db)
+    
+    # First assignment
+    await activity_service.choose_activity(activity.id, test_member_user.id, test_db)
+    
+    # Try to assign again
+    with pytest.raises(HTTPException) as exc_info:
+        await activity_service.choose_activity(activity.id, test_member_user.id, test_db)
+    
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail["code"] == "ALREADY_ASSIGNED"

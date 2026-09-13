@@ -1,5 +1,5 @@
 """Activity History model for tracking volunteer actions and events."""
-from sqlalchemy import Column, String, DateTime, Text, Enum as SQLEnum, ForeignKey
+from sqlalchemy import Column, String, DateTime, Text, Enum as SQLEnum, ForeignKey, Integer
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.sql import func
 import uuid
@@ -40,6 +40,7 @@ class ActivityType(str, enum.Enum):
     PROFILE_UPDATED = "PROFILE_UPDATED"
     SESSION_JOINED = "SESSION_JOINED"
     SESSION_COMPLETED = "SESSION_COMPLETED"
+    PHOTO_UPLOADED = "PHOTO_UPLOADED"
 
 
 class ActivityHistory(Base):
@@ -47,6 +48,12 @@ class ActivityHistory(Base):
     Activity History records for tracking volunteer actions and events.
     
     Per API Contract: Immutable audit trail of volunteer activity.
+    
+    M21 Extensions:
+    - previous_values: Entity state before change (for audit trail)
+    - new_values: Entity state after change (for audit trail)
+    - actor_id: User who performed the action (may differ from user_id for admin actions)
+    - retention_days: Configurable retention policy (NULL = retain indefinitely)
     """
     __tablename__ = "activity_history"
 
@@ -62,6 +69,14 @@ class ActivityHistory(Base):
     description = Column(Text, nullable=False)
     
     extra_data = Column(JSONB, nullable=True)
+    
+    # M21 Audit enhancements
+    previous_values = Column(JSONB, nullable=True, comment="Entity state before change")
+    new_values = Column(JSONB, nullable=True, comment="Entity state after change")
+    actor_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True, 
+                     comment="User who performed the action (for admin actions on behalf of members)")
+    retention_days = Column(Integer, nullable=True, index=True,
+                           comment="Retention policy in days (NULL = retain indefinitely)")
     
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
 

@@ -1,6 +1,6 @@
 """Attendance service - check-in with boundary detection (NO RADIUS)."""
 
-from uuid import UUID
+from uuid import UUID, uuid4
 from typing import Optional
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,11 +21,24 @@ async def check_in(
     lat: float,
     lng: float,
     gps_accuracy: float,
-    photo_file: UploadFile,
-    db: AsyncSession
+    db: AsyncSession,
+    photo_file: Optional[UploadFile] = None,
+    photo_reference: Optional[str] = None,
 ) -> AttendanceRecord:
-    """Check-in using boundary detection (NO Haversine distance)."""
+    """
+    Check-in using boundary detection (NO Haversine distance).
+    
+    Supports both online (photo_file) and offline synchronization (photo_reference).
+    Exactly one of photo_file or photo_reference must be provided.
+    """
     from app.services import sessions_service
+    
+    # Validate photo source: exactly one must be provided
+    if photo_file is None and photo_reference is None:
+        raise HTTPException(422, detail={"code": "PHOTO_REQUIRED", "message": "Either photo_file or photo_reference must be provided"})
+    
+    if photo_file is not None and photo_reference is not None:
+        raise HTTPException(422, detail={"code": "CONFLICTING_PHOTO_SOURCES", "message": "Cannot provide both photo_file and photo_reference"})
     
     # Get session
     result = await db.execute(select(Session).where(Session.id == session_id))
@@ -79,7 +92,11 @@ async def check_in(
             flag_reason = "GPS_ACCURACY_TOO_LOW"
     else:
         # Check if late
-        now = datetime.now(timezone.utc)
+        # Handle both naive and timezone-aware datetimes (SQLite strips timezone info)
+        if session.start_time.tzinfo is None:
+            now = datetime.now()
+        else:
+            now = datetime.now(timezone.utc)
         grace_end = session.start_time + timedelta(minutes=session.grace_period_minutes)
         if now > grace_end:
             final_status = AttendanceStatus.LATE
@@ -87,8 +104,13 @@ async def check_in(
             final_status = AttendanceStatus.PRESENT
         flag_reason = None
     
-    # Save photo
-    photo_path = await save_photo(photo_file, member_id, session_id)
+    # Handle photo
+    if photo_file:
+        # Online check-in: save uploaded photo
+        photo_path = await save_photo(photo_file, member_id, session_id)
+    else:
+        # Offline check-in: validate and use pre-uploaded photo reference
+        photo_path = await validate_and_associate_photo_reference(photo_reference, member_id, db)
     
     # Create attendance record
     attendance = AttendanceRecord(
@@ -121,14 +143,43 @@ async def check_in(
     )
     
     db.add(presence_event)
+
+    # Associate photo if using offline reference
+    if photo_reference:
+        await associate_photo_with_checkin(photo_reference, attendance.id, db)
+
+    # Create audit log for check-in (before commit for atomicity)
+    from app.models.activity_history import ActivityHistory, HistoryCategory, ActivityType
+
+    audit_record = ActivityHistory(
+        user_id=member_id,
+        event_id=session_id,
+        attendance_id=attendance.id,
+        category=HistoryCategory.ATTENDANCE,
+        activity_type=ActivityType.CHECK_IN,
+        title="Check-In Recorded",
+        description=f"Checked in to session (status: {final_status.value}, {'offline sync' if photo_reference else 'online'})",
+        extra_data={
+            "status": final_status.value,
+            "inside_boundary": inside,
+            "distance_meters": distance_meters,
+            "gps_accuracy_meters": gps_accuracy,
+            "is_offline_sync": photo_reference is not None,
+            "flag_reason": flag_reason
+        }
+    )
+    db.add(audit_record)
+
+    # Commit all changes atomically
     await db.commit()
     await db.refresh(attendance)
-    
+
     return attendance
-
-
 async def save_photo(photo_file: UploadFile, member_id: UUID, session_id: UUID) -> str:
     """Save uploaded photo and return path."""
+    # Validate photo
+    await validate_photo(photo_file)
+    
     # Create media directory
     media_dir = "media"
     os.makedirs(media_dir, exist_ok=True)
@@ -144,6 +195,189 @@ async def save_photo(photo_file: UploadFile, member_id: UUID, session_id: UUID) 
         f.write(content)
     
     return filepath
+
+
+async def validate_photo(photo_file: UploadFile) -> None:
+    """Validate uploaded photo file."""
+    # Check content type
+    if photo_file.content_type not in ["image/jpeg", "image/png"]:
+        raise HTTPException(422, detail={"code": "INVALID_FILE_TYPE", "message": "Only JPEG and PNG photos are allowed"})
+    
+    # Check file size (max 5MB)
+    content = await photo_file.read()
+    await photo_file.seek(0)  # Reset for later reading
+    
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(413, detail={"code": "FILE_TOO_LARGE", "message": "Photo must be less than 5MB"})
+
+
+async def save_attendance_photo_upload(
+    photo_file: UploadFile,
+    member_id: UUID,
+    device_id: UUID,
+    db: AsyncSession
+) -> tuple[str, UUID]:
+    """
+    Save pre-uploaded attendance photo for offline synchronization.
+    
+    Returns:
+        Tuple of (photo_reference, upload_id)
+    """
+    from app.models.attendance_photo_upload import AttendancePhotoUpload
+    
+    # Validate photo
+    await validate_photo(photo_file)
+    
+    # Create storage directory
+    media_dir = "media/attendance"
+    now = datetime.now(timezone.utc)
+    date_path = now.strftime("%Y/%m/%d")
+    full_dir = os.path.join(media_dir, date_path)
+    os.makedirs(full_dir, exist_ok=True)
+    
+    # Generate unique filename
+    upload_id = UUID(str(uuid4()))
+    ext = photo_file.filename.split(".")[-1] if "." in photo_file.filename else "jpg"
+    filename = f"{upload_id}.{ext}"
+    photo_reference = os.path.join(full_dir, filename).replace("\\", "/")
+    
+    # Save file
+    with open(photo_reference, "wb") as f:
+        content = await photo_file.read()
+        f.write(content)
+    
+    # Create tracking record
+    upload_record = AttendancePhotoUpload(
+        id=upload_id,
+        member_id=member_id,
+        device_id=device_id,
+        photo_reference=photo_reference,
+        uploaded_at=now,
+        created_at=now
+    )
+    
+    db.add(upload_record)
+    await db.commit()
+    await db.refresh(upload_record)
+    
+    return photo_reference, upload_id
+
+
+async def validate_and_associate_photo_reference(
+    photo_reference: str,
+    member_id: UUID,
+    db: AsyncSession,
+) -> str:
+    """
+    Validate photo reference for offline check-in synchronization.
+    
+    Verifies:
+    - Photo upload record exists
+    - Photo belongs to authenticated member
+    - Photo file exists on disk
+    - Photo not already associated with another check-in
+    - Photo reference is within allowed directory
+    
+    Records security events for suspicious photo usage before rejecting.
+    
+    Returns:
+        Validated photo_reference path
+        
+    Raises:
+        HTTPException if validation fails
+    """
+    from app.models.attendance_photo_upload import AttendancePhotoUpload
+    from app.services.security_event_service import create_security_event
+    
+    # Security: prevent path traversal
+    normalized = os.path.normpath(photo_reference).replace("\\", "/")
+    if ".." in normalized or not normalized.startswith("media/attendance/"):
+        # Record security event for path traversal attempt
+        await create_security_event(
+            db=db,
+            user_id=member_id,
+            detection_type="PATH_TRAVERSAL_ATTEMPT",
+            description=f"Attempted to use invalid photo reference path: {photo_reference}",
+            device_information=None
+        )
+        raise HTTPException(422, detail={"code": "INVALID_PHOTO_REFERENCE", "message": "Invalid photo reference path"})
+    
+    # Find upload record
+    result = await db.execute(
+        select(AttendancePhotoUpload).where(
+            AttendancePhotoUpload.photo_reference == photo_reference
+        )
+    )
+    upload = result.scalar_one_or_none()
+    
+    if not upload:
+        # Record security event for non-existent photo reference
+        await create_security_event(
+            db=db,
+            user_id=member_id,
+            detection_type="INVALID_PHOTO_REFERENCE",
+            description=f"Attempted to use non-existent photo reference: {photo_reference}",
+            device_information=None
+        )
+        raise HTTPException(404, detail={"code": "PHOTO_NOT_FOUND", "message": "Photo reference not found"})
+    
+    # Verify ownership
+    if upload.member_id != member_id:
+        # Record security event for unauthorized photo access
+        await create_security_event(
+            db=db,
+            user_id=member_id,
+            detection_type="UNAUTHORIZED_PHOTO_ACCESS",
+            description=f"Attempted to use another member's photo reference: {photo_reference} (owner: {upload.member_id})",
+            device_information=None
+        )
+        raise HTTPException(403, detail={"code": "PHOTO_FORBIDDEN", "message": "Photo belongs to another member"})
+    
+    # Check if already associated
+    if upload.associated_checkin_id is not None:
+        raise HTTPException(409, detail={"code": "PHOTO_ALREADY_USED", "message": "Photo already associated with a check-in"})
+    
+    # Verify file exists
+    # DIAGNOSTIC LOGGING
+    cwd = os.getcwd()
+    abs_path = os.path.abspath(photo_reference)
+    exists = os.path.exists(photo_reference)
+    with open(os.path.join(cwd, "photo_diagnostic.log"), "w") as diag_log:
+        diag_log.write(f"Stored photo_reference: {photo_reference}\n")
+        diag_log.write(f"Current working directory: {cwd}\n")
+        diag_log.write(f"Resolved absolute path: {abs_path}\n")
+        diag_log.write(f"File exists at resolved path: {exists}\n")
+        if os.path.isdir("media"):
+            diag_log.write("media/ directory exists\n")
+            for root, dirs, files in os.walk("media/attendance"):
+                for f in files:
+                    diag_log.write(f"  File: {os.path.join(root, f)}\n")
+        else:
+            diag_log.write("media/ directory DOES NOT exist\n")
+    # END DIAGNOSTIC
+    if not os.path.exists(photo_reference):
+        raise HTTPException(404, detail={"code": "PHOTO_FILE_MISSING", "message": "Photo file not found on server"})
+    
+    return photo_reference
+
+
+async def associate_photo_with_checkin(
+    photo_reference: str,
+    attendance_id: UUID,
+    db: AsyncSession
+) -> None:
+    """Associate a pre-uploaded photo with a successful check-in."""
+    from app.models.attendance_photo_upload import AttendancePhotoUpload
+    
+    result = await db.execute(
+        select(AttendancePhotoUpload).where(
+            AttendancePhotoUpload.photo_reference == photo_reference
+        )
+    )
+    upload = result.scalar_one_or_none()
+    
+    if upload:
+     upload.associated_checkin_id = attendance_id
 
 
 async def get_attendance_history(member_id: UUID, db: AsyncSession):

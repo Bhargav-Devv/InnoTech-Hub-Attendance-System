@@ -1,4 +1,4 @@
-"""Sessions service - CRUD operations with boundary validation."""
+﻿"""Sessions service - CRUD operations with boundary validation and M21 audit logging."""
 
 from uuid import UUID
 from typing import List, Optional
@@ -25,7 +25,11 @@ def compute_session_status(session: Session) -> SessionStatus:
     Returns:
         Computed status (SCHEDULED, OPEN, or CLOSED)
     """
-    now = datetime.now(timezone.utc)
+    # Use naive datetime if session times are naive (SQLite test compatibility)
+    if session.start_time.tzinfo is None:
+        now = datetime.now()
+    else:
+        now = datetime.now(timezone.utc)
     
     # If manually closed, respect that
     if session.status == SessionStatus.CLOSED:
@@ -42,7 +46,7 @@ def compute_session_status(session: Session) -> SessionStatus:
 
 async def create_session(data: SessionCreate, admin_id: UUID, db: AsyncSession) -> Session:
     """
-    Create a new session with boundary validation.
+    Create a new session with boundary validation and M21 audit logging.
     
     Args:
         data: Session creation data
@@ -94,6 +98,41 @@ async def create_session(data: SessionCreate, admin_id: UUID, db: AsyncSession) 
     )
     
     db.add(session)
+    await db.flush()
+    
+    # M21: Audit session creation
+    from app.services.audit_log_service import record_event
+    from app.models.activity_history import HistoryCategory, ActivityType
+    
+    try:
+        await record_event(
+            db=db,
+            user_id=admin_id,
+            event_id=session.id,
+            category=HistoryCategory.ADMIN,
+            activity_type=ActivityType.SESSION_JOINED,  # Using closest available type
+            title="Session Created",
+            description=f"Admin created session '{session.title}'",
+            extra_data={
+                "session_id": str(session.id),
+                "title": session.title,
+                "date": session.date.isoformat(),
+                "start_time": session.start_time.isoformat(),
+                "end_time": session.end_time.isoformat(),
+                "status": session.status.value
+            },
+            new_values={
+                "title": session.title,
+                "purpose": session.purpose,
+                "status": session.status.value
+            },
+            actor_id=admin_id,
+            retention_days=730  # Longer retention for session management
+        )
+    except Exception:
+        # Don't let audit failure prevent session creation
+        pass
+    
     await db.commit()
     await db.refresh(session)
     
@@ -192,7 +231,7 @@ async def get_session(session_id: UUID, user: User, db: AsyncSession) -> Session
 
 async def close_session(session_id: UUID, admin_id: UUID, db: AsyncSession) -> Session:
     """
-    Manually close a session.
+    Manually close a session with M21 audit logging.
     
     Args:
         session_id: Session ID
@@ -219,7 +258,38 @@ async def close_session(session_id: UUID, admin_id: UUID, db: AsyncSession) -> S
             detail={"code": "ALREADY_CLOSED", "message": "Session is already closed"}
         )
     
+    # Capture previous status
+    previous_status = session.status.value
+    
     session.status = SessionStatus.CLOSED
+    await db.flush()
+    
+    # M21: Audit session closure
+    from app.services.audit_log_service import record_event
+    from app.models.activity_history import HistoryCategory, ActivityType
+    
+    try:
+        await record_event(
+            db=db,
+            user_id=admin_id,
+            event_id=session_id,
+            category=HistoryCategory.ADMIN,
+            activity_type=ActivityType.SESSION_COMPLETED,
+            title="Session Manually Closed",
+            description=f"Admin manually closed session '{session.title}'",
+            extra_data={
+                "session_id": str(session_id),
+                "title": session.title,
+                "manual_closure": True
+            },
+            previous_values={"status": previous_status},
+            new_values={"status": session.status.value},
+            actor_id=admin_id,
+            retention_days=730
+        )
+    except Exception:
+        pass
+    
     await db.commit()
     await db.refresh(session)
     
