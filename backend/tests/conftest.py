@@ -202,7 +202,7 @@ async def test_session(test_db, test_admin_user):
         title="Test Session",
         purpose="For testing",
         date=now.date(),
-        start_time=now,
+        start_time=now - timedelta(minutes=5),
         end_time=now + timedelta(hours=3),
         grace_period_minutes=10,
         boundary_type=BoundaryType.GEOJSON,

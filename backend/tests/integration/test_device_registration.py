@@ -50,7 +50,11 @@ async def member2_token(test_db):
 async def override_get_db(test_db):
     """Override get_db dependency to use test database."""
     async def _override_get_db():
-        yield test_db
+        try:
+            yield test_db
+        finally:
+            # Session cleanup is handled by the test_db fixture
+            pass
     
     app.dependency_overrides[get_db] = _override_get_db
     yield
