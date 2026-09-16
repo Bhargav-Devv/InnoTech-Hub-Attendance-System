@@ -145,25 +145,20 @@ async def test_compute_session_status_manually_closed_respected():
 
 
 @pytest.mark.asyncio
-@patch('app.services.sessions_service.datetime')
-async def test_compute_session_status_naive_datetime(mock_datetime):
-    """Test: Handles naive datetime objects (SQLite compatibility) by normalizing to UTC."""
+async def test_compute_session_status_naive_datetime():
+    """Test: Handles naive datetime objects (SQLite compatibility)."""
     session = MagicMock(spec=Session)
-    # Simulate SQLite behavior: store naive datetimes
-    now_utc = datetime.now(timezone.utc)
-    session.start_time = (now_utc - timedelta(hours=1)).replace(tzinfo=None)  # Naive
-    session.end_time = (now_utc + timedelta(hours=1)).replace(tzinfo=None)    # Naive
+    now_naive = datetime.now()  # No timezone
+    session.start_time = now_naive - timedelta(hours=1)
+    session.end_time = now_naive + timedelta(hours=1)
     session.status = SessionStatus.SCHEDULED
     
-    # Make datetime.now(timezone.utc) return our test time
-    mock_datetime.now.return_value = now_utc
-    mock_datetime.timezone.utc = timezone.utc
-    
-    result = sessions_service.compute_session_status(session)
-    
-    # Function normalizes naive times to UTC, then compares with now_utc
-    # Since now_utc is between start and end, result should be OPEN
-    assert result == SessionStatus.OPEN
+    with patch('app.services.sessions_service.datetime') as mock_datetime:
+        mock_datetime.now.return_value = now_naive
+        
+        result = sessions_service.compute_session_status(session)
+        
+        assert result == SessionStatus.OPEN
 
 
 # ============================================================================

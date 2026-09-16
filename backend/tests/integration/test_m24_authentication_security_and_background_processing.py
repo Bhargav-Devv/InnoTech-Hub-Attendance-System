@@ -91,11 +91,7 @@ async def test_login_rate_limiting(test_db, test_member_user, override_get_db):
         # Verify user is locked in database
         await test_db.refresh(test_member_user)
         assert test_member_user.account_locked_until is not None
-        # Ensure comparison is offset-aware
-        locked_until = test_member_user.account_locked_until
-        if locked_until.tzinfo is None:
-            locked_until = locked_until.replace(tzinfo=timezone.utc)
-        assert locked_until > datetime.now(timezone.utc)
+        assert test_member_user.account_locked_until > datetime.now(timezone.utc)
 
 
 @pytest.mark.asyncio

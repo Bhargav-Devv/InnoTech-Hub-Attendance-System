@@ -17,20 +17,15 @@ async def _check_account_lock(user: User) -> None:
     if user.account_locked_until:
         # Check if lock has expired
         now = datetime.now(timezone.utc)
-        # Ensure account_locked_until is offset-aware
-        locked_until = user.account_locked_until
-        if locked_until.tzinfo is None:
-            locked_until = locked_until.replace(tzinfo=timezone.utc)
-        
-        if locked_until > now:
+        if user.account_locked_until > now:
             # Account is still locked
-            remaining_minutes = int((locked_until - now).total_seconds() / 60)
+            remaining_minutes = int((user.account_locked_until - now).total_seconds() / 60)
             raise HTTPException(
                 status_code=status.HTTP_423_LOCKED,
                 detail={
                     "code": "ACCOUNT_LOCKED",
                     "message": f"Account is temporarily locked. Try again in {remaining_minutes} minutes.",
-                    "locked_until": locked_until.isoformat()
+                    "locked_until": user.account_locked_until.isoformat()
                 }
             )
 

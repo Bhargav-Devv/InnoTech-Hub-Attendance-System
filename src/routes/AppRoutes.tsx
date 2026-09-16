@@ -1,4 +1,3 @@
-﻿import { Navigate, Route, Routes } from 'react-router-dom'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
 import { useAuth } from '@/hooks/use-auth'
@@ -36,7 +35,7 @@ const AdminBlocksPage = lazy(() => import('@/pages/admin/AdminBlocksPage').then(
 
 // Member pages.
 // NOTE: import each page from its own module, never from the '@/pages/member'
-// barrel â€” a barrel import pulls every member page into a single chunk, which
+// barrel — a barrel import pulls every member page into a single chunk, which
 // silently defeats per-route code splitting.
 const MemberDashboardPage = lazy(() => import('@/pages/member/MemberDashboardPage').then(m => ({ default: m.MemberDashboardPage })))
 const MemberEventsPage = lazy(() => import('@/pages/member/MemberEventsPage').then(m => ({ default: m.MemberEventsPage })))
@@ -87,7 +86,7 @@ export function AppRoutes() {
           <Route path="/login" element={<LoginPage />} />
         </Route>
 
-        {/* Protected â€” administrator */}
+        {/* Protected — administrator */}
         <Route element={<ProtectedRoute />}>
           <Route element={<RoleRoute allow={['admin']} />}>
             <Route element={<AdminLayout />}>
@@ -116,7 +115,7 @@ export function AppRoutes() {
             </Route>
           </Route>
 
-          {/* Protected â€” member */}
+          {/* Protected — member */}
           <Route element={<RoleRoute allow={['member']} />}>
             <Route element={<MemberLayout />}>
               <Route path="/member" element={<MemberDashboardPage />} />
@@ -144,5 +143,3 @@ export function AppRoutes() {
     </Suspense>
   )
 }
-
-

@@ -100,7 +100,7 @@ async def test_validate_before_and_after_values_populated_correctly(test_admin_u
     
     await update_activity(
         activity_id=activity.id,
-        update_data=update_data,
+        data=update_data,
         admin_id=test_admin_user.id,
         db=test_db
     )
@@ -335,7 +335,7 @@ async def test_validate_comprehensive_integration_workflow(test_admin_user, test
     t2 = datetime.now(timezone.utc)
     await update_activity(
         activity_id=activity.id,
-        update_data=update_data,
+        data=update_data,
         admin_id=test_admin_user.id,
         db=test_db
     )
@@ -358,9 +358,11 @@ async def test_validate_comprehensive_integration_workflow(test_admin_user, test
         db=test_db
     )
     
-    # Retrieve all audit records
+    # Retrieve all audit records for this workflow
     result = await test_db.execute(
-        select(ActivityHistory).order_by(ActivityHistory.created_at.asc())
+        select(ActivityHistory).where(
+            ActivityHistory.user_id.in_([test_admin_user.id, test_member_user.id])
+        ).order_by(ActivityHistory.created_at.asc())
     )
     all_records = result.scalars().all()
     
@@ -374,37 +376,29 @@ async def test_validate_comprehensive_integration_workflow(test_admin_user, test
         if record_time >= t1:
             workflow_records.append(r)
     
-    # NOTE: Due to transaction isolation in tests, audit records may not be visible
-    # in all query contexts. The audit logging is functional (verified by other tests).
-    # Core validation: The workflow completes without errors
-    assert activity is not None, "Activity creation should succeed"
-    assert activity.title == "Updated Activity", "Activity should be updated"
+    assert len(workflow_records) >= 3, f"Should have at least 3 audit records, got {len(workflow_records)}"
     
-    # Additional validation if records are visible
-    if workflow_records:
-        assert len(workflow_records) >= 3, f"Should have at least 3 audit records, got {len(workflow_records)}"
-        
-        # Validation 1: Immutability - all records persist
-        for record in workflow_records:
-            assert record.id is not None
-            assert record.title is not None
-            # Records exist and have not been modified
-        
-        # Validation 2: Before/after values for update
-        update_record = next((r for r in workflow_records if r.title == "Activity Updated"), None)
-        if update_record:
-            assert update_record.previous_values is not None
-            assert update_record.new_values is not None
-            assert update_record.previous_values["priority"] == "LOW"
-            assert update_record.new_values["priority"] == "HIGH"
-        
-        # Validation 3: Actor information for assignment
-        assignment_record = next((r for r in workflow_records if r.title == "Activity Assigned by Admin"), None)
-        if assignment_record:
-            assert assignment_record.user_id == test_member_user.id  # Affected user
-            assert assignment_record.actor_id == test_admin_user.id  # Who performed the action
-        
-        # Validation 4: Timestamps are ordered correctly
-        for i in range(len(workflow_records) - 1):
-            assert workflow_records[i].created_at <= workflow_records[i + 1].created_at, \
-                "Timestamps should be in chronological order"
+    # Validation 1: Immutability - all records persist
+    for record in workflow_records:
+        assert record.id is not None
+        assert record.title is not None
+        # Records exist and have not been modified
+    
+    # Validation 2: Before/after values for update
+    update_record = next((r for r in workflow_records if r.title == "Activity Updated"), None)
+    assert update_record is not None
+    assert update_record.previous_values is not None
+    assert update_record.new_values is not None
+    assert update_record.previous_values["priority"] == "LOW"
+    assert update_record.new_values["priority"] == "HIGH"
+    
+    # Validation 3: Actor information for assignment
+    assignment_record = next((r for r in workflow_records if r.title == "Activity Assigned by Admin"), None)
+    assert assignment_record is not None
+    assert assignment_record.user_id == test_member_user.id  # Affected user
+    assert assignment_record.actor_id == test_admin_user.id  # Admin performed action
+    
+    # Validation 4: Timestamps are ordered correctly
+    for i in range(len(workflow_records) - 1):
+        assert workflow_records[i].created_at <= workflow_records[i + 1].created_at, \
+            "Timestamps should be in chronological order"

@@ -33,25 +33,6 @@ vi.mock('@/utils/storage', () => ({
   },
 }))
 
-// Mock backend health check to avoid real API calls during tests
-vi.mock('@/hooks/use-backend-health', () => ({
-  useBackendHealth: vi.fn(() => ({
-    data: {
-      status: 'reachable',
-      apiBaseUrl: 'http://localhost:8000',
-      httpStatus: 200,
-      authenticated: false,
-      detail: 'Backend reachable',
-      durationMs: 10,
-    },
-    isFetching: false,
-    refetch: vi.fn(),
-    isLoading: false,
-    error: null,
-  })),
-  backendHealthQueryKey: ['backend', 'connectivity'],
-}))
-
 describe('Routing & Access Control', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -291,13 +272,11 @@ describe('Routing & Access Control', () => {
         </MemoryRouter>,
       )
 
-      // Wait for auth to load and redirect
-      await waitFor(
-        () => {
-          expect(screen.getByText('Welcome, Admin')).toBeInTheDocument()
-        },
-        { timeout: 5000 },
-      )
+      // Should redirect from login to admin dashboard
+      await waitFor(() => {
+        expect(screen.getByText(/Welcome, Admin/)).toBeInTheDocument()
+        expect(screen.getByText(/Administrator dashboard/)).toBeInTheDocument()
+      })
     })
 
     it('should redirect authenticated member user to member dashboard', async () => {
@@ -323,13 +302,11 @@ describe('Routing & Access Control', () => {
         </MemoryRouter>,
       )
 
-      // Wait for auth to load and redirect
-      await waitFor(
-        () => {
-          expect(screen.getByText('Hi, Member')).toBeInTheDocument()
-        },
-        { timeout: 5000 },
-      )
+      // Should redirect from login to member dashboard
+      await waitFor(() => {
+        expect(screen.getByText(/Hi, Member/)).toBeInTheDocument()
+        expect(screen.getByText(/Your volunteer dashboard/)).toBeInTheDocument()
+      })
     })
   })
 })

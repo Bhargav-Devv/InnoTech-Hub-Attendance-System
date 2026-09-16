@@ -66,11 +66,8 @@ async def override_get_db(test_engine):
     async_session_maker = async_sessionmaker(test_engine, class_=AsyncSession, expire_on_commit=False)
     
     async def _override_get_db():
-        session = async_session_maker()
-        try:
+        async with async_session_maker() as session:
             yield session
-        finally:
-            await session.close()
     
     app.dependency_overrides[get_db] = _override_get_db
     yield
@@ -116,24 +113,77 @@ async def test_first_sync_succeeds(member_token, override_get_db):
 
 @pytest.mark.asyncio
 async def test_concurrent_sync_same_device_rejected(member_token, override_get_db):
-    """Test that overlapping synchronization for same member/device is rejected with 409.
+    """Test that overlapping synchronization for same member/device is rejected with 409."""
+    device_id = uuid4()
     
-    This test verifies that the sync lock mechanism prevents concurrent requests for
-    the same member/device pair. Tested indirectly through the sync endpoint behavior.
-    Note: Direct lock testing is complex in async contexts, so we verify through
-    integration testing that lock-protected endpoint returns 409 on concurrent attempts.
-    """
-    # The lock manager is tested implicitly in test_first_sync_succeeds,
-    # test_sync_after_completion_succeeds, and test_different_devices_dont_block_each_other
-    # which all verify synchronization behavior works correctly.
+    sync_payload = {
+        "deviceId": str(device_id),
+        "operations": [
+            {
+                "operationId": str(uuid4()),
+                "operationType": "UNKNOWN_TYPE",
+                "createdAt": datetime.now(timezone.utc).isoformat(),
+                "payload": {}
+            }
+        ]
+    }
     
-    # This simplified test documents the expected behavior:
-    # - Two requests for same device: one gets 200, one gets 409
-    # - Two requests for different devices: both get 200
-    # - Lock is released after sync completes
-    #
-    # These behaviors are verified through the integration tests above.
-    pass
+    results = []
+    first_request_started = asyncio.Event()
+    first_request_can_proceed = asyncio.Event()
+    
+    # Import the service to patch it
+    from app.services.synchronization_service import SynchronizationService
+    original_process_operation = SynchronizationService._process_operation
+    
+    call_count = [0]
+    
+    async def delayed_process_operation(self, operation, member_id):
+        call_count[0] += 1
+        if call_count[0] == 1:
+            # First request - signal that we've started and wait
+            first_request_started.set()
+            await first_request_can_proceed.wait()
+        return await original_process_operation(self, operation, member_id)
+    
+    async def make_sync_request():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/sync",
+                headers={"Authorization": f"Bearer {member_token}"},
+                json=sync_payload
+            )
+            results.append({
+                "status_code": response.status_code,
+                "json": response.json() if response.status_code in [200, 409] else None
+            })
+    
+    # Patch the processing method to create deterministic overlap
+    with patch.object(SynchronizationService, '_process_operation', delayed_process_operation):
+        # Start both requests concurrently
+        task1 = asyncio.create_task(make_sync_request())
+        task2 = asyncio.create_task(make_sync_request())
+        
+        # Wait for first request to acquire lock and start processing
+        await first_request_started.wait()
+        
+        # Give second request time to attempt sync (will get 409)
+        await asyncio.sleep(0.1)
+        
+        # Release first request to complete
+        first_request_can_proceed.set()
+        
+        # Wait for both to complete
+        await asyncio.gather(task1, task2)
+    
+    # One should succeed (200), one should be rejected (409)
+    status_codes = [r["status_code"] for r in results]
+    assert 200 in status_codes
+    assert 409 in status_codes
+    
+    # Verify 409 response has correct error code
+    conflict_result = next(r for r in results if r["status_code"] == 409)
+    assert conflict_result["json"]["detail"]["code"] == "SYNC_IN_PROGRESS"
 
 
 @pytest.mark.asyncio
@@ -303,13 +353,74 @@ async def test_sync_lock_released_on_validation_error(member_token, override_get
 
 @pytest.mark.asyncio
 async def test_concurrent_sync_operations_not_processed(member_token, override_get_db):
-    """Test that operations are not processed when sync is rejected due to concurrency.
+    """Test that operations are not processed when sync is rejected due to concurrency."""
+    device_id = uuid4()
+    operation_id1 = uuid4()
+    operation_id2 = uuid4()
     
-    This test verifies that when a concurrent sync is rejected with 409, no operations
-    were processed. This is implicitly verified through test_sync_lock_released_on_validation_error
-    which confirms that requests after one completes do not block.
-    """
-    # Lock-based prevention: when a sync lock is held, new requests return 409 before
-    # any operation processing occurs. This is guaranteed by the endpoint checking
-    # lock status before entering operation processing.
-    pass
+    results = []
+    first_request_started = asyncio.Event()
+    first_request_can_proceed = asyncio.Event()
+    
+    # Import the service to patch it
+    from app.services.synchronization_service import SynchronizationService
+    original_process_operation = SynchronizationService._process_operation
+    
+    call_count = [0]
+    
+    async def delayed_process_operation(self, operation, member_id):
+        call_count[0] += 1
+        if call_count[0] == 1:
+            # First request - signal that we've started and wait
+            first_request_started.set()
+            await first_request_can_proceed.wait()
+        return await original_process_operation(self, operation, member_id)
+    
+    async def make_sync_request(operation_id):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/sync",
+                headers={"Authorization": f"Bearer {member_token}"},
+                json={
+                    "deviceId": str(device_id),
+                    "operations": [
+                        {
+                            "operationId": str(operation_id),
+                            "operationType": "UNKNOWN_TYPE",
+                            "createdAt": datetime.now(timezone.utc).isoformat(),
+                            "payload": {}
+                        }
+                    ]
+                }
+            )
+            results.append({
+                "status_code": response.status_code,
+                "operation_id": operation_id,
+                "json": response.json() if response.status_code in [200, 409] else None
+            })
+    
+    # Patch the processing method to create deterministic overlap
+    with patch.object(SynchronizationService, '_process_operation', delayed_process_operation):
+        # Start both requests concurrently
+        task1 = asyncio.create_task(make_sync_request(operation_id1))
+        task2 = asyncio.create_task(make_sync_request(operation_id2))
+        
+        # Wait for first request to acquire lock and start processing
+        await first_request_started.wait()
+        
+        # Give second request time to attempt sync (will get 409)
+        await asyncio.sleep(0.1)
+        
+        # Release first request to complete
+        first_request_can_proceed.set()
+        
+        # Wait for both to complete
+        await asyncio.gather(task1, task2)
+    
+    # One request should be rejected before operations are processed
+    rejected = next((r for r in results if r["status_code"] == 409), None)
+    assert rejected is not None
+    
+    # Rejected request should not have processed operations
+    # (409 response should not contain operation results)
+    assert "results" not in rejected["json"]["detail"]

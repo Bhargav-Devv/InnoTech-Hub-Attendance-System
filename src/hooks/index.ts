@@ -167,30 +167,3 @@ export {
   useBlockDetail,
   useRemoveBlock,
 } from './use-blocks'
-
-// ========================================================================
-// AUDIT LOGS HOOKS (Phase 4, Milestone 20)
-// ========================================================================
-
-export { useAuditLogs } from './use-audit-logs'
-export type { AuditLogsFilters } from '@/types/audit'
-
-// ========================================================================
-// SECURITY EVENTS HOOKS (Phase 4, Milestone 20)
-// ========================================================================
-
-export { useSecurityEvents, useSecurityEventDetail, useResolveSecurityEvent } from './use-security-events'
-export type { SecurityEventsFilters } from '@/types/security'
-
-// ========================================================================
-// BACKUP MANAGEMENT HOOKS (Phase 4, Milestone 21)
-// ========================================================================
-
-export {
-  useBackups,
-  useBackupDetail,
-  useCreateBackup,
-  useVerifyBackup,
-  useRestoreBackup,
-} from './use-backups'
-export type { BackupFilters } from '@/types/backup'

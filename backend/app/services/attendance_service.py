@@ -338,6 +338,23 @@ async def validate_and_associate_photo_reference(
         raise HTTPException(409, detail={"code": "PHOTO_ALREADY_USED", "message": "Photo already associated with a check-in"})
     
     # Verify file exists
+    # DIAGNOSTIC LOGGING
+    cwd = os.getcwd()
+    abs_path = os.path.abspath(photo_reference)
+    exists = os.path.exists(photo_reference)
+    with open(os.path.join(cwd, "photo_diagnostic.log"), "w") as diag_log:
+        diag_log.write(f"Stored photo_reference: {photo_reference}\n")
+        diag_log.write(f"Current working directory: {cwd}\n")
+        diag_log.write(f"Resolved absolute path: {abs_path}\n")
+        diag_log.write(f"File exists at resolved path: {exists}\n")
+        if os.path.isdir("media"):
+            diag_log.write("media/ directory exists\n")
+            for root, dirs, files in os.walk("media/attendance"):
+                for f in files:
+                    diag_log.write(f"  File: {os.path.join(root, f)}\n")
+        else:
+            diag_log.write("media/ directory DOES NOT exist\n")
+    # END DIAGNOSTIC
     if not os.path.exists(photo_reference):
         raise HTTPException(404, detail={"code": "PHOTO_FILE_MISSING", "message": "Photo file not found on server"})
     

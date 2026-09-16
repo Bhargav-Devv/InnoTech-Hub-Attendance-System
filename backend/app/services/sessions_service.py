@@ -25,15 +25,11 @@ def compute_session_status(session: Session) -> SessionStatus:
     Returns:
         Computed status (SCHEDULED, OPEN, or CLOSED)
     """
-    # Normalize session times (SQLite strips timezone info on retrieval)
-    # Must be done BEFORE timezone check for comparison consistency
-    if session.start_time and session.start_time.tzinfo is None:
-        session.start_time = session.start_time.replace(tzinfo=timezone.utc)
-    if session.end_time and session.end_time.tzinfo is None:
-        session.end_time = session.end_time.replace(tzinfo=timezone.utc)
-    
-    # Now compare using timezone-aware datetime
-    now = datetime.now(timezone.utc)
+    # Use naive datetime if session times are naive (SQLite test compatibility)
+    if session.start_time.tzinfo is None:
+        now = datetime.now()
+    else:
+        now = datetime.now(timezone.utc)
     
     # If manually closed, respect that
     if session.status == SessionStatus.CLOSED:

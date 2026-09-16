@@ -74,7 +74,7 @@ async def test_activity_update_creates_audit_record(test_admin_user, test_db):
     
     await update_activity(
         activity_id=activity.id,
-        update_data=update_data,
+        data=update_data,
         admin_id=test_admin_user.id,
         db=test_db
     )
