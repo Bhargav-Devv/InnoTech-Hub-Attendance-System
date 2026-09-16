@@ -29,8 +29,7 @@ async def member_token(test_member_user):
 @pytest.fixture
 async def test_session_open(test_db, test_admin_user):
     """Create an open test session."""
-    # SQLite strips timezone info, so use naive datetime
-    now = datetime.now()
+    now = datetime.now(timezone.utc)
     session = Session(
         id=uuid4(),
         title="Open Test Session",

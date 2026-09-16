@@ -99,7 +99,11 @@ async def get_current_user(
     # M24: Check if JWT has been revoked
     if user.jwt_revoked_at and token_iat:
         token_issued_time = datetime.fromtimestamp(token_iat, tz=timezone.utc)
-        if token_issued_time < user.jwt_revoked_at:
+        # Ensure jwt_revoked_at is offset-aware
+        revoked_at = user.jwt_revoked_at
+        if revoked_at.tzinfo is None:
+            revoked_at = revoked_at.replace(tzinfo=timezone.utc)
+        if token_issued_time < revoked_at:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail={
@@ -111,8 +115,12 @@ async def get_current_user(
     # M24: Check if account is locked
     if user.account_locked_until:
         now = datetime.now(timezone.utc)
-        if user.account_locked_until > now:
-            remaining_minutes = int((user.account_locked_until - now).total_seconds() / 60)
+        # Ensure account_locked_until is offset-aware
+        locked_until = user.account_locked_until
+        if locked_until.tzinfo is None:
+            locked_until = locked_until.replace(tzinfo=timezone.utc)
+        if locked_until > now:
+            remaining_minutes = int((locked_until - now).total_seconds() / 60)
             raise HTTPException(
                 status_code=status.HTTP_423_LOCKED,
                 detail={

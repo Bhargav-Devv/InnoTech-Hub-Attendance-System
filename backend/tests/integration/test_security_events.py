@@ -76,11 +76,10 @@ async def override_get_db(test_db):
 @pytest.fixture(autouse=True)
 async def open_test_session(test_db, test_session):
     """Ensure security-event CHECK_IN tests use an open session."""
-    from datetime import datetime, timedelta
+    from datetime import datetime, timedelta, timezone
     
     # Force session to be clearly within valid time window
-    # Use naive datetime because SQLite strips timezone info
-    now = datetime.now()
+    now = datetime.now(timezone.utc)
     test_session.start_time = now - timedelta(hours=1)  # Started 1 hour ago
     test_session.end_time = now + timedelta(hours=5)     # Ends in 5 hours
     test_session.status = SessionStatus.OPEN

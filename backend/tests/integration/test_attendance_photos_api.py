@@ -86,9 +86,11 @@ async def test_session_open(test_db, test_admin_user):
         status=SessionStatus.OPEN,
         created_by=test_admin_user.id
     )
+    print(f"DEBUG FIXTURE: Created session with start_time={session.start_time} (tzinfo={session.start_time.tzinfo}), end_time={session.end_time} (tzinfo={session.end_time.tzinfo})")
     test_db.add(session)
     await test_db.commit()
     await test_db.refresh(session)
+    print(f"DEBUG FIXTURE: After DB refresh: start_time={session.start_time} (tzinfo={session.start_time.tzinfo}), end_time={session.end_time} (tzinfo={session.end_time.tzinfo})")
     return session
 
 
