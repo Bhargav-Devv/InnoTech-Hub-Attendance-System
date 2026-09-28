@@ -171,6 +171,8 @@ const evidencePhotoItemSchema = z
   .object({
     id: z.string(),
     url: z.string(),
+    file_size_bytes: z.number(),
+    mime_type: z.string(),
     captured_at: z.string(),
   })
   .passthrough()
@@ -179,6 +181,8 @@ const evidenceVideoItemSchema = z
   .object({
     id: z.string(),
     url: z.string(),
+    file_size_bytes: z.number(),
+    mime_type: z.string(),
     duration_seconds: z.number().optional(),
     captured_at: z.string(),
   })

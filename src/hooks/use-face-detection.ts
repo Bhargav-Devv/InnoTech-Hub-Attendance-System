@@ -33,11 +33,37 @@ interface UseFaceDetectionOptions {
   enabled: boolean
 }
 
+// Singleton instance to avoid re-initializing for each video element
+let visionInstancePromise: Promise<any> | null = null
+let visionInstance: any = null
+
+async function getVisionInstance() {
+  if (visionInstance) {
+    return visionInstance
+  }
+  
+  if (visionInstancePromise) {
+    return visionInstancePromise
+  }
+
+  visionInstancePromise = FilesetResolver.forVisionTasks('/wasm')
+    .then((vision) => {
+      visionInstance = vision
+      return vision
+    })
+    .catch((error) => {
+      visionInstancePromise = null
+      throw error
+    })
+
+  return visionInstancePromise
+}
+
 export function useFaceDetection({ videoElement, enabled }: UseFaceDetectionOptions) {
   const [result, setResult] = useState<FaceDetectionResult>({
     faceCount: 0,
     isValid: false,
-    message: 'Preparing face detection...',
+    message: 'Initializing face detection...',
     quality: 'unknown',
   })
   const [isLoading, setIsLoading] = useState(true)
@@ -46,6 +72,7 @@ export function useFaceDetection({ videoElement, enabled }: UseFaceDetectionOpti
   const faceLandmarkerRef = useRef<FaceLandmarker | null>(null)
   const animationFrameRef = useRef<number | null>(null)
   const lastDetectionTimeRef = useRef<number>(0)
+  const initAttemptRef = useRef(0)
 
   // Initialize face detection
   useEffect(() => {
@@ -55,32 +82,28 @@ export function useFaceDetection({ videoElement, enabled }: UseFaceDetectionOpti
     }
 
     let mounted = true
+    initAttemptRef.current++
 
     const initFaceLandmarker = async () => {
       try {
         setIsLoading(true)
         setError(null)
 
-        // Wait for video to be ready
-        if (videoElement.readyState < 2) {
-          await new Promise<void>((resolve) => {
-            const handler = () => {
-              videoElement.removeEventListener('loadeddata', handler)
-              resolve()
-            }
-            videoElement.addEventListener('loadeddata', handler)
-            // Timeout after 5 seconds
-            setTimeout(() => {
-              videoElement.removeEventListener('loadeddata', handler)
-              resolve()
-            }, 5000)
-          })
+        // Wait for video to be ready (max 10 seconds with periodic checks)
+        let videoReady = videoElement.readyState >= 2
+        let waitAttempts = 0
+        const maxWaitAttempts = 20 // 2 seconds total (100ms per attempt)
+
+        while (!videoReady && waitAttempts < maxWaitAttempts && mounted) {
+          await new Promise((resolve) => setTimeout(resolve, 100))
+          videoReady = videoElement.readyState >= 2
+          waitAttempts++
         }
 
         if (!mounted) return
 
-        // Initialize FilesetResolver with local WASM files
-        const vision = await FilesetResolver.forVisionTasks('/wasm')
+        // Get the vision instance (cached)
+        const vision = await getVisionInstance()
 
         if (!mounted) return
 
@@ -142,6 +165,7 @@ export function useFaceDetection({ videoElement, enabled }: UseFaceDetectionOpti
       } catch (err) {
         if (mounted) {
           const errorMsg = err instanceof Error ? err.message : 'Failed to initialize face detection'
+          console.error('[Face Detection] Initialization error:', errorMsg)
           setError(errorMsg)
           setIsLoading(false)
           // DO NOT allow fallback capture - fail closed

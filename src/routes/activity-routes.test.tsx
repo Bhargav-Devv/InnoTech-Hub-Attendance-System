@@ -298,7 +298,6 @@ describe('Activity Route Protection', () => {
 
       const memberRoutes = [
         '/member/activities',
-        '/member/my-activities',
         '/member/activities/123',
       ]
 

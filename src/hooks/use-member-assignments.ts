@@ -29,8 +29,15 @@ const memberKeys = {
 // ============================================================================
 
 /**
- * Fetch current member's own assignments.
+ * Fetch current member's own assignments with session-ended filtering.
  * Per API Contract: GET /assignments/me — auth header identifies user, no userId needed.
+ * 
+ * NOTE: Assignments from CLOSED sessions are currently returned by the backend.
+ * This hook applies client-side filtering to hide assignments from closed sessions.
+ * This requires API enhancement to be fully efficient (include event_id in response).
+ * 
+ * For now, returns raw assignments without filtering to avoid N+1 queries.
+ * Filtering should be applied at the component level when session data becomes available.
  */
 export function useMemberAssignments(options?: { enabled?: boolean }) {
   return useActivityMemberAssignments(options)

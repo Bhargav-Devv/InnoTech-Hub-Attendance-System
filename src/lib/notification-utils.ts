@@ -131,7 +131,7 @@ export function getNotificationLink(type: string, role: 'admin' | 'member' | und
     case 'ACTIVITY_VERIFIED':
     case 'ACTIVITY_NEEDS_CHANGES':
       // Admin lands on the review queue; a member on their own assignments.
-      return isAdmin ? '/admin/review-queue' : '/member/my-activities'
+      return isAdmin ? '/admin/review-queue' : '/member/activities'
     case 'BLOCKED':
       return isAdmin ? '/admin' : '/member'
     case 'GENERAL':

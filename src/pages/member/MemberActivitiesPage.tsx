@@ -42,8 +42,6 @@ export function MemberActivitiesPage() {
   }, [activities, selectedStatus])
 
   const handleActivityClick = (assignmentId: string) => {
-    // ISSUE #1 FIX: Navigate using assignment_id (not activity_id)
-    // The detail page expects assignmentId as the route parameter
     navigate(`/member/activities/${assignmentId}`)
   }
 

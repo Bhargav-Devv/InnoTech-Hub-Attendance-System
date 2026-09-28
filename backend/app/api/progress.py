@@ -305,16 +305,21 @@ async def get_evidence(
     
     for progress in assignment.progress_updates:
         for evidence in sorted(progress.evidence_items, key=lambda e: e.created_at):
+            # Determine MIME type based on evidence type
+            mime_type = "image/jpeg" if str(evidence.evidence_type) == "PHOTO" else "video/mp4"
+            
             evidence_item = {
                 "id": str(evidence.id),
                 "url": evidence.file_path,
+                "file_size_bytes": evidence.file_size_bytes,
+                "mime_type": mime_type,
                 "captured_at": evidence.created_at.isoformat()
             }
             
             if str(evidence.evidence_type) == "PHOTO":
                 photos.append(evidence_item)
             elif str(evidence.evidence_type) == "VIDEO":
-                evidence_item["duration_seconds"] = None  # Duration not stored in current schema
+                evidence_item["duration_seconds"] = evidence.duration_seconds
                 videos.append(evidence_item)
     
     return {

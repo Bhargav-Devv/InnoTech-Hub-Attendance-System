@@ -1,5 +1,4 @@
 ﻿import { Navigate, Route, Routes } from 'react-router-dom'
-import { Navigate, Route, Routes } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
 import { useAuth } from '@/hooks/use-auth'
 import { ProtectedRoute } from './ProtectedRoute'
@@ -45,8 +44,6 @@ const MemberAttendanceHistoryPage = lazy(() => import('@/pages/member/MemberAtte
 const MemberActivityPage = lazy(() => import('@/pages/member/MemberActivityPage').then(m => ({ default: m.MemberActivityPage })))
 const MemberActivityDetailPage = lazy(() => import('@/pages/member/MemberActivityDetailPage').then(m => ({ default: m.MemberActivityDetailPage })))
 const MemberActivityDashboardPage = lazy(() => import('@/pages/member/MemberActivityDashboardPage').then(m => ({ default: m.MemberActivityDashboardPage })))
-const MemberAssignmentDetailPage = lazy(() => import('@/pages/member/MemberAssignmentDetailPage').then(m => ({ default: m.MemberAssignmentDetailPage })))
-const MemberActivitiesPage = lazy(() => import('@/pages/member/MemberActivitiesPage').then(m => ({ default: m.MemberActivitiesPage })))
 const MemberActivityHistoryPage = lazy(() => import('@/pages/member/MemberActivityHistoryPage').then(m => ({ default: m.MemberActivityHistoryPage })))
 const MemberEmergencyRequestPage = lazy(() => import('@/pages/member/MemberEmergencyRequestPage').then(m => ({ default: m.MemberEmergencyRequestPage })))
 const EvidenceCapture = lazy(() => import('@/pages/member/evidence/EvidenceCapture').then(m => ({ default: m.EvidenceCapture })))
@@ -125,13 +122,11 @@ export function AppRoutes() {
               <Route path="/member/attendance" element={<MemberAttendanceHistoryPage />} />
               <Route path="/member/emergency-request" element={<MemberEmergencyRequestPage />} />
               <Route path="/member/activities" element={<MemberActivityPage />} />
-              <Route path="/member/my-activities" element={<MemberActivitiesPage />} />
               <Route path="/member/activities/:id" element={<MemberActivityDetailPage />} />
-              <Route path="/member/assignments/:assignmentId/evidence" element={<EvidenceCapture />} />
+              <Route path="/member/activities/:assignmentId/evidence" element={<EvidenceCapture />} />
               <Route path="/member/activities/:assignmentId/submit" element={<MemberActivitySubmitPage />} />
               <Route path="/member/history" element={<MemberActivityHistoryPage />} />
               <Route path="/member/dashboard" element={<MemberActivityDashboardPage />} />
-              <Route path="/member/assignments/:assignmentId" element={<MemberAssignmentDetailPage />} />
               <Route path="/member/notifications" element={<NotificationsPage />} />
             </Route>
           </Route>

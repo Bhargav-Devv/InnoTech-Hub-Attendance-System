@@ -1,24 +1,27 @@
 /**
- * Offline Database — Milestone 15 Phase 5 + Issue #2 & #8 Fixes
+ * Offline Database — Milestone 15 Phase 5 + Issue #2 & #8 Fixes + Phase 4 Operations
  *
- * IndexedDB utilities for storing pending evidence and updates locally.
+ * IndexedDB utilities for storing pending evidence and offline operations locally.
  * Handles:
  * - Pending evidence file storage (including Blob data)
- * - Pending progress update storage
+ * - Pending operations (CHECK_IN, ACTIVITY_PROGRESS) for offline synchronization
  * - Query and retrieval
  * - Data clearing after sync
  *
  * Issue #2 Fix: Now stores actual Blob data, not just metadata.
  * Issue #8 Fix: Proper transaction and connection handling to prevent leaks and errors.
+ * Phase 4: Offline operations queueing per POST /sync contract.
  */
 
 import type { Evidence, PendingEvidenceRecord } from '@/types/evidence'
+import type { QueuedOperation } from '@/types/sync'
 import { logger } from '@/lib/logger'
 
 const DB_NAME = 'ith-volunteering-offline'
-const DB_VERSION = 2 // v2: evidence keyed by assignment_id instead of activity_id
+const DB_VERSION = 3 // v3: added PENDING_OPERATIONS_STORE for Phase 4
 const PENDING_EVIDENCE_STORE = 'pending_evidence'
 const PENDING_UPDATES_STORE = 'pending_updates'
+const PENDING_OPERATIONS_STORE = 'pending_operations' // Phase 4: offline sync queue
 
 // Issue #8 Fix: Reuse single connection instance
 let dbInstance: IDBDatabase | null = null
@@ -89,6 +92,11 @@ async function initializeDB(): Promise<IDBDatabase> {
         }
       }
 
+      // v2→v3: add pending operations store for Phase 4 offline sync
+      if (oldVersion < 3) {
+        // No migration needed for existing stores
+      }
+
       // Create pending evidence store (assignment-scoped)
       if (!db.objectStoreNames.contains(PENDING_EVIDENCE_STORE)) {
         const store = db.createObjectStore(PENDING_EVIDENCE_STORE, { keyPath: 'local_id' })
@@ -100,6 +108,14 @@ async function initializeDB(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(PENDING_UPDATES_STORE)) {
         const store = db.createObjectStore(PENDING_UPDATES_STORE, { keyPath: 'local_id' })
         store.createIndex('assignment_id', 'assignment_id', { unique: false })
+        store.createIndex('status', 'status', { unique: false })
+      }
+
+      // Create pending operations store (Phase 4: offline sync queue)
+      if (!db.objectStoreNames.contains(PENDING_OPERATIONS_STORE)) {
+        const store = db.createObjectStore(PENDING_OPERATIONS_STORE, { keyPath: 'operationId' })
+        store.createIndex('operationType', 'operationType', { unique: false })
+        store.createIndex('createdAt', 'createdAt', { unique: false })
         store.createIndex('status', 'status', { unique: false })
       }
     }
@@ -407,3 +423,182 @@ export async function clearAllPendingEvidence(): Promise<void> {
   }
 }
 
+// ========================================================================
+// OFFLINE OPERATIONS QUEUEING — Phase 4
+// ========================================================================
+
+/**
+ * Queue an offline operation for later synchronization.
+ * Stores the operation in IndexedDB with 'pending' status.
+ *
+ * @param operation - The operation to queue (without status)
+ * @returns The operation with status set to 'pending'
+ */
+export async function queueOperation(
+  operation: Omit<QueuedOperation, 'attempt' | 'lastAttemptAt' | 'error'>,
+): Promise<QueuedOperation> {
+  try {
+    const queued: QueuedOperation = {
+      ...operation,
+      attempt: 0,
+    }
+
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_OPERATIONS_STORE], 'readwrite')
+    const store = tx.objectStore(PENDING_OPERATIONS_STORE)
+
+    store.put(queued)
+
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(new Error('Transaction aborted'))
+    })
+
+    return queued
+  } catch (err) {
+    logger.error('Failed to queue operation:', err)
+    throw err
+  }
+}
+
+/**
+ * Get all pending operations from the queue.
+ * Returns operations in chronological order.
+ */
+export async function getPendingOperations(): Promise<QueuedOperation[]> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_OPERATIONS_STORE], 'readonly')
+    const store = tx.objectStore(PENDING_OPERATIONS_STORE)
+    const index = store.index('createdAt')
+
+    return new Promise<QueuedOperation[]>((resolve, reject) => {
+      const request = index.getAll()
+      request.onsuccess = () => {
+        const all = request.result as QueuedOperation[]
+        resolve(all)
+      }
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    logger.error('Failed to retrieve pending operations:', err)
+    return []
+  }
+}
+
+/**
+ * Mark an operation as synchronized (successfully sent to backend).
+ * Removes it from the queue after confirmation.
+ */
+export async function markOperationSynchronized(operationId: string): Promise<void> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_OPERATIONS_STORE], 'readwrite')
+    const store = tx.objectStore(PENDING_OPERATIONS_STORE)
+
+    store.delete(operationId)
+
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(new Error('Transaction aborted'))
+    })
+  } catch (err) {
+    logger.error('Failed to mark operation as synchronized:', err)
+    throw err
+  }
+}
+
+/**
+ * Mark an operation as failed and update retry metadata.
+ * Keeps the operation in the queue for later retry.
+ */
+export async function markOperationFailed(
+  operationId: string,
+  error: string,
+): Promise<void> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_OPERATIONS_STORE], 'readwrite')
+    const store = tx.objectStore(PENDING_OPERATIONS_STORE)
+
+    // Get existing operation
+    const getReq = store.get(operationId)
+
+    await new Promise<void>((resolve, reject) => {
+      getReq.onsuccess = () => {
+        const op = getReq.result as QueuedOperation | undefined
+        if (!op) {
+          reject(new Error(`Operation ${operationId} not found`))
+          return
+        }
+
+        // Update with retry metadata
+        const updated: QueuedOperation = {
+          ...op,
+          attempt: (op.attempt || 0) + 1,
+          lastAttemptAt: new Date().toISOString(),
+          error,
+        }
+
+        const putReq = store.put(updated)
+        putReq.onsuccess = () => resolve()
+        putReq.onerror = () => reject(putReq.error)
+      }
+      getReq.onerror = () => reject(getReq.error)
+    })
+  } catch (err) {
+    logger.error('Failed to mark operation as failed:', err)
+    throw err
+  }
+}
+
+/**
+ * Get a specific operation from the queue.
+ */
+export async function getOperation(operationId: string): Promise<QueuedOperation | null> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_OPERATIONS_STORE], 'readonly')
+    const store = tx.objectStore(PENDING_OPERATIONS_STORE)
+
+    return new Promise<QueuedOperation | null>((resolve, reject) => {
+      const request = store.get(operationId)
+      request.onsuccess = () => resolve(request.result as QueuedOperation | null)
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    logger.error('Failed to retrieve operation:', err)
+    return null
+  }
+}
+
+/**
+ * Check if an operation exists (for duplicate detection).
+ * Used to prevent queueing the same operation twice.
+ */
+export async function operationExists(operationId: string): Promise<boolean> {
+  const op = await getOperation(operationId)
+  return op !== null
+}
+
+/**
+ * Clear all pending operations (for testing or manual reset).
+ */
+export async function clearAllPendingOperations(): Promise<void> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([PENDING_OPERATIONS_STORE], 'readwrite')
+    const store = tx.objectStore(PENDING_OPERATIONS_STORE)
+
+    return new Promise<void>((resolve, reject) => {
+      const request = store.clear()
+      request.onsuccess = () => resolve()
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    logger.error('Failed to clear all pending operations:', err)
+    throw err
+  }
+}

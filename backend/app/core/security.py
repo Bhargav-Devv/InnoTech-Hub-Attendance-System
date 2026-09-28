@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.database import get_db
 
-# Password hashing (using argon2 for better security and Python 3.13 compatibility)
+# Password hashing context: use argon2 for new passwords
 pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
 
 # JWT Bearer token scheme
@@ -23,8 +23,28 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a password against its hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+    """
+    Verify a password against its hash.
+    Supports both argon2 and bcrypt hashes for backward compatibility with existing database.
+    """
+    # Try argon2 first (new passwords)
+    if hashed_password.startswith('$argon2'):
+        try:
+            return pwd_context.verify(plain_password, hashed_password)
+        except Exception:
+            return False
+    
+    # Fall back to bcrypt for existing hashes in database
+    if hashed_password.startswith('$2'):
+        try:
+            import bcrypt as bcrypt_lib
+            # bcrypt.checkpw expects bytes
+            return bcrypt_lib.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
+        except Exception:
+            return False
+    
+    # Unknown hash format
+    return False
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:

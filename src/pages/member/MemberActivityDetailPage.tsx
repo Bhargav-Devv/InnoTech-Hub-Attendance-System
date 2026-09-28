@@ -529,7 +529,7 @@ export function MemberActivityDetailPage() {
               there is something to report (offline, pending, syncing, lost). */}
           <EvidenceSyncStatus
             assignmentId={memberAssignment.id}
-            onRecapture={() => navigate(`/member/assignments/${memberAssignment.id}/evidence`)}
+            onRecapture={() => navigate(`/member/activities/${memberAssignment.id}/evidence`)}
             className="mt-6"
           />
 
@@ -551,7 +551,7 @@ export function MemberActivityDetailPage() {
                 {(memberAssignment.status === 'IN_PROGRESS' ||
                   memberAssignment.status === 'NEEDS_CHANGES') && (
                   <Button
-                    onClick={() => navigate(`/member/assignments/${memberAssignment.id}/evidence`)}
+                    onClick={() => navigate(`/member/activities/${memberAssignment.id}/evidence`)}
                     size="sm"
                     className="bg-blue-600 hover:bg-blue-700"
                   >

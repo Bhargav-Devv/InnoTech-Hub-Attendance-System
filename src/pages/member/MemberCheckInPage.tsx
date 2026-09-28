@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { AlertCircle, CheckCircle, XCircle } from 'lucide-react'
+import { AlertCircle, CheckCircle, XCircle, WifiOff } from 'lucide-react'
 import { useEvent } from '@/hooks/use-events'
 import { attendanceService } from '@/services/attendance-service'
+import { syncService } from '@/services/sync-service'
 import { LocationCapture } from '@/components/attendance/LocationCapture'
 import { CameraCapture } from '@/components/attendance/CameraCapture'
 import { CheckInPreparation } from '@/components/attendance/CheckInPreparation'
@@ -25,16 +26,21 @@ import {
 import { extractCorners } from '@/lib/event-detail-utils'
 import { isPointInPolygon } from '@/lib/geo-utils'
 import { getCheckInErrorMessage } from '@/lib/error-messages'
+import { useOfflineState } from '@/lib/connectivity'
+import { queueOperation } from '@/lib/db/offline-db'
+import { generateUUID } from '@/lib/uuid-utils'
 import { useMutation } from '@tanstack/react-query'
+import { logger } from '@/lib/logger'
 import type { ApiError } from '@/types/api'
 import type { AttendanceStatus, CheckInResponse, AttendanceRecord } from '@/types/attendance'
+import type { CheckInPayload } from '@/types/sync'
 
 /**
  * `prepare` comes first deliberately: the capture components request GPS as
  * soon as they mount, so the consent/privacy screen has to gate them rather
  * than follow them.
  */
-type CheckInStep = 'prepare' | 'location' | 'camera' | 'review' | 'success' | 'error'
+type CheckInStep = 'prepare' | 'location' | 'camera' | 'review' | 'success' | 'error' | 'pending_sync'
 
 const CAPTURE_STEPS = ['prepare', 'location', 'camera', 'review'] as const
 
@@ -43,15 +49,17 @@ const CAPTURE_STEPS = ['prepare', 'location', 'camera', 'review'] as const
  * Per API_contract.md — Attendance / Check-in:
  * 1. Fetch session from GET /sessions/{id}
  * 2. Capture GPS + live photo only
- * 3. POST /attendance/check-in multipart: session_id, coords, photo file
+ * 3. ONLINE: POST /attendance/check-in multipart
+ * 4. OFFLINE: Pre-upload photo, queue CHECK_IN operation for sync, show pending state
  */
 export function MemberCheckInPage() {
   const { eventId } = useParams<{ eventId: string }>()
   const navigate = useNavigate()
+  const isOffline = useOfflineState()
 
   const sessionQuery = useEvent(eventId ?? null)
-  
-  // Inline mutation to avoid import issues
+
+  // Phase 4: Separate mutations for online check-in and offline operations
   const checkInMutation = useMutation<
     CheckInResponse,
     ApiError,
@@ -59,6 +67,16 @@ export function MemberCheckInPage() {
   >({
     mutationFn: ({ sessionId, latitude, longitude, accuracy, photoFile }) =>
       attendanceService.checkIn(sessionId, latitude, longitude, accuracy, photoFile),
+  })
+
+  // Phase 4: Photo pre-upload for offline check-in
+  const photoUploadMutation = useMutation<
+    { photo_reference: string; upload_id: string; uploaded_at: string },
+    ApiError,
+    { photoFile: File; deviceId: string }
+  >({
+    mutationFn: ({ photoFile, deviceId }) =>
+      attendanceService.uploadPhotoForOfflineCheckIn(photoFile, deviceId),
   })
 
   const [step, setStep] = useState<CheckInStep>('prepare')
@@ -70,35 +88,82 @@ export function MemberCheckInPage() {
   const [checkInResult, setCheckInResult] = useState<{ status: AttendanceStatus; message: string } | null>(null)
   const [attendanceRecord, setAttendanceRecord] = useState<AttendanceRecord | null>(null)
   const [showEmergencyLeave, setShowEmergencyLeave] = useState(false)
+  const [offlineOperationId, setOfflineOperationId] = useState<string | null>(null)
 
   async function handleCheckIn() {
     if (!eventId || latitude === null || longitude === null || !photoBlob) return
 
     try {
       const photoFile = new File([photoBlob], `check-in-${Date.now()}.jpg`, { type: 'image/jpeg' })
-      const result = await checkInMutation.mutateAsync({
-        sessionId: eventId,
-        latitude,
-        longitude,
-        accuracy: accuracy ?? 0,
-        photoFile,
-      })
 
-      setCheckInResult({
-        status: result.final_status,
-        message: getCheckInStatusMessage(result.final_status),
-      })
-      // Store the created attendance record for the early check-out form.
-      setAttendanceRecord(result)
-      setStep('success')
-      
-      // ISSUE #2 FIX: Store attendance_id in localStorage for emergency leave requests
-      try {
-        const attendanceMap = JSON.parse(localStorage.getItem('attendance_ids') || '{}')
-        attendanceMap[result.session_id] = result.id
-        localStorage.setItem('attendance_ids', JSON.stringify(attendanceMap))
-      } catch (error) {
-        void error
+      if (isOffline) {
+        // Phase 4: Offline check-in flow
+        logger.info('Offline check-in: uploading photo and queueing operation')
+
+        // Pre-upload the photo to get a reference ID
+        try {
+          const uploadResult = await photoUploadMutation.mutateAsync({
+            photoFile,
+            deviceId: syncService.getDeviceId(),
+          })
+
+          // Queue the CHECK_IN operation with the photo reference
+          const checkInPayload: CheckInPayload = {
+            sessionId: eventId,
+            latitude,
+            longitude,
+            gpsAccuracyMeters: accuracy ?? 0,
+            photoReference: uploadResult.photo_reference,
+          }
+
+          const operationId = generateUUID()
+          await queueOperation({
+            operationId,
+            operationType: 'CHECK_IN',
+            createdAt: new Date().toISOString(),
+            payload: checkInPayload,
+          })
+
+          setOfflineOperationId(operationId)
+          logger.info('CHECK_IN operation queued offline:', operationId)
+
+          // Show pending state (use a valid attendance status)
+          setCheckInResult({
+            status: 'pending_verification', // Use an existing status type
+            message: 'Check-in queued offline. It will be synchronized when your connection is restored.',
+          })
+          setStep('pending_sync')
+        } catch (err) {
+          logger.error('Failed to queue offline check-in:', err)
+          throw err
+        }
+      } else {
+        // Online check-in: existing flow
+        logger.info('Online check-in: submitting directly')
+
+        const result = await checkInMutation.mutateAsync({
+          sessionId: eventId,
+          latitude,
+          longitude,
+          accuracy: accuracy ?? 0,
+          photoFile,
+        })
+
+        setCheckInResult({
+          status: result.final_status,
+          message: getCheckInStatusMessage(result.final_status),
+        })
+        setAttendanceRecord(result)
+        setStep('success')
+
+        // ISSUE #2 FIX: Store attendance_id in localStorage for emergency leave requests
+        try {
+          const attendanceMap = JSON.parse(localStorage.getItem('attendance_ids') || '{}')
+          attendanceMap[result.session_id] = result.id
+          localStorage.setItem('attendance_ids', JSON.stringify(attendanceMap))
+        } catch (error) {
+          void error
+        }
       }
     } catch (err) {
       const errorCode = (err as Error & { code?: string })?.code || 'UNKNOWN'
@@ -129,6 +194,49 @@ export function MemberCheckInPage() {
 
   const session = sessionQuery.data
   const canCheckIn = isCheckInAllowed(session.start_time, session.end_time, session.grace_period_minutes)
+
+  // Phase 4: Pending offline sync state
+  if (step === 'pending_sync' && checkInResult && offlineOperationId) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Check-In Submitted" description={session.title} />
+        <Card className="border-yellow-200 bg-yellow-50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-yellow-900">
+              <WifiOff className="h-5 w-5" />
+              Check-in queued (offline)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-yellow-800">
+              Your check-in has been saved locally and will be submitted when your connection is restored.
+              Make sure to stay connected or check back later to ensure it uploads.
+            </p>
+
+            <Alert>
+              <AlertCircle className="h-4 w-4" aria-hidden="true" />
+              <AlertDescription>
+                Reference: <span className="font-mono text-xs">{offlineOperationId}</span>
+              </AlertDescription>
+            </Alert>
+
+            <div className="space-y-2 pt-4 border-t">
+              <Button
+                onClick={() => navigate('/member/attendance')}
+                variant="outline"
+                className="w-full"
+              >
+                View attendance history
+              </Button>
+              <Button onClick={() => navigate('/member')} className="w-full">
+                Back to Dashboard
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
 
   if (step === 'success' && checkInResult && attendanceRecord) {
     if (showEmergencyLeave) {
@@ -285,6 +393,16 @@ export function MemberCheckInPage() {
         description={`${formatEventDate(session.start_time)} • ${formatEventTime(session.start_time)}`}
       />
 
+      {/* Connectivity status indicator */}
+      {isOffline && (
+        <Alert variant="destructive" className="bg-red-50 border-red-200">
+          <WifiOff className="h-4 w-4" />
+          <AlertDescription className="text-red-800">
+            You are offline. Your check-in will be queued locally and submitted when your connection is restored.
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* On the prepare step the eligibility warning is rendered inside
           CheckInPreparation, so it is not repeated here. */}
       {!canCheckIn && step !== 'prepare' && (
@@ -343,13 +461,13 @@ export function MemberCheckInPage() {
                     // If unable to interpret boundary, allow server to perform authoritative check
                   }
                 }}
-            disabled={checkInMutation.isPending}
-            isLoading={checkInMutation.isPending}
+            disabled={checkInMutation.isPending || photoUploadMutation.isPending}
+            isLoading={checkInMutation.isPending || photoUploadMutation.isPending}
           />
           {latitude && longitude && (
             <Button
               onClick={() => setStep('camera')}
-              disabled={checkInMutation.isPending || !canCheckIn}
+              disabled={checkInMutation.isPending || photoUploadMutation.isPending || !canCheckIn}
               className="w-full"
             >
               Next: Take Photo
@@ -376,8 +494,8 @@ export function MemberCheckInPage() {
               setStep('review')
             }}
             optional={false}
-            disabled={checkInMutation.isPending}
-            isLoading={checkInMutation.isPending}
+            disabled={checkInMutation.isPending || photoUploadMutation.isPending}
+            isLoading={checkInMutation.isPending || photoUploadMutation.isPending}
             enableFaceDetection={true}
           />
         </div>
@@ -414,16 +532,20 @@ export function MemberCheckInPage() {
                     member sees as a failure of a check-in that succeeded. */}
                 <Button
                   onClick={handleCheckIn}
-                  disabled={!canCheckIn || checkInMutation.isPending}
-                  loading={checkInMutation.isPending}
+                  disabled={!canCheckIn || checkInMutation.isPending || photoUploadMutation.isPending}
+                  loading={checkInMutation.isPending || photoUploadMutation.isPending}
                   className="w-full"
                 >
-                  {checkInMutation.isPending ? 'Submitting…' : 'Submit Check-In'}
+                  {checkInMutation.isPending || photoUploadMutation.isPending
+                    ? 'Submitting…'
+                    : isOffline
+                      ? 'Queue Check-In (Offline)'
+                      : 'Submit Check-In'}
                 </Button>
                 <Button
                   variant="outline"
                   onClick={() => setStep('camera')}
-                  disabled={checkInMutation.isPending}
+                  disabled={checkInMutation.isPending || photoUploadMutation.isPending}
                   className="w-full"
                 >
                   Back to Camera

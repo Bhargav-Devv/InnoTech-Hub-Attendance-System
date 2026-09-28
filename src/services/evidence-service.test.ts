@@ -84,8 +84,8 @@ describe('evidenceService', () => {
       vi.mocked(api.get).mockResolvedValue({
         data: {
           data: {
-            photos: [{ id: 'p1', url: 'https://example.test/p1.jpg', captured_at: '2026-08-01T10:00:00Z' }],
-            videos: [{ id: 'v1', url: 'https://example.test/v1.mp4', captured_at: '2026-08-01T11:00:00Z', duration_seconds: 30 }],
+            photos: [{ id: 'p1', url: 'https://example.test/p1.jpg', file_size_bytes: 12345, mime_type: 'image/jpeg', captured_at: '2026-08-01T10:00:00Z' }],
+            videos: [{ id: 'v1', url: 'https://example.test/v1.mp4', file_size_bytes: 54321, mime_type: 'video/mp4', captured_at: '2026-08-01T11:00:00Z', duration_seconds: 30 }],
           },
         },
       })
@@ -96,8 +96,12 @@ describe('evidenceService', () => {
       expect(result).toHaveLength(2)
       expect(result[0].file_type).toBe('photo')
       expect(result[0].id).toBe('p1')
+      expect(result[0].file_size).toBe(12345)
+      expect(result[0].mime_type).toBe('image/jpeg')
       expect(result[1].file_type).toBe('video')
       expect(result[1].id).toBe('v1')
+      expect(result[1].file_size).toBe(54321)
+      expect(result[1].mime_type).toBe('video/mp4')
       expect(result[1].duration).toBe(30)
     })
 
