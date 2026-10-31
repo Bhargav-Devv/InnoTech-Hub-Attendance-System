@@ -1,10 +1,10 @@
-﻿"""Activity service - business logic for activity management with M21 audit logging."""
+"""Activity service - business logic for activity management with M21 audit logging."""
 
 from uuid import UUID
 from typing import Optional, List
 from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from fastapi import HTTPException, status
 
 from app.models.activity import Activity, ActivityStatus, ActivityPriority
@@ -99,6 +99,15 @@ async def create_activity(
     # Initialize assignment_count for new activity
     activity.assignment_count = 0
     
+    # Populate session_title
+    if activity.session_id is not None:
+        result = await db.execute(select(Session).where(Session.id == activity.session_id))
+        session = result.scalar_one_or_none()
+        if session:
+            activity.session_title = session.title
+    else:
+        activity.session_title = None
+    
     return activity
 
 
@@ -137,6 +146,17 @@ async def get_activity(
     )
     count_result = await db.execute(count_query)
     activity.assignment_count = count_result.scalar() or 0
+    
+    # Populate session_title
+    if activity.session_id is not None:
+        session_result = await db.execute(select(Session).where(Session.id == activity.session_id))
+        session = session_result.scalar_one_or_none()
+        if session:
+            activity.session_title = session.title
+        else:
+            activity.session_title = None
+    else:
+        activity.session_title = None
     
     return activity
 
@@ -243,6 +263,15 @@ async def update_activity(
             pass
     
     await db.commit()
+    # Populate session_title
+    if activity.session_id is not None:
+        from sqlalchemy import select, or_ as db_select
+        result = await db.execute(db_select(Session).where(Session.id == activity.session_id))
+        session = result.scalar_one_or_none()
+        if session:
+            activity.session_title = session.title
+    else:
+        activity.session_title = None
     await db.refresh(activity)
     
     return activity
@@ -285,7 +314,7 @@ async def list_activities(
         List of Activity objects with assignment_count populated
     """
     from app.models.activity_assignment import ActivityAssignment
-    from sqlalchemy import func, select as sql_select, or_, and_, text
+    from sqlalchemy import func
     
     # Build base query
     query = select(Activity)
@@ -309,10 +338,10 @@ async def list_activities(
     
     # FR-60-63: Apply search/filter parameters
     
-    # Title filter: case-insensitive fuzzy search
+    # Title filter: case-insensitive fuzzy search on title and description
     if title is not None:
-        # Use ILIKE for case-insensitive partial match
-        query = query.where(Activity.title.ilike(f"%{title}%"))
+        # Use ILIKE for case-insensitive partial match on both title and description
+        query = query.where(or_(Activity.title.ilike(f"%{title}%"), Activity.description.ilike(f"%{title}%")))
     
     # Category filter: exact match
     if category is not None:
@@ -351,9 +380,20 @@ async def list_activities(
     result = await db.execute(query)
     activities = result.scalars().all()
     
-    # Populate assignment_count for each activity
+    # Populate assignment_count and session_title for each activity
     for activity in activities:
-        count_query = sql_select(func.count()).select_from(ActivityAssignment).where(
+        # Load session title if activity has session_id
+        if activity.session_id:
+            session_result = await db.execute(select(Session).where(Session.id == activity.session_id))
+            session = session_result.scalar_one_or_none()
+            if session:
+                activity.session_title = session.title
+            else:
+                activity.session_title = None
+        else:
+            activity.session_title = None
+        
+        count_query = select(func.count()).select_from(ActivityAssignment).where(
             ActivityAssignment.activity_id == activity.id
         )
         count_result = await db.execute(count_query)
@@ -368,7 +408,7 @@ async def publish_activity(
     db: AsyncSession
 ) -> Activity:
     """
-    Publish an activity (DRAFT → PUBLISHED) with M21 audit logging.
+    Publish an activity (DRAFT ? PUBLISHED) with M21 audit logging.
     
     Args:
         activity_id: Activity ID
@@ -441,6 +481,15 @@ async def publish_activity(
         pass
     
     await db.commit()
+    # Populate session_title
+    if activity.session_id is not None:
+        from sqlalchemy import select, or_ as db_select
+        result = await db.execute(db_select(Session).where(Session.id == activity.session_id))
+        session = result.scalar_one_or_none()
+        if session:
+            activity.session_title = session.title
+    else:
+        activity.session_title = None
     await db.refresh(activity)
     
     return activity
@@ -534,6 +583,15 @@ async def cancel_activity(
         pass
     
     await db.commit()
+    # Populate session_title
+    if activity.session_id is not None:
+        from sqlalchemy import select, or_ as db_select
+        result = await db.execute(db_select(Session).where(Session.id == activity.session_id))
+        session = result.scalar_one_or_none()
+        if session:
+            activity.session_title = session.title
+    else:
+        activity.session_title = None
     await db.refresh(activity)
     
     return activity
@@ -625,6 +683,15 @@ async def archive_activity(
         pass
     
     await db.commit()
+    # Populate session_title
+    if activity.session_id is not None:
+        from sqlalchemy import select, or_ as db_select
+        result = await db.execute(db_select(Session).where(Session.id == activity.session_id))
+        session = result.scalar_one_or_none()
+        if session:
+            activity.session_title = session.title
+    else:
+        activity.session_title = None
     await db.refresh(activity)
     
     return activity
@@ -836,3 +903,10 @@ async def choose_activity(
     await db.refresh(assignment)
     
     return assignment
+
+
+
+
+
+
+

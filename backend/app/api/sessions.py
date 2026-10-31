@@ -4,6 +4,7 @@ from uuid import UUID
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_admin
@@ -11,6 +12,9 @@ from app.schemas.session import SessionCreate, SessionRead, SessionListItem, Ses
 from app.schemas.live_status import SessionLiveStatus
 from app.schemas.activity import ActivityRead
 from app.services import sessions_service, live_status_service
+from app.models.activity import Activity, ActivityStatus
+from app.models.session import Session
+from app.models.activity_assignment import ActivityAssignment
 
 router = APIRouter()
 
@@ -83,12 +87,8 @@ async def get_session_activities(
     - Member: Returns ONLY published activities for the session
     - Admin: Returns ALL activities for the session (any status)
     """
-    from app.models.activity import Activity, ActivityStatus
-    from app.schemas.activity import ActivityRead
-    from sqlalchemy import select
     
     # Verify session exists
-    from app.models.session import Session
     result = await db.execute(select(Session).where(Session.id == session_id))
     session = result.scalar_one_or_none()
     
@@ -112,5 +112,16 @@ async def get_session_activities(
     # Execute query
     result = await db.execute(query)
     activities = result.scalars().all()
+    
+    # Populate session_title and assignment_count for each activity
+    for activity in activities:
+        activity.session_title = session.title
+        
+        # Count assignments
+        count_query = select(func.count()).select_from(ActivityAssignment).where(
+            ActivityAssignment.activity_id == activity.id
+        )
+        count_result = await db.execute(count_query)
+        activity.assignment_count = count_result.scalar() or 0
     
     return list(activities)

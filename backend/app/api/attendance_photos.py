@@ -1,7 +1,7 @@
 """Attendance photo upload API for offline synchronization."""
 
 from uuid import UUID
-from fastapi import APIRouter, Depends, UploadFile, File, Form
+from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -26,7 +26,15 @@ async def upload_attendance_photo(
     which can then be referenced during CHECK_IN synchronization operations.
     
     The photo is validated and stored with ownership tracking to prevent unauthorized use.
+    
+    Validation:
+    - JPEG/PNG MIME type only
+    - Maximum 5MB file size
+    - File integrity checks
     """
+    # Validate photo before saving (reuse existing validation from attendance_service)
+    await attendance_service.validate_photo(photo)
+    
     photo_reference, upload_id = await attendance_service.save_attendance_photo_upload(
         photo_file=photo,
         member_id=current_user.id,

@@ -27,7 +27,8 @@ async def create_activity(
 @router.get("", response_model=List[ActivityRead])
 async def list_activities(
     session_id: Optional[UUID] = Query(None),
-    title: Optional[str] = Query(None, description="Fuzzy search on activity title"),
+    search: Optional[str] = Query(None, description="Fuzzy search on activity title and description"),
+    title: Optional[str] = Query(None, description="Deprecated: use search instead"),
     category: Optional[str] = Query(None, description="Exact match on category"),
     priority: Optional[str] = Query(None, description="Exact match on priority (HIGH, MEDIUM, LOW, CRITICAL)"),
     status: Optional[str] = Query(None, description="Exact match on status (DRAFT, PUBLISHED, CANCELLED, ARCHIVED)"),
@@ -36,12 +37,15 @@ async def list_activities(
     db: AsyncSession = Depends(get_db)
 ):
     """List activities (role-based filtering with optional search/filter parameters)."""
+    # Support both 'search' (new) and 'title' (deprecated) parameters
+    search_term = search or title
+    
     activities = await activity_service.list_activities(
         db, 
         current_user.id, 
         current_user.role, 
         session_id=session_id,
-        title=title,
+        title=search_term,
         category=category,
         priority=priority,
         status=status,
@@ -67,7 +71,7 @@ async def publish_activity(
     current_user = Depends(require_admin),
     db: AsyncSession = Depends(get_db)
 ):
-    """Publish activity (DRAFT → PUBLISHED)."""
+    """Publish activity (DRAFT ? PUBLISHED)."""
     activity = await activity_service.publish_activity(activity_id, current_user.id, db)
     return activity
 

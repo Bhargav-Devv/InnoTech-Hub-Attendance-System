@@ -29,6 +29,7 @@ class ActivityRead(BaseModel):
     
     id: UUID
     session_id: Optional[UUID]
+    session_title: Optional[str]  # Session name for display (NEW)
     title: str
     description: Optional[str]
     category: str

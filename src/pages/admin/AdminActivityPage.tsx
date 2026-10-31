@@ -266,6 +266,11 @@ export function AdminActivityPage() {
                           {getPriorityLabel(activity.priority)}
                         </Badge>
                         <Badge variant="outline">{getCategoryLabel(activity.category)}</Badge>
+                        {activity.session_title && (
+                          <Badge variant="secondary" className="gap-1">
+                            Session: {activity.session_title}
+                          </Badge>
+                        )}
                       </div>
                       <div className="mt-3 space-y-1 text-sm text-muted-foreground">
                         <p>Created by: {activity.created_by_name}</p>
@@ -335,3 +340,4 @@ export function AdminActivityPage() {
     </div>
   )
 }
+

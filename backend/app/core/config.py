@@ -1,3 +1,4 @@
+﻿import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, field_validator
 
@@ -8,7 +9,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         case_sensitive=True,
-        extra='ignore'  # Ignore extra fields in .env
+        extra="ignore"  # Ignore extra fields in .env
     )
     
     # Database
@@ -42,11 +43,21 @@ class Settings(BaseSettings):
     # Application
     APP_TITLE: str = Field(default="InnoTech Hub Attendance API", description="API title")
     APP_VERSION: str = Field(default="2.0.0", description="API version")
-    DEBUG: bool = Field(default=True, description="Debug mode")
+    
+    # Environment: development, staging, or production
     ENVIRONMENT: str = Field(
         default="development",
         description="Environment: development, staging, or production"
     )
+    
+    # DEBUG mode - defaults based on environment
+    # Development: default True (can be overridden)
+    # Production/Staging: default False (can be explicitly set, but will be validated)
+    DEBUG: bool = Field(
+        default=True,
+        description="Debug mode (dangerous in production - will fail on startup if enabled in production)"
+    )
+    
     LOG_LEVEL: str = Field(
         default="INFO",
         description="Logging level: DEBUG, INFO, WARNING, ERROR"
@@ -154,13 +165,44 @@ class Settings(BaseSettings):
         description="Cron expression for scheduled backups (default: 2 AM daily)"
     )
     
-    @field_validator('CORS_ORIGINS')
+    @field_validator("CORS_ORIGINS")
     @classmethod
     def parse_cors_origins(cls, v):
         """Parse CORS origins from comma-separated string."""
         if isinstance(v, str):
-            return [origin.strip() for origin in v.split(',')]
+            return [origin.strip() for origin in v.split(",")]
+        return v
+    
+    @field_validator("DEBUG")
+    @classmethod
+    def validate_debug_for_environment(cls, v, info):
+        """Validate that DEBUG is not enabled in production or staging."""
+        # Get ENVIRONMENT from the context if available
+        env = info.data.get("ENVIRONMENT", os.getenv("ENVIRONMENT", "development"))
+        
+        # In production/staging, DEBUG must be False
+        if env in ("production", "staging"):
+            if v is True:
+                raise ValueError(
+                    f"DEBUG=True is not allowed in {env} environment. "
+                    "Set DEBUG=False or remove the DEBUG variable from .env"
+                )
+        
         return v
 
 
 settings = Settings()
+
+# Final validation: Ensure production safety
+if settings.ENVIRONMENT in ("production", "staging"):
+    if settings.DEBUG:
+        raise RuntimeError(
+            f"FATAL: DEBUG=True detected in {settings.ENVIRONMENT} environment. "
+            "This is a production safety violation. Update .env and restart."
+        )
+
+
+def get_settings() -> Settings:
+    """Get application settings."""
+    return settings
+

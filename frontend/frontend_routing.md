@@ -1562,9 +1562,9 @@ Routing should emphasize:
 
 # 19. Phase 4 Production Routing
 
-Phase 4 extends the routing architecture to support production-ready operational capabilities without changing the existing navigation philosophy.
+Phase 4 extends the routing architecture to support production-ready operational capabilities while preserving the existing navigation structure.
 
-The routing architecture continues to separate navigation from backend authorization while introducing routes for operational management, backup administration, synchronization awareness, and security monitoring.
+The routing architecture continues to separate navigation from backend authorization while supporting offline-first operation, audit and security visibility, backup administration, and production monitoring workflows.
 
 ---
 
@@ -1573,10 +1573,12 @@ The routing architecture continues to separate navigation from backend authoriza
 Phase 4 routing is designed to:
 
 - support offline-first navigation;
-- provide production administration routes;
-- improve operational visibility;
-- support deep linking for operational workflows;
-- preserve existing navigation patterns.
+- preserve existing application workflows during connectivity loss;
+- provide administrator routes for audit and security information;
+- provide administrator routes for backup management;
+- support deep linking to production operational resources;
+- preserve existing navigation patterns;
+- maintain backend-authoritative access control.
 
 ---
 
@@ -1587,19 +1589,37 @@ Phase 4 introduces the following administrator route groups:
 - Audit & Security
 - Backup Management
 
-These routes remain accessible only to authenticated administrators.
+These routes are available only to authenticated administrators.
+
+Audit & Security may provide access to:
+
+- audit history;
+- security events;
+- suspicious-activity information;
+- security event investigation and resolution.
+
+Backup Management may provide access to:
+
+- backup history;
+- backup status;
+- backup verification information;
+- recovery-point information.
+
+Routing provides navigation to these areas but does not determine administrative permissions.
 
 ---
 
 ## 19.3 Member Experience
 
-Member routing continues uninterrupted while offline.
+Member navigation continues to operate during supported offline conditions.
 
-Users may continue navigating throughout supported application areas.
+Users may continue navigating to application areas whose required information and capabilities are available locally.
 
-Offline operation should not interrupt normal navigation.
+The frontend must not assume that every screen or operation is available offline.
 
-Only actions requiring backend communication are synchronized when connectivity returns.
+Actions that require backend confirmation remain pending until connectivity is restored and synchronization can occur.
+
+Offline navigation must not imply that locally stored information has been confirmed by the backend.
 
 ---
 
@@ -1609,45 +1629,51 @@ Only actions requiring backend communication are synchronized when connectivity 
 Dashboard
 
 ├── Events
-
-├── Activities
-
+│   └── Event Details
+│       └── Activities
+│           ├── Activity Details
+│           ├── Assignment Details
+│           ├── Evidence
+│           └── Submission Status
+│
 ├── Reports
-
+│
 ├── Administration
-
-│   ├── Audit & Security
-
-│   └── Backup Management
-
+│   └── Audit & Security
+│       ├── Audit Logs
+│       └── Security Events
+│
+├── Backup Management
+│
 ├── Profile
-
+│
 └── Settings
-```
-
-Phase 4 extends the existing hierarchy without restructuring previous navigation.
 
 ---
 
 ## 19.5 Offline Navigation
 
-Navigation continues normally while the application is offline.
+Navigation must remain usable when connectivity is unavailable, provided the required screen data and functionality are available locally.
 
-Supported offline screens remain accessible.
+The application should not redirect users to a dedicated offline page.
 
-The application should never redirect users to a dedicated offline page.
+Instead:
 
-Instead, synchronization occurs automatically when connectivity returns.
+the current workflow remains available where supported;
+locally available information may continue to be displayed;
+pending operations remain associated with the synchronization process;
+backend-dependent operations remain clearly identified as pending or unavailable;
+synchronization begins when connectivity is restored.
 
+Offline operation must never be interpreted as backend confirmation.
 ---
 
 ## 19.6 Synchronization Status
 
-Synchronization status is available globally throughout the application.
+Synchronization status should be available globally throughout authenticated application areas.
 
 Typical states include:
 
-```text
 🟢 Online
 
 🟠 Offline • 3 Pending
@@ -1655,15 +1681,17 @@ Typical states include:
 🔄 Syncing...
 
 ✅ Synced
-```
 
-Selecting the synchronization indicator should open a lightweight status panel displaying:
+Selecting the synchronization indicator may open a lightweight status panel displaying:
 
-- current connection state;
-- pending operation count;
-- synchronization progress.
+current connection state;
+pending operation count;
+synchronization progress;
+synchronization failures requiring user attention.
 
-The panel provides operational feedback without interrupting the current workflow.
+The synchronization indicator and status panel are navigation-supporting UI elements and do not require a separate application route.
+
+Synchronization feedback must not interrupt the user's current workflow unnecessarily.
 
 ---
 
@@ -1673,12 +1701,14 @@ Phase 4 routes continue using protected navigation.
 
 Administrators may access:
 
-- Audit & Security;
-- Backup Management.
+Audit & Security;
+Backup Management.
 
-Members may never access production administration routes.
+Members must not be given access to production administration routes.
 
-Routing reflects backend authorization while preserving backend authority.
+Routing may hide or block inappropriate destinations based on the authenticated user's role, but backend authorization remains authoritative.
+
+A user must never gain access to protected information merely by entering a route directly.
 
 ---
 
@@ -1686,26 +1716,50 @@ Routing reflects backend authorization while preserving backend authority.
 
 Administrator operational workflow:
 
-```text
 Dashboard
 
 ↓
 
 Administration
 
-├── Audit & Security
+↓
 
-└── Backup Management
-```
+Audit & Security
 
-Member synchronization workflow:
+├── Audit Logs
+└── Security Events
 
-```text
+Backup administration workflow:
+
 Dashboard
 
 ↓
 
+Backup Management
+
+↓
+
+Backup History
+
+↓
+
+Backup Details / Verification
+
+Member offline workflow:
+
+Dashboard
+
+↓
+
+Supported Application Area
+
+↓
+
 Offline Usage
+
+↓
+
+Pending Operations
 
 ↓
 
@@ -1714,30 +1768,34 @@ Automatic Synchronization
 ↓
 
 Continue Workflow
-```
 
-Navigation should remain uninterrupted regardless of synchronization state.
+Navigation should remain uninterrupted when synchronization occurs in the background.
 
 ---
 
 ## 19.9 Deep Linking
 
-Production administration supports deep linking.
+Production operational areas should support deep linking where appropriate.
 
 Examples include:
 
-- individual audit records;
-- security events;
-- backup details;
-- backup history.
+individual audit records;
+security events;
+backup details;
+backup history;
+assignment details;
+activity-related resources.
 
 When a protected deep link is opened:
 
-- authentication is verified;
-- authorization is verified;
-- navigation continues to the requested destination when permitted.
+authentication is verified;
+the user's access is evaluated;
+the requested resource is loaded;
+navigation continues only when access is permitted.
 
 Deep linking must never bypass backend authorization.
+
+If the requested resource is unavailable or the user lacks access, the appropriate error or recovery route should be presented.
 
 ---
 
@@ -1745,27 +1803,29 @@ Deep linking must never bypass backend authorization.
 
 When connectivity is restored:
 
-- synchronization begins automatically;
-- current navigation is preserved;
-- users remain on their current screen whenever practical;
-- synchronization feedback is displayed without interrupting navigation.
+pending synchronization may begin automatically;
+the current navigation context should be preserved;
+users should remain on their current screen whenever practical;
+synchronization feedback should be displayed without unnecessarily interrupting navigation;
+failed operations should remain identifiable for appropriate recovery.
 
-Recovery should feel seamless to users.
+Navigation recovery must not discard pending offline operations.
 
 ---
 
 ## 19.11 Responsive Navigation
 
-Administrator production routes should remain usable across supported devices.
+Production routes should remain usable across supported device sizes.
 
 Navigation should:
 
-- preserve hierarchy;
-- minimize unnecessary transitions;
-- support scrolling where appropriate;
-- maintain consistent navigation patterns.
+preserve route hierarchy;
+minimize unnecessary transitions;
+support scrolling where appropriate;
+maintain consistent navigation patterns;
+keep synchronization status visible without obstructing primary navigation.
 
-The global synchronization indicator should remain visible without obstructing application navigation.
+Administrator operational screens should remain usable on supported desktop and smaller-screen layouts.
 
 ---
 
@@ -1775,11 +1835,15 @@ Phase 4 extends the existing routing philosophy.
 
 Routing should emphasize:
 
-- offline-first navigation;
-- uninterrupted workflows;
-- administrator-focused operational management;
-- predictable navigation;
-- backend-authoritative security;
-- scalable route organization;
-- seamless synchronization;
-- deep-link support for operational workflows.
+offline-first navigation;
+uninterrupted supported workflows;
+administrator-focused operational management;
+predictable navigation;
+backend-authoritative security;
+scalable route organization;
+clear synchronization feedback;
+safe navigation recovery;
+deep-link support for operational workflows.
+
+Routing remains responsible for navigation, not business authorization, synchronization decisions, spoofing decisions, audit creation, backup execution, or other backend business logic.
+

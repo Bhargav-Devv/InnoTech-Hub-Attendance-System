@@ -278,6 +278,8 @@ export interface Activity {
   category: ActivityCategory
   priority: ActivityPriority
   status: ActivityStatus
+  session_id?: string  // Backend: session association (optional)
+  session_title?: string  // Backend: session name for display (NEW)
   event_id?: string // Associated event (optional)
   event_title?: string
   template_id?: string // From which template (if any)
@@ -310,6 +312,8 @@ export interface ActivityListItem {
   category: ActivityCategory
   priority: ActivityPriority
   status: ActivityStatus
+  session_id?: string
+  session_title?: string
   event_id?: string
   event_title?: string
   created_by_name: string

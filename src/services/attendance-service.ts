@@ -95,4 +95,19 @@ export const attendanceService = {
       'GET /attendance/history',
     ) as AttendanceHistoryResponse
   },
+
+  /**
+   * GET /attendance/current-session — Get the member's currently active session.
+   * Returns session_id and session_title if member is checked in to an open session,
+   * otherwise returns null.
+   */
+  async getCurrentSession(): Promise<{ session_id: string; session_title: string } | null> {
+    try {
+      const { data } = await api.get<unknown>('/attendance/current-session')
+      return data as { session_id: string; session_title: string } | null
+    } catch (err) {
+      logger.error('Failed to get current session:', err)
+      return null
+    }
+  },
 }

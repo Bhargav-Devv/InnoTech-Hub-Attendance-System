@@ -1,5 +1,5 @@
-/**
- * Activity History Service — per API_contract.md → Activity History.
+﻿/**
+ * Activity History Service â€” per API_contract.md â†’ Activity History.
  *
  * Activity History is a READ-ONLY audit log of volunteer actions and events.
  * Endpoints: GET /activity/me, GET /activity/{user_id}, GET /activity/attendance/{attendanceId}
@@ -15,8 +15,8 @@ import { api } from '@/lib/api'
 import type { ActivityHistoryItem, ActivityHistoryResponse } from '@/types/activity'
 
 /**
- * ✅ Contract-compliant Activity History service.
- * All endpoints per API_contract.md → Activity History module.
+ * âœ… Contract-compliant Activity History service.
+ * All endpoints per API_contract.md â†’ Activity History module.
  */
 export const activityService = {
   /**
@@ -148,3 +148,4 @@ export const activityService = {
     )
   },
 }
+

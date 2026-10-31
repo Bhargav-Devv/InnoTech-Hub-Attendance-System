@@ -58,3 +58,11 @@ class AttendanceCheckOutResponse(BaseModel):
     outside_duration_minutes: Optional[int]
     final_status: str
     checked_out: bool
+
+
+class CurrentSessionResponse(BaseModel):
+    """Response for the current active session (member-only)."""
+    model_config = ConfigDict(from_attributes=True)
+    
+    session_id: UUID = Field(..., description="Session ID of the active check-in")
+    session_title: str = Field(..., description="Session title for display")

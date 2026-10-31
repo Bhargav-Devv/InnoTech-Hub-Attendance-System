@@ -1,4 +1,4 @@
-/**
+﻿/**
  * WASM Resource Cache - Pre-load and cache MediaPipe WASM resources for offline use
  * 
  * When the app boots online, this service pre-fetches WASM and model files needed
@@ -19,6 +19,12 @@ const DB_NAME = 'mediapipe-wasm-cache'
 const DB_VERSION = 1
 const STORE_NAME = 'resources'
 
+/**
+ * Flag to track whether the fetch interceptor has been installed.
+ * This ensures MediaPipe's FilesetResolver is created only after the interceptor
+ * is in place, so MediaPipe uses the intercepted fetch and can access cached resources.
+ */
+let fetchInterceptorInstalled = false
 const WASM_RESOURCES = [
   '/wasm/vision_wasm_internal.js',
   '/wasm/vision_wasm_internal.wasm',
@@ -167,6 +173,13 @@ async function fetchResource(url: string): Promise<ArrayBuffer> {
  * Pre-load all WASM resources when app boots
  * Returns immediately; loading happens in background
  */
+/**
+ * Check if the fetch interceptor has been installed.
+ * Used by face detection to ensure MediaPipe FilesetResolver is created only after interceptor is ready.
+ */
+export function isFetchInterceptorReady(): boolean {
+  return fetchInterceptorInstalled
+}
 export function preloadWasmResources(): Promise<void> {
   // Don't await - let this load in background to avoid blocking app init
   loadWasmResourcesInBackground()
@@ -209,6 +222,8 @@ async function loadWasmResourcesInBackground(): Promise<void> {
  * On subsequent loads (after cache populated), serve from cache.
  */
 export function initializeFetchInterceptor(): void {
+  // Mark that the interceptor is now installed
+  fetchInterceptorInstalled = true
   const originalFetch = globalThis.fetch
 
   globalThis.fetch = (async function interceptedFetch(
@@ -360,3 +375,8 @@ export async function getWasmCacheStats(): Promise<{
     }
   }
 }
+
+
+
+
+

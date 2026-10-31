@@ -68,6 +68,8 @@ export const activityManagementService = {
       category: activity.category,
       priority: activity.priority,
       status: activity.status,
+      session_id: activity.session_id,
+      session_title: activity.session_title,
       event_id: activity.event_id,
       event_title: activity.event_title,
       created_by_name: activity.created_by_name,
@@ -879,3 +881,5 @@ export const activityManagementService = {
   },
 
 }
+
+

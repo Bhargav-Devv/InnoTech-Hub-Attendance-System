@@ -1,29 +1,54 @@
-﻿/**
- * Member Assignment Detail Page — Phase 3 Milestone 13
+﻿import { logger } from '@/lib/logger'
+/**
+ * Member Activity Detail Page — Phase 3 Milestone 13 & 14
  *
- * Displays detailed view of a single assignment with:
- * - Assignment information (assigned date, due date, hours)
- * - Activity title and link
- * - Accept/Decline buttons (if pending status)
- * - Evidence submission section
- * - Progress tracking
- * - Admin notes
+ * Displays full activity details with member's assignment status.
+ * Supports:
+ * - Activity information and requirements
+ * - Assignment accept/decline
+ * - Progress tracking and timeline
+ * - Start activity workflow
+ * - Progress update form
+ * - Evidence gallery
  */
 
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle,
   Clock,
   AlertTriangle,
-  Camera,
+  Loader2,
+  Plus,
+  Play,
 } from 'lucide-react'
+import { useActivity } from '@/hooks/use-activity-management'
 import { useMemberAssignment } from '@/hooks/use-member-assignments'
-// import { useAcceptAssignment, useDeclineAssignment } from '@/hooks/use-member-assignments' // DEPRECATED: Not in API Contract
+// Accept/Decline hooks DEPRECATED: Not in API Contract
+// import {
+//   useAcceptAssignment,
+//   useDeclineAssignment,
+// } from '@/hooks/use-activity-management'
+import { useEvidenceGalleryQuery } from '@/hooks/use-evidence-upload'
+import { useStartActivity, useAssignmentProgress, useAddProgressUpdate } from '@/hooks'
+import { useToast } from '@/components/ui/toast'
+import { EvidenceGallery } from '@/components/evidence/EvidenceGallery'
+import { EvidenceSyncStatus } from '@/components/evidence/EvidenceSyncStatus'
 import {
+  ActivityProgressTimeline,
+} from '@/components/activities'
+import {
+  getActivityStatusLabel,
+  getActivityStatusColor,
+  getPriorityColor,
+  getPriorityLabel,
+  getCategoryLabel,
   getAssignmentStatusLabel,
   getAssignmentStatusColor,
   formatActivityDate,
+  formatHours,
   isAssignmentOverdue,
   isAssignmentDueSoon,
 } from '@/lib/activity-utils'
@@ -33,13 +58,48 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 
 export function MemberAssignmentDetailPage() {
-  const { assignmentId } = useParams<{ assignmentId: string }>()
+  const { assignmentId } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { toast } = useToast()
+  // const [showConfirm, setShowConfirm] = useState<'accept' | 'decline' | null>(null) // DEPRECATED: Accept/decline not in API Contract
+  const [showStartConfirm, setShowStartConfirm] = useState(false)
+  const [showProgressForm, setShowProgressForm] = useState(false)
+  const [progressTitle, setProgressTitle] = useState('')
+  const [progressDescription, setProgressDescription] = useState('')
 
-  // Query hooks
-  const { data: assignment, isLoading, error } = useMemberAssignment(assignmentId)
+  // ISSUE #1 FIX: Fetch assignment first to get activity_id
+  const { data: memberAssignment, isLoading: assignmentLoading, error: assignmentError } = 
+    useMemberAssignment(assignmentId)
 
-  if (isLoading) {
+  // Extract activity ID from assignment
+  const activityId = memberAssignment?.activity_id
+
+  // Fetch activity details using activity_id from assignment
+  const { data: activity, isLoading: activityLoading, error: activityError } =
+    useActivity(activityId, { enabled: !!activityId })
+
+  // Mutations - Accept/decline DEPRECATED: Not in API Contract
+  // const acceptMutation = useAcceptAssignment(memberAssignment?.id || '')
+  // const declineMutation = useDeclineAssignment(memberAssignment?.id || '')
+  const startActivityMutation = useStartActivity(memberAssignment?.id || '')
+  const submitProgressMutation = useAddProgressUpdate(memberAssignment?.id || '')
+
+  // Progress hooks
+  const { data: progressTimeline, isLoading: progressLoading } = useAssignmentProgress(memberAssignment?.id || '')
+
+  // Evidence hooks — scoped to the member's assignment, not the activity
+  const { data: evidence, isLoading: evidenceLoading, error: evidenceError } =
+    useEvidenceGalleryQuery(memberAssignment?.id)
+
+  if (!assignmentId) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-red-600">Assignment ID not found</p>
+      </div>
+    )
+  }
+
+  if (assignmentLoading || activityLoading) {
     return (
       <div className="space-y-6">
         {[...Array(3)].map((_, i) => (
@@ -51,250 +111,495 @@ export function MemberAssignmentDetailPage() {
     )
   }
 
-  if (error || !assignment) {
+  if (assignmentError || !memberAssignment) {
     return (
-      <Alert variant="destructive">
-        <AlertCircle className="h-4 w-4" />
-        <AlertDescription>Failed to load assignment. Please try again.</AlertDescription>
-      </Alert>
+      <div className="space-y-6">
+        <Button
+          variant="ghost"
+          onClick={() => navigate('/member/assignments')}
+          className="mb-4"
+        >
+          <ArrowLeft className="h-4 w-4 mr-2" />
+          Back to Assignments
+        </Button>
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            Failed to load assignment. Please try again.
+          </AlertDescription>
+        </Alert>
+      </div>
+    )
+  }
+
+  if (activityError || !activity) {
+    return (
+      <div className="space-y-6">
+        <Button
+          variant="ghost"
+          onClick={() => navigate('/member/assignments')}
+          className="mb-4"
+        >
+          <ArrowLeft className="h-4 w-4 mr-2" />
+          Back to Assignments
+        </Button>
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            Failed to load activity. Please try again.
+          </AlertDescription>
+        </Alert>
+      </div>
     )
   }
 
   // Accept/decline handlers DEPRECATED: Not in API Contract
   /*
   const handleAccept = async () => {
+    if (!memberAssignment) return
     try {
-      await acceptMutation.mutateAsync(assignment.id)
-      await refetch()
-    } catch (err) {
-      logger.error('Failed to accept assignment:', err)
+      await acceptMutation.mutateAsync()
+      setShowConfirm(null)
+      toast({
+        title: 'Success',
+        description: 'Assignment accepted. You can now start the activity.',
+        variant: 'success',
+      })
+    } catch (error) {
+      logger.error('Failed to accept:', error)
+      toast({
+        title: 'Error',
+        description: 'Failed to accept assignment. Please try again.',
+        variant: 'destructive',
+      })
     }
   }
 
   const handleDecline = async () => {
+    if (!memberAssignment) return
     try {
-      await declineMutation.mutateAsync(assignment.id)
-      setDeclineConfirm(false)
-      await refetch()
-    } catch (err) {
-      logger.error('Failed to decline assignment:', err)
+      await declineMutation.mutateAsync()
+      setShowConfirm(null)
+      toast({
+        title: 'Success',
+        description: 'Assignment declined. You can view other activities.',
+        variant: 'success',
+      })
+    } catch (error) {
+      logger.error('Failed to decline:', error)
+      toast({
+        title: 'Error',
+        description: 'Failed to decline assignment. Please try again.',
+        variant: 'destructive',
+      })
     }
   }
   */
 
-  // Assignment auto-accepted - no manual acceptance required per API Contract
-  const progressPercent = assignment.hours_estimated
-    ? Math.round(
-        ((assignment.hours_completed || 0) / assignment.hours_estimated) * 100,
-      )
-    : 0
+  const handleStartActivity = async () => {
+    if (!memberAssignment) return
+    try {
+      await startActivityMutation.mutateAsync()
+      setShowStartConfirm(false)
+      toast({
+        title: 'Success',
+        description: 'Activity started successfully. You can now submit progress updates.',
+        variant: 'success',
+      })
+    } catch (error) {
+      logger.error('Failed to start activity:', error)
+      toast({
+        title: 'Error',
+        description: 'Failed to start activity. Please try again.',
+        variant: 'destructive',
+      })
+    }
+  }
+
+  const handleSubmitProgress = async () => {
+    if (!assignmentId || !progressTitle.trim() || !progressDescription.trim()) return
+    try {
+      await submitProgressMutation.mutateAsync({
+        title: progressTitle,
+        description: progressDescription,
+      })
+      setProgressTitle('')
+      setProgressDescription('')
+      setShowProgressForm(false)
+      toast({
+        title: 'Success',
+        description: 'Progress update submitted successfully.',
+        variant: 'success',
+      })
+    } catch (error) {
+      logger.error('Failed to submit progress:', error)
+      toast({
+        title: 'Error',
+        description: 'Failed to submit progress. Please try again.',
+        variant: 'destructive',
+      })
+    }
+  }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex-1">
-            <h1 className="text-3xl font-bold tracking-tight">Assignment Details</h1>
-            <p className="text-gray-600 mt-1">{assignment.activity_title}</p>
-          </div>
-          <Badge className={getAssignmentStatusColor(assignment.status)}>
-            {getAssignmentStatusLabel(assignment.status)}
-          </Badge>
-        </div>
-      </div>
-
-      {/* Activity Link */}
+      {/* Header with back button */}
       <Button
-        variant="outline"
-        onClick={() => navigate(`/member/activities/${assignment.activity_id}`)}
-        className="text-blue-600 hover:text-blue-700"
+        variant="ghost"
+        onClick={() => navigate('/member/assignments')}
+        className="mb-4"
       >
-        View Full Activity
+        <ArrowLeft className="h-4 w-4 mr-2" />
+        Back to Assignments
       </Button>
 
-      {/* Assignment Information */}
+      {/* Activity Header */}
       <Card>
-        <CardHeader>
-          <CardTitle>Assignment Information</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Assigned Date</p>
-              <p className="text-base text-gray-900 mt-1">
-                {formatActivityDate(assignment.assigned_date)}
+        <CardContent className="pt-6">
+          <div className="flex justify-between items-start gap-4">
+            <div className="flex-1">
+              <h1 className="text-3xl font-bold mb-3">{activity.title}</h1>
+              <div className="flex gap-2 mb-4 flex-wrap">
+                <Badge className={getCategoryLabel(activity.category)}>
+                  {getCategoryLabel(activity.category)}
+                </Badge>
+                <Badge className={getPriorityColor(activity.priority)}>
+                  {getPriorityLabel(activity.priority)}
+                </Badge>
+                <Badge className={getActivityStatusColor(activity.status)}>
+                  {getActivityStatusLabel(activity.status)}
+                </Badge>
+              </div>
+              <p className="text-gray-600">
+                Created by {activity.created_by_name} on{' '}
+                {formatActivityDate(activity.created_date)}
               </p>
             </div>
-
-            {assignment.start_date && (
-              <div>
-                <p className="text-sm font-medium text-gray-600">Start Date</p>
-                <p className="text-base text-gray-900 mt-1">
-                  {formatActivityDate(assignment.start_date)}
-                </p>
-              </div>
-            )}
-
-            {assignment.due_date && (
-              <div>
-                <p className="text-sm font-medium text-gray-600">Due Date</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <span
-                    className={
-                      isAssignmentOverdue(assignment)
-                        ? 'text-red-600 font-semibold'
-                        : 'text-gray-900'
-                    }
-                  >
-                    {formatActivityDate(assignment.due_date)}
-                  </span>
-                  {isAssignmentOverdue(assignment) && (
-                    <AlertTriangle className="h-4 w-4 text-red-600" />
-                  )}
-                  {isAssignmentDueSoon(assignment) && !isAssignmentOverdue(assignment) && (
-                    <Clock className="h-4 w-4 text-yellow-600" />
-                  )}
-                </div>
-              </div>
-            )}
-
-            {assignment.hours_estimated && (
-              <div>
-                <p className="text-sm font-medium text-gray-600">Hours</p>
-                <p className="text-base text-gray-900 mt-1">
-                  {assignment.hours_completed || 0} / {assignment.hours_estimated}
+            {activity.due_date && (
+              <div className="text-right">
+                <p className="text-sm text-gray-600 mb-1">Due Date</p>
+                <p className="text-lg font-semibold">
+                  {formatActivityDate(activity.due_date)}
                 </p>
               </div>
             )}
           </div>
-
-          {/* Activity Category and Priority */}
-          <div className="flex flex-wrap gap-2">
-            {assignment.activity_category && (
-              <Badge variant="outline" className="capitalize">
-                {assignment.activity_category.replace('_', ' ')}
-              </Badge>
-            )}
-            {assignment.activity_priority && (
-              <Badge variant="outline" className="capitalize">
-                {assignment.activity_priority}
-              </Badge>
-            )}
-          </div>
-
-          {/* Warnings */}
-          {isAssignmentOverdue(assignment) && assignment.status !== 'VERIFIED' && (
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>
-                This assignment is overdue. Please complete it as soon as possible.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {isAssignmentDueSoon(assignment) &&
-            !isAssignmentOverdue(assignment) &&
-            assignment.status !== 'VERIFIED' && (
-              <Alert>
-                <Clock className="h-4 w-4" />
-                <AlertDescription>
-                  This assignment is due soon. Please plan to complete it.
-                </AlertDescription>
-              </Alert>
-            )}
         </CardContent>
       </Card>
 
-      {/* Progress Tracking */}
-      {assignment.hours_estimated && assignment.hours_estimated > 0 && (
+      {/* Activity Details */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Details</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <h3 className="font-semibold mb-2">Description</h3>
+            <p className="text-gray-700 whitespace-pre-wrap">
+              {activity.description}
+            </p>
+          </div>
+
+          {activity.instructions && (
+            <div>
+              <h3 className="font-semibold mb-2">Instructions</h3>
+              <p className="text-gray-700 whitespace-pre-wrap">
+                {activity.instructions}
+              </p>
+            </div>
+          )}
+
+          {activity.estimated_hours && (
+            <div>
+              <h3 className="font-semibold mb-2">Estimated Time</h3>
+              <p className="text-gray-700">{formatHours(activity.estimated_hours)}</p>
+            </div>
+          )}
+
+          {activity.success_criteria && activity.success_criteria.length > 0 && (
+            <div>
+              <h3 className="font-semibold mb-2">Success Criteria</h3>
+              <ul className="space-y-1">
+                {activity.success_criteria.map((criterion, idx) => (
+                  <li key={idx} className="text-gray-700 flex items-start">
+                    <CheckCircle className="h-4 w-4 mr-2 mt-0.5 flex-shrink-0 text-green-600" />
+                    {criterion}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Assignment Status */}
+      {memberAssignment ? (
         <Card>
           <CardHeader>
-            <CardTitle>Progress</CardTitle>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Clock className="h-4 w-4" />
+              Your Assignment Status
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex justify-between items-center">
-              <p className="text-sm font-medium text-gray-700">Completion</p>
-              <p className="text-sm font-semibold text-gray-900">{progressPercent}%</p>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Status</p>
+              <Badge className={getAssignmentStatusColor(memberAssignment.status)}>
+                {getAssignmentStatusLabel(memberAssignment.status)}
+              </Badge>
             </div>
-            <div className="w-full h-3 bg-gray-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-blue-600 transition-all"
-                style={{ width: `${progressPercent}%` }}
+
+            {memberAssignment.due_date && (
+              <div>
+                <p className="text-sm text-gray-600 mb-1">Due Date</p>
+                <p className="font-semibold">
+                  {formatActivityDate(memberAssignment.due_date)}
+                </p>
+              </div>
+            )}
+
+            {/* ASSIGNED: assignment is ready to start */}
+            {memberAssignment.status === 'ASSIGNED' && (
+              <Alert>
+                <CheckCircle className="h-4 w-4 text-green-600" />
+                <AlertDescription className="text-green-700">
+                  ✓ This assignment has been created. You can start working on it immediately.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {/* IN_PROGRESS: assignment is already started */}
+            {memberAssignment.status === 'IN_PROGRESS' && (
+              <Alert>
+                <CheckCircle className="h-4 w-4 text-blue-600" />
+                <AlertDescription className="text-blue-700">
+                  ✓ You are currently working on this activity. Add progress updates and evidence below.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {/* Start Activity Button — only ASSIGNED assignments show Start button */}
+            {/* IN_PROGRESS assignments are already started - show progress/evidence UI instead */}
+            {/* ISSUE #2 FIX: Only show Start button when status is exactly ASSIGNED, not IN_PROGRESS */}
+            {memberAssignment.status === 'ASSIGNED' && (
+              <div className="flex gap-3 pt-4 border-t">
+                {showStartConfirm ? (
+                  <>
+                    <Alert>
+                      <AlertTriangle className="h-4 w-4" />
+                      <AlertDescription>
+                        Are you sure you want to start this activity? You will begin
+                        tracking your progress and will not be able to abandon it.
+                      </AlertDescription>
+                    </Alert>
+                    <div className="flex gap-2 pt-2">
+                      <Button
+                        onClick={handleStartActivity}
+                        disabled={startActivityMutation.isPending}
+                        className="bg-blue-600 hover:bg-blue-700"
+                      >
+                        {startActivityMutation.isPending && (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        )}
+                        Start Activity
+                      </Button>
+                      <Button
+                        onClick={() => setShowStartConfirm(false)}
+                        variant="outline"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <Button
+                    onClick={() => setShowStartConfirm(true)}
+                    className="bg-blue-600 hover:bg-blue-700 gap-2"
+                  >
+                    <Play className="h-4 w-4" />
+                    Start Activity
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {/* Add Progress Update Button — only IN_PROGRESS assignments may receive updates per contract */}
+            {memberAssignment.status === 'IN_PROGRESS' && (
+              <div className="flex gap-3 pt-4 border-t">
+                {showProgressForm ? (
+                  <div className="w-full space-y-3">
+                    <input
+                      type="text"
+                      placeholder="Update title (e.g., Stage Preparation)"
+                      value={progressTitle}
+                      onChange={(e) => setProgressTitle(e.target.value)}
+                      className="w-full p-2 border rounded-md text-sm"
+                      disabled={submitProgressMutation.isPending}
+                    />
+                    <textarea
+                      placeholder="Describe your progress..."
+                      value={progressDescription}
+                      onChange={(e) => setProgressDescription(e.target.value)}
+                      className="w-full p-2 border rounded-md text-sm"
+                      rows={3}
+                      disabled={submitProgressMutation.isPending}
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={handleSubmitProgress}
+                        disabled={!progressTitle.trim() || !progressDescription.trim() || submitProgressMutation.isPending}
+                        className="bg-green-600 hover:bg-green-700"
+                      >
+                        {submitProgressMutation.isPending && (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        )}
+                        Submit
+                      </Button>
+                      <Button
+                        onClick={() => setShowProgressForm(false)}
+                        variant="outline"
+                        disabled={submitProgressMutation.isPending}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    onClick={() => setShowProgressForm(true)}
+                    className="bg-green-600 hover:bg-green-700 gap-2"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add Progress Update
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {/* Due date warnings */}
+            {memberAssignment.status !== 'VERIFIED' && (
+                <>
+                  {isAssignmentOverdue(memberAssignment) && (
+                    <Alert variant="destructive">
+                      <AlertTriangle className="h-4 w-4" />
+                      <AlertDescription>
+                        This assignment is overdue. Please complete and submit
+                        your evidence as soon as possible.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                  {isAssignmentDueSoon(memberAssignment) && (
+                    <Alert>
+                      <AlertTriangle className="h-4 w-4" />
+                      <AlertDescription>
+                        This assignment is due soon. Make sure to complete and
+                        submit your evidence before the deadline.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </>
+              )}
+          </CardContent>
+        </Card>
+      ) : (
+        <Alert>
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            You are not currently assigned to this activity. Contact an
+            administrator if you would like to be assigned.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Evidence Section */}
+      {memberAssignment && (
+        <>
+          {/* Progress Timeline — reusable, read-only chronological view */}
+          {memberAssignment.status !== 'ASSIGNED' && (
+            <div className="mt-6">
+              <ActivityProgressTimeline
+                updates={progressTimeline}
+                isLoading={progressLoading}
               />
             </div>
-          </CardContent>
-        </Card>
-      )}
+          )}
 
-      {/* Admin Notes */}
-      {assignment.admin_notes && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Admin Notes</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="bg-gray-50 p-4 rounded border border-gray-200">
-              <p className="text-sm text-gray-900">{assignment.admin_notes}</p>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
-      {/* Notes */}
-      {assignment.notes && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Notes</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="bg-gray-50 p-4 rounded border border-gray-200">
-              <p className="text-sm text-gray-900">{assignment.notes}</p>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+          {/* Offline / pending-evidence synchronization. Renders only when
+              there is something to report (offline, pending, syncing, lost). */}
+          <EvidenceSyncStatus
+            assignmentId={memberAssignment.id}
+            onRecapture={() => navigate(`/member/activities/${memberAssignment.id}/evidence`)}
+            className="mt-6"
+          />
 
-      {/* Evidence Submission Section */}
-      {(assignment.status === 'IN_PROGRESS' || assignment.status === 'NEEDS_CHANGES') && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Evidence</CardTitle>
-            <p className="text-sm text-gray-600 mt-2">
-              Capture photos and videos to prove completion of this assignment
-            </p>
-          </CardHeader>
-          <CardContent>
-            <Button
-              onClick={() => navigate(`/member/assignments/${assignment.id}/evidence`)}
-              className="gap-2 bg-blue-600 hover:bg-blue-700"
-            >
-              <Camera className="h-4 w-4" />
-              Add Evidence
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+          {/* Evidence Gallery */}
+          <Card className="mt-6">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="text-base">Evidence</CardTitle>
+              <div className="flex gap-2">
+                {memberAssignment.status === 'IN_PROGRESS' && (
+                  <Button
+                    onClick={() => navigate(`/member/activities/${assignmentId}/submit`)}
+                    size="sm"
+                    className="bg-green-600 hover:bg-green-700"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Submit for Review
+                  </Button>
+                )}
+                {(memberAssignment.status === 'IN_PROGRESS' ||
+                  memberAssignment.status === 'NEEDS_CHANGES') && (
+                  <Button
+                    onClick={() => navigate(`/member/activities/${memberAssignment.id}/evidence`)}
+                    size="sm"
+                    className="bg-blue-600 hover:bg-blue-700"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Evidence
+                  </Button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              <EvidenceGallery
+                evidence={evidence}
+                isLoading={evidenceLoading}
+                error={evidenceError}
+              />
+            </CardContent>
+          </Card>
 
-      {assignment.status === 'ASSIGNED' && (
-        <Alert>
-          <CheckCircle className="h-4 w-4 text-green-600" />
-          <AlertDescription className="text-green-700">
-            ✓ This assignment has been created. You can start working on it immediately.
-          </AlertDescription>
-        </Alert>
+          {/* Submission Status */}
+          {(memberAssignment.status === 'UNDER_REVIEW' ||
+            memberAssignment.status === 'VERIFIED' ||
+            memberAssignment.status === 'NEEDS_CHANGES') && (
+            <Card className="mt-6 border-blue-200 bg-blue-50">
+              <CardHeader>
+                <CardTitle className="text-base">Submission Status</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-700 mb-1">Review Status</p>
+                  <Badge className={getAssignmentStatusColor(memberAssignment.status)}>
+                    {getAssignmentStatusLabel(memberAssignment.status)}
+                  </Badge>
+                </div>
+                {memberAssignment.status === 'NEEDS_CHANGES' && (
+                  <Button
+                    onClick={() => navigate(`/member/activities/${assignmentId}/submit`)}
+                    className="w-full bg-orange-600 hover:bg-orange-700"
+                  >
+                    Resubmit with Changes
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </>
       )}
-
-      {assignment.status === 'IN_PROGRESS' && (
-        <Alert>
-          <CheckCircle className="h-4 w-4 text-green-600" />
-          <AlertDescription className="text-green-700">
-            ✓ Assignment in progress
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* Decline Confirmation Dialog REMOVED: Not in API Contract */}
     </div>
   )
 }
+
+

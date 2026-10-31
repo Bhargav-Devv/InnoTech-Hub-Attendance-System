@@ -50,10 +50,10 @@ async def cleanup_orphan_photos_endpoint(
     **Safety:** This operation is idempotent and safe to run repeatedly.
     """
     if orphan_age_hours < 1:
-        raise HTTPException(400, detail="orphan_age_hours must be at least 1")
+        raise HTTPException(400, detail={"code": "INVALID_AGE_HOURS", "message": "orphan_age_hours must be at least 1"})
     
     if orphan_age_hours > 168:  # 1 week
-        raise HTTPException(400, detail="orphan_age_hours cannot exceed 168 (1 week)")
+        raise HTTPException(400, detail={"code": "INVALID_AGE_HOURS", "message": "orphan_age_hours cannot exceed 168 (1 week)"})
     
     stats = await cleanup_orphan_photos(db, orphan_age_hours)
     return stats

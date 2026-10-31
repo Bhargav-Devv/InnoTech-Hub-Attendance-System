@@ -284,21 +284,13 @@ async def export_report(
     if format.upper() not in ("CSV", "XLSX"):
         raise HTTPException(
             status_code=422,
-            detail={
-                "success": False,
-                "message": "Invalid export format. Supported: CSV, XLSX",
-                "error_code": "VALIDATION_ERROR"
-            }
+            detail={"code": "INVALID_FORMAT", "message": "Invalid export format. Supported: CSV, XLSX"}
         )
     
     if report.upper() not in ("ATTENDANCE", "PRESENCE", "VOLUNTEERS", "EVENTS"):
         raise HTTPException(
             status_code=422,
-            detail={
-                "success": False,
-                "message": "Invalid report type. Supported: ATTENDANCE, PRESENCE, VOLUNTEERS, EVENTS",
-                "error_code": "VALIDATION_ERROR"
-            }
+            detail={"code": "INVALID_REPORT_TYPE", "message": "Invalid report type. Supported: ATTENDANCE, PRESENCE, VOLUNTEERS, EVENTS"}
         )
     
     # ISSUE #3 FIX: For ATTENDANCE reports, require event_id
@@ -306,11 +298,7 @@ async def export_report(
         if not event_id:
             raise HTTPException(
                 status_code=422,
-                detail={
-                    "success": False,
-                    "message": "event_id is required for attendance reports",
-                    "error_code": "VALIDATION_ERROR"
-                }
+                detail={"code": "MISSING_EVENT_ID", "message": "event_id is required for attendance reports"}
             )
         
         # Use existing attendance Excel export with event_id

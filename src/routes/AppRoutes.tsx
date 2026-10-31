@@ -7,10 +7,10 @@ import { AuthLayout } from '@/layouts/AuthLayout'
 import { AdminLayout } from '@/layouts/AdminLayout'
 import { MemberLayout } from '@/layouts/MemberLayout'
 
-// Lazy load all pages for optimal bundle splitting (Issue #13)
+// Lazy load login page for optimal bundle splitting (Issue #13)
 const LoginPage = lazy(() => import('@/pages/LoginPage').then(m => ({ default: m.LoginPage })))
 
-// Admin pages
+// Admin pages (lazy for code splitting)
 const AdminDashboardPage = lazy(() => import('@/pages/admin/AdminDashboardPage').then(m => ({ default: m.AdminDashboardPage })))
 const AdminEventsPage = lazy(() => import('@/pages/admin/AdminEventsPage').then(m => ({ default: m.AdminEventsPage })))
 const EventCreatePage = lazy(() => import('@/pages/admin/EventCreatePage').then(m => ({ default: m.EventCreatePage })))
@@ -33,24 +33,24 @@ const ActivityReportsPage = lazy(() => import('@/pages/admin/ActivityReportsPage
 const AdminReportingHubPage = lazy(() => import('@/pages/admin/AdminReportingHubPage').then(m => ({ default: m.AdminReportingHubPage })))
 const AdminBlocksPage = lazy(() => import('@/pages/admin/AdminBlocksPage').then(m => ({ default: m.AdminBlocksPage })))
 
-// Member pages.
+// Member pages (eager imports for offline support)
 // NOTE: import each page from its own module, never from the '@/pages/member'
-// barrel â€” a barrel import pulls every member page into a single chunk, which
+// barrel — a barrel import pulls every member page into a single chunk, which
 // silently defeats per-route code splitting.
-const MemberDashboardPage = lazy(() => import('@/pages/member/MemberDashboardPage').then(m => ({ default: m.MemberDashboardPage })))
-const MemberEventsPage = lazy(() => import('@/pages/member/MemberEventsPage').then(m => ({ default: m.MemberEventsPage })))
-const MemberCheckInPage = lazy(() => import('@/pages/member/MemberCheckInPage').then(m => ({ default: m.MemberCheckInPage })))
-const MemberAttendanceHistoryPage = lazy(() => import('@/pages/member/MemberAttendanceHistoryPage').then(m => ({ default: m.MemberAttendanceHistoryPage })))
-const MemberActivityPage = lazy(() => import('@/pages/member/MemberActivityPage').then(m => ({ default: m.MemberActivityPage })))
-const MemberActivityDetailPage = lazy(() => import('@/pages/member/MemberActivityDetailPage').then(m => ({ default: m.MemberActivityDetailPage })))
-const MemberActivityDashboardPage = lazy(() => import('@/pages/member/MemberActivityDashboardPage').then(m => ({ default: m.MemberActivityDashboardPage })))
-const MemberActivityHistoryPage = lazy(() => import('@/pages/member/MemberActivityHistoryPage').then(m => ({ default: m.MemberActivityHistoryPage })))
-const MemberEmergencyRequestPage = lazy(() => import('@/pages/member/MemberEmergencyRequestPage').then(m => ({ default: m.MemberEmergencyRequestPage })))
-const EvidenceCapture = lazy(() => import('@/pages/member/evidence/EvidenceCapture').then(m => ({ default: m.EvidenceCapture })))
-const MemberActivitySubmitPage = lazy(() => import('@/pages/member/MemberActivitySubmitPage').then(m => ({ default: m.MemberActivitySubmitPage })))
+import { MemberDashboardPage } from '@/pages/member/MemberDashboardPage'
+import { MemberEventsPage } from '@/pages/member/MemberEventsPage'
+import { MemberCheckInPage } from '@/pages/member/MemberCheckInPage'
+import { MemberAttendanceHistoryPage } from '@/pages/member/MemberAttendanceHistoryPage'
+import { MemberActivityPage } from '@/pages/member/MemberActivityPage'
+import { MemberActivityDashboardPage } from '@/pages/member/MemberActivityDashboardPage'
+import { MemberAssignmentDetailPage } from '@/pages/member/MemberAssignmentDetailPage'
+import { MemberActivityHistoryPage } from '@/pages/member/MemberActivityHistoryPage'
+import { MemberEmergencyRequestPage } from '@/pages/member/MemberEmergencyRequestPage'
+import { EvidenceCapture } from '@/pages/member/evidence/EvidenceCapture'
+import { MemberActivitySubmitPage } from '@/pages/member/MemberActivitySubmitPage'
 
-// Shared pages
-const NotificationsPage = lazy(() => import('@/pages/NotificationsPage').then(m => ({ default: m.NotificationsPage })))
+// Shared pages (lazy for code splitting)
+import { NotificationsPage } from '@/pages/NotificationsPage'
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })))
 const UnauthorizedPage = lazy(() => import('@/pages/UnauthorizedPage').then(m => ({ default: m.UnauthorizedPage })))
 
@@ -71,7 +71,8 @@ function HomeRedirect() {
  * Central route table (frontend_routing.md): public/auth, protected admin,
  * protected member, plus shared error routes.
  *
- * All pages are lazy-loaded with Suspense for optimal bundle splitting (Issue #13).
+ * Admin and login pages are lazy-loaded for optimal bundle splitting (Issue #13).
+ * Member pages are eagerly imported for offline support (Phase 4).
  */
 export function AppRoutes() {
   return (
@@ -84,7 +85,7 @@ export function AppRoutes() {
           <Route path="/login" element={<LoginPage />} />
         </Route>
 
-        {/* Protected â€” administrator */}
+        {/* Protected — administrator */}
         <Route element={<ProtectedRoute />}>
           <Route element={<RoleRoute allow={['admin']} />}>
             <Route element={<AdminLayout />}>
@@ -113,7 +114,7 @@ export function AppRoutes() {
             </Route>
           </Route>
 
-          {/* Protected â€” member */}
+          {/* Protected — member */}
           <Route element={<RoleRoute allow={['member']} />}>
             <Route element={<MemberLayout />}>
               <Route path="/member" element={<MemberDashboardPage />} />
@@ -122,11 +123,11 @@ export function AppRoutes() {
               <Route path="/member/attendance" element={<MemberAttendanceHistoryPage />} />
               <Route path="/member/emergency-request" element={<MemberEmergencyRequestPage />} />
               <Route path="/member/activities" element={<MemberActivityPage />} />
-              <Route path="/member/activities/:id" element={<MemberActivityDetailPage />} />
-              <Route path="/member/activities/:assignmentId/evidence" element={<EvidenceCapture />} />
-              <Route path="/member/activities/:assignmentId/submit" element={<MemberActivitySubmitPage />} />
               <Route path="/member/history" element={<MemberActivityHistoryPage />} />
-              <Route path="/member/dashboard" element={<MemberActivityDashboardPage />} />
+              <Route path="/member/assignments/:assignmentId/evidence" element={<EvidenceCapture />} />
+              <Route path="/member/assignments/:assignmentId/submit" element={<MemberActivitySubmitPage />} />
+              <Route path="/member/assignments/:assignmentId" element={<MemberAssignmentDetailPage />} />
+              <Route path="/member/assignments" element={<MemberActivityDashboardPage />} />
               <Route path="/member/notifications" element={<NotificationsPage />} />
             </Route>
           </Route>

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Face Detection Hook - MediaPipe Tasks Vision Implementation
  * 
  * Provides face detection validation for check-in photo capture.
@@ -18,6 +18,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
+import { isFetchInterceptorReady } from '@/lib/wasm-resource-cache'
 import { FaceLandmarker, FilesetResolver, type FaceLandmarkerResult } from '@mediapipe/tasks-vision'
 
 export interface FaceDetectionResult {
@@ -46,7 +47,26 @@ async function getVisionInstance() {
     return visionInstancePromise
   }
 
-  visionInstancePromise = FilesetResolver.forVisionTasks('/wasm')
+  visionInstancePromise = (async () => {
+    // Wait for fetch interceptor to be installed
+    // This ensures MediaPipe's FilesetResolver uses the intercepted fetch
+    // and can access cached WASM resources when offline
+    let attempts = 0
+    const maxAttempts = 100 // 5 seconds total (50ms per attempt)
+    while (!isFetchInterceptorReady() && attempts < maxAttempts) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      attempts++
+    }
+
+    if (!isFetchInterceptorReady()) {
+      throw new Error(
+        'Fetch interceptor did not initialize within timeout. Face detection may not work offline.'
+      )
+    }
+
+    // Now safe to call FilesetResolver - it will use intercepted fetch
+    return await FilesetResolver.forVisionTasks('/wasm')
+  })()
     .then((vision) => {
       visionInstance = vision
       return vision
@@ -343,3 +363,6 @@ function checkImageQuality(videoElement: HTMLVideoElement): 'good' | 'poor' {
     return 'good'
   }
 }
+
+
+

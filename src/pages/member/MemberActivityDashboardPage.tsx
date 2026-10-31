@@ -1,11 +1,12 @@
-﻿/**
- * Member Activity Dashboard Page — Phase 3 Milestone 13
+/**
+ * Member Activity Dashboard Page � Phase 3 Milestone 13
  *
  * Displays member's assignments with filtering and status overview.
  * Shows stats and allows quick actions like start/cancel.
  */
 
 import { useState } from "react"
+import { useNavigate } from "react-router-dom"
 import { AlertCircle, CheckCircle, Clock, AlertTriangle, Loader2 } from "lucide-react"
 import {
   useMemberAssignments,
@@ -37,6 +38,7 @@ function AssignmentRow({
   assignment: MemberAssignmentListItem
   onStarted: () => void
 }) {
+  const navigate = useNavigate()
   const startMutation = useStartActivity(assignment.assignment_id)
 
   const handleStart = async () => {
@@ -48,8 +50,24 @@ function AssignmentRow({
     }
   }
 
+  const handleCardClick = () => {
+    navigate(`/member/assignments/${assignment.assignment_id}`)
+  }
+
   return (
-    <Card key={assignment.assignment_id}>
+    <Card
+      key={assignment.assignment_id}
+      role="button"
+      tabIndex={0}
+      className="cursor-pointer transition-shadow hover:shadow-lg"
+      onClick={handleCardClick}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          handleCardClick()
+        }
+      }}
+    >
       <CardContent className="pt-6">
         <div className="space-y-4">
           <div className="flex items-start justify-between gap-4">
@@ -104,7 +122,10 @@ function AssignmentRow({
           {assignment.status === "ASSIGNED" && (
             <div className="flex gap-2 pt-2">
               <Button
-                onClick={handleStart}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleStart()
+                }}
                 disabled={startMutation.isPending}
                 className="flex-1 gap-2"
               >
@@ -117,7 +138,7 @@ function AssignmentRow({
 
           {assignment.status === "IN_PROGRESS" && (
             <div className="text-sm text-green-700 bg-green-50 p-3 rounded border border-green-200">
-              ✓ Assignment in progress
+              ? Assignment in progress
             </div>
           )}
         </div>
@@ -225,7 +246,7 @@ export function MemberActivityDashboardPage() {
                 variant={filterStatus === status ? "default" : "outline"}
                 onClick={() => setFilterStatus(status)}
               >
-                {status === "overdue" ? "🔴 Overdue" : status === "all" ? "All" : getAssignmentStatusLabel(status)}
+                {status === "overdue" ? "?? Overdue" : status === "all" ? "All" : getAssignmentStatusLabel(status)}
               </Button>
             ))}
           </div>

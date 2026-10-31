@@ -15,13 +15,18 @@
 
 import type { Evidence, PendingEvidenceRecord } from '@/types/evidence'
 import type { QueuedOperation } from '@/types/sync'
+import type { Event, EventDetail } from "@/types/event"
+import type { Activity, MemberAssignmentListItem } from "@/types/activity"
 import { logger } from '@/lib/logger'
 
 const DB_NAME = 'ith-volunteering-offline'
-const DB_VERSION = 3 // v3: added PENDING_OPERATIONS_STORE for Phase 4
+const DB_VERSION = 4 // v4: added read-side caching stores for sessions, activities, and member assignments // v3: added PENDING_OPERATIONS_STORE for Phase 4
 const PENDING_EVIDENCE_STORE = 'pending_evidence'
 const PENDING_UPDATES_STORE = 'pending_updates'
 const PENDING_OPERATIONS_STORE = 'pending_operations' // Phase 4: offline sync queue
+const CACHED_SESSIONS_STORE = 'cached_sessions' // Stage 1: read-side cache for sessions
+const CACHED_ACTIVITIES_STORE = 'cached_activities' // Stage 1: read-side cache for activities
+const CACHED_MEMBER_ACTIVITIES_STORE = 'cached_member_activities' // Stage 1: read-side cache for member assignments
 
 // Issue #8 Fix: Reuse single connection instance
 let dbInstance: IDBDatabase | null = null
@@ -111,12 +116,56 @@ async function initializeDB(): Promise<IDBDatabase> {
         store.createIndex('status', 'status', { unique: false })
       }
 
+      // Create cached sessions store (Stage 1: read-side cache)
+      if (!db.objectStoreNames.contains(CACHED_SESSIONS_STORE)) {
+        const store = db.createObjectStore(CACHED_SESSIONS_STORE, { keyPath: 'id' })
+        store.createIndex('status', 'status', { unique: false })
+        store.createIndex('created_at', 'created_at', { unique: false })
+      }
+
+      // Create cached activities store (Stage 1: read-side cache)
+      if (!db.objectStoreNames.contains(CACHED_ACTIVITIES_STORE)) {
+        const store = db.createObjectStore(CACHED_ACTIVITIES_STORE, { keyPath: 'id' })
+        store.createIndex('session_id', 'session_id', { unique: false })
+        store.createIndex('status', 'status', { unique: false })
+        store.createIndex('created_at', 'created_at', { unique: false })
+      }
+
+      // Create cached member activities store (Stage 1: read-side cache)
+      if (!db.objectStoreNames.contains(CACHED_MEMBER_ACTIVITIES_STORE)) {
+        const store = db.createObjectStore(CACHED_MEMBER_ACTIVITIES_STORE, { keyPath: 'assignment_id' })
+        store.createIndex('status', 'status', { unique: false })
+        store.createIndex('created_at', 'created_at', { unique: false })
+      }
+
       // Create pending operations store (Phase 4: offline sync queue)
       if (!db.objectStoreNames.contains(PENDING_OPERATIONS_STORE)) {
         const store = db.createObjectStore(PENDING_OPERATIONS_STORE, { keyPath: 'operationId' })
         store.createIndex('operationType', 'operationType', { unique: false })
         store.createIndex('createdAt', 'createdAt', { unique: false })
         store.createIndex('status', 'status', { unique: false })
+      }
+
+      // Create cached sessions store (Stage 1: read-side cache)
+      if (!db.objectStoreNames.contains(CACHED_SESSIONS_STORE)) {
+        const store = db.createObjectStore(CACHED_SESSIONS_STORE, { keyPath: 'id' })
+        store.createIndex('status', 'status', { unique: false })
+        store.createIndex('created_at', 'created_at', { unique: false })
+      }
+
+      // Create cached activities store (Stage 1: read-side cache)
+      if (!db.objectStoreNames.contains(CACHED_ACTIVITIES_STORE)) {
+        const store = db.createObjectStore(CACHED_ACTIVITIES_STORE, { keyPath: 'id' })
+        store.createIndex('session_id', 'session_id', { unique: false })
+        store.createIndex('status', 'status', { unique: false })
+        store.createIndex('created_at', 'created_at', { unique: false })
+      }
+
+      // Create cached member activities store (Stage 1: read-side cache)
+      if (!db.objectStoreNames.contains(CACHED_MEMBER_ACTIVITIES_STORE)) {
+        const store = db.createObjectStore(CACHED_MEMBER_ACTIVITIES_STORE, { keyPath: 'assignment_id' })
+        store.createIndex('status', 'status', { unique: false })
+        store.createIndex('created_at', 'created_at', { unique: false })
       }
     }
   })
@@ -599,6 +648,263 @@ export async function clearAllPendingOperations(): Promise<void> {
     })
   } catch (err) {
     logger.error('Failed to clear all pending operations:', err)
+    throw err
+  }
+}
+
+// ========================================================================
+// STAGE 1 READ-SIDE CACHING — Session, Activity, Member Activity Cache
+// ========================================================================
+
+/**
+ * Cache a session for offline access.
+ * Called after successful GET /sessions/{id} fetch.
+ *
+ * @param session - Full session detail from API
+ */
+export async function storeSession(session: Event | EventDetail): Promise<void> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([CACHED_SESSIONS_STORE], 'readwrite')
+    const store = tx.objectStore(CACHED_SESSIONS_STORE)
+
+    // Enrich with cache metadata
+    const cached = {
+      ...session,
+      cached_at: new Date().toISOString(),
+    }
+
+    store.put(cached)
+
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(new Error('Transaction aborted'))
+    })
+
+    logger.info(`Cached session ${session.id} for offline access`)
+  } catch (err) {
+    logger.warn(`Failed to cache session ${session.id}:`, err)
+    // Don't throw - allow API response to succeed even if caching fails
+  }
+}
+
+/**
+ * Retrieve a cached session by ID.
+ * Returns null if not found or expired.
+ *
+ * @param sessionId - Session ID to retrieve
+ * @returns Cached session or null
+ */
+export async function getSessionById(sessionId: string): Promise<(Event | EventDetail) | null> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([CACHED_SESSIONS_STORE], 'readonly')
+    const store = tx.objectStore(CACHED_SESSIONS_STORE)
+
+    return new Promise<(Event | EventDetail) | null>((resolve, reject) => {
+      const request = store.get(sessionId)
+      request.onsuccess = () => {
+        const cached = request.result
+        if (cached) {
+          logger.debug(`Retrieved cached session ${sessionId}`)
+        }
+        resolve(cached || null)
+      }
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    logger.error(`Failed to retrieve cached session ${sessionId}:`, err)
+    return null
+  }
+}
+
+/**
+ * Cache member's assigned activities for offline access.
+ * Called after successful GET /assignments/me fetch.
+ *
+ * @param activities - Member's assigned activities from API
+ */
+export async function storeMemberActivities(activities: MemberAssignmentListItem[]): Promise<void> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([CACHED_MEMBER_ACTIVITIES_STORE], 'readwrite')
+    const store = tx.objectStore(CACHED_MEMBER_ACTIVITIES_STORE)
+
+    // Clear old cache first
+    const clearReq = store.clear()
+
+    await new Promise<void>((resolve, reject) => {
+      clearReq.onsuccess = () => {
+        // Now insert new activities
+        for (const activity of activities) {
+          store.put({
+            assignment_id: activity.assignment_id,
+            activity_id: activity.activity_id,
+            title: activity.title,
+            priority: activity.priority,
+            status: activity.status,
+            due_time: activity.due_time,
+            cached_at: new Date().toISOString(),
+          })
+        }
+
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error)
+        tx.onabort = () => reject(new Error('Transaction aborted'))
+      }
+      clearReq.onerror = () => reject(clearReq.error)
+    })
+
+    logger.info(`Cached ${activities.length} member activities for offline access`)
+  } catch (err) {
+    logger.warn(`Failed to cache member activities:`, err)
+    // Don't throw - allow API response to succeed even if caching fails
+  }
+}
+
+/**
+ * Retrieve cached member's assigned activities.
+ * Returns empty array if not found or error occurs.
+ *
+ * @returns Array of cached member activities
+ */
+export async function getCachedMemberActivities(): Promise<MemberAssignmentListItem[]> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([CACHED_MEMBER_ACTIVITIES_STORE], 'readonly')
+    const store = tx.objectStore(CACHED_MEMBER_ACTIVITIES_STORE)
+
+    return new Promise<MemberAssignmentListItem[]>((resolve, reject) => {
+      const request = store.getAll()
+      request.onsuccess = () => {
+        const cached = request.result as MemberAssignmentListItem[]
+        logger.debug(`Retrieved ${cached.length} cached member activities`)
+        resolve(cached)
+      }
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    logger.error(`Failed to retrieve cached member activities:`, err)
+    return []
+  }
+}
+
+/**
+ * Cache an activity for offline access.
+ * Called after successful GET /activities/{id} fetch.
+ *
+ * @param activity - Full activity detail from API
+ */
+export async function cacheActivity(activity: Activity): Promise<void> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([CACHED_ACTIVITIES_STORE], 'readwrite')
+    const store = tx.objectStore(CACHED_ACTIVITIES_STORE)
+
+    // Enrich with cache metadata
+    const cached = {
+      ...activity,
+      cached_at: new Date().toISOString(),
+    }
+
+    store.put(cached)
+
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(new Error('Transaction aborted'))
+    })
+
+    logger.info(`Cached activity ${activity.id} for offline access`)
+  } catch (err) {
+    logger.warn(`Failed to cache activity ${activity.id}:`, err)
+    // Don't throw - allow API response to succeed even if caching fails
+  }
+}
+
+/**
+ * Retrieve a cached activity by ID.
+ * Returns null if not found.
+ *
+ * @param activityId - Activity ID to retrieve
+ * @returns Cached activity or null
+ */
+export async function getCachedActivity(activityId: string): Promise<Activity | null> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([CACHED_ACTIVITIES_STORE], 'readonly')
+    const store = tx.objectStore(CACHED_ACTIVITIES_STORE)
+
+    return new Promise<Activity | null>((resolve, reject) => {
+      const request = store.get(activityId)
+      request.onsuccess = () => {
+        const cached = request.result
+        if (cached) {
+          logger.debug(`Retrieved cached activity ${activityId}`)
+        }
+        resolve(cached || null)
+      }
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    logger.error(`Failed to retrieve cached activity ${activityId}:`, err)
+    return null
+  }
+}
+
+/**
+ * Retrieve all cached activities, optionally filtered by session.
+ *
+ * @param sessionId - Optional session ID to filter by
+ * @returns Array of cached activities
+ */
+export async function getAllCachedActivities(sessionId?: string): Promise<Activity[]> {
+  try {
+    const db = await initializeDB()
+    const tx = db.transaction([CACHED_ACTIVITIES_STORE], 'readonly')
+    const store = tx.objectStore(CACHED_ACTIVITIES_STORE)
+
+    return new Promise<Activity[]>((resolve, reject) => {
+      const request = sessionId 
+        ? store.index('session_id').getAll(sessionId)
+        : store.getAll()
+
+      request.onsuccess = () => {
+        const cached = request.result as Activity[]
+        logger.debug(`Retrieved ${cached.length} cached activities`)
+        resolve(cached)
+      }
+      request.onerror = () => reject(request.error)
+    })
+  } catch (err) {
+    logger.error(`Failed to retrieve cached activities:`, err)
+    return []
+  }
+}
+
+/**
+ * Clear all cached data (for testing or manual reset).
+ */
+export async function clearAllCachedData(): Promise<void> {
+  try {
+    const db = await initializeDB()
+
+    // Clear all caching stores
+    for (const storeName of [CACHED_SESSIONS_STORE, CACHED_ACTIVITIES_STORE, CACHED_MEMBER_ACTIVITIES_STORE]) {
+      const tx = db.transaction([storeName], 'readwrite')
+      const store = tx.objectStore(storeName)
+
+      await new Promise<void>((resolve, reject) => {
+        const request = store.clear()
+        request.onsuccess = () => resolve()
+        request.onerror = () => reject(request.error)
+      })
+    }
+
+    logger.info('Cleared all cached data')
+  } catch (err) {
+    logger.error('Failed to clear cached data:', err)
     throw err
   }
 }

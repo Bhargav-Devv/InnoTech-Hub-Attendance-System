@@ -45,6 +45,13 @@ app = FastAPI(
     lifespan=lifespan  # M24: Background processing lifecycle
 )
 
+# Production safety check: DEBUG should never be True in production/staging
+if settings.ENVIRONMENT in ("production", "staging") and settings.DEBUG:
+    raise RuntimeError(
+        f"FATAL: DEBUG=True is not allowed in {settings.ENVIRONMENT} environment. "
+        "This violates production safety requirements. Update .env and restart."
+    )
+
 # CORS
 app.add_middleware(
     CORSMiddleware,

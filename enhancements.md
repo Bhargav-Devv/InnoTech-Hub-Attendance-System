@@ -20,6 +20,8 @@ sentences — put longer reasoning in the Rationale column.
 | 2026-07-20 | Claude (docs setup) | Backend | Add correction/dispute request workflow | Depends on there being real attendance data to dispute first | Deferred — Phase 4 |
 | 2026-07-20 | Claude (docs setup) | Product | Consider adding face-matching to photo evidence | Rulebook §7.2 explicitly says this "must remain subject to consent, legal review, bias testing and human oversight" — not a Phase 1 or even a lightweight decision | Deferred — needs separate legal/product review before any phase |
 | 2026-07-20 | Claude (docs setup) | Frontend | Consider adding Flutter mobile client | Explicitly deferred per project decision — web-first for now | Deferred — later phase |
+| 2026-10-29 | Kiro (My Activities Fix) | Backend / Frontend | Add GET /attendance/current-session endpoint | Enables automatic active session detection for My Activities workflow; backend authoritative | Accepted |
+| 2026-10-29 | Kiro (My Activities Fix) | Backend / Frontend | Add GET /attendance/current-session endpoint | Enables automatic active session detection for My Activities workflow without URL query parameters; backend authoritative about session membership | Accepted |
 
 ## Status definitions
 

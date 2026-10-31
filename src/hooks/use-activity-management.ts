@@ -21,6 +21,8 @@ import type {
 } from '@/types/activity'
 import { normalizeApiError } from '@/lib/api'
 import { logger } from '@/lib/logger'
+import { cacheActivity, getCachedActivity } from '@/lib/db/offline-db'
+import { useOfflineState } from '@/lib/connectivity'
 
 // ============================================================================
 // QUERY KEY FACTORY (for cache management)
@@ -138,14 +140,54 @@ export function useActivityList(
 
 /**
  * Fetch a single activity with all related data.
+ * 
+ * Layer 1: Offline fallback support.
+ * - Online: fetches from API and caches to IndexedDB
+ * - Offline with React Query cache: returns cached data
+ * - Offline, cache expired: falls back to IndexedDB
+ * - Offline, no IndexedDB: returns user-friendly error
  */
 export function useActivity(
   activityId: string | undefined,
   options?: { enabled?: boolean; refetchInterval?: number },
 ) {
+  const isOffline = useOfflineState()
+
   return useQuery({
     queryKey: activityKeys.detail(activityId || ''),
-    queryFn: () => activityManagementService.getActivity(activityId!),
+    queryFn: async () => {
+      if (!activityId) return Promise.reject(new Error('No activity ID'))
+
+      try {
+        // Online: fetch from API
+        const activity = await activityManagementService.getActivity(activityId)
+        
+        // Persist to IndexedDB for offline access
+        try {
+          await cacheActivity(activity)
+          logger.info(`Cached activity ${activityId} for offline access`)
+        } catch (cacheErr) {
+          logger.warn(`Failed to cache activity ${activityId}:`, cacheErr)
+          // Don't fail the API request if caching fails
+        }
+
+        return activity
+      } catch (apiErr) {
+        // API failed — if offline, try IndexedDB fallback
+        if (isOffline) {
+          logger.info(`API fetch failed, trying IndexedDB fallback for activity ${activityId}`)
+          const cachedActivity = await getCachedActivity(activityId)
+          if (cachedActivity) {
+            logger.info(`Using cached activity ${activityId} for offline fallback`)
+            return cachedActivity
+          }
+          // No cache available
+          throw new Error(`Activity details unavailable. Please check your connection and try again.`)
+        }
+        // Re-throw original error (maintains existing error UI)
+        throw apiErr
+      }
+    },
     enabled: !!activityId && (options?.enabled !== false),
     staleTime: 30000,
     gcTime: 300000,

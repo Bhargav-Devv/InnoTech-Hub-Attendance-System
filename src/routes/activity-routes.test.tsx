@@ -31,34 +31,34 @@ vi.mock('@/utils/storage', () => ({
 }))
 
 // Mock activity management hooks to prevent actual API calls
-vi.mock('@/hooks/use-activity-management', () => ({
-  useActivityList: vi.fn(() => ({
-    data: { items: [], total: 0 },
-    isLoading: false,
-    error: null,
-  })),
-  useActivity: vi.fn(() => ({
-    data: null,
-    isLoading: false,
-    error: null,
-  })),
-  useCreateActivity: vi.fn(() => ({
-    mutateAsync: vi.fn(),
-    isPending: false,
-  })),
-  useActivityTemplates: vi.fn(() => ({
-    data: [],
-    isLoading: false,
-  })),
-}))
+vi.mock('@/hooks/use-activity-management', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    useActivityList: vi.fn(() => ({
+      data: { items: [], total: 0 },
+      isLoading: false,
+      error: null,
+    })),
+    useActivity: vi.fn(() => ({
+      data: null,
+      isLoading: false,
+      error: null,
+    })),
+  }
+})
 
 // Mock events hook
-vi.mock('@/hooks/use-events', () => ({
-  useEvents: vi.fn(() => ({
-    data: [],
-    isPending: false,
-  })),
-}))
+vi.mock('@/hooks/use-events', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    useEvents: vi.fn(() => ({
+      data: [],
+      isPending: false,
+    })),
+  }
+})
 
 describe('Activity Route Protection', () => {
   beforeEach(() => {

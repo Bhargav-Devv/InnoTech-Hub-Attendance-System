@@ -59,6 +59,53 @@ async def get_attendance_history(
     ]
 
 
+@router.get("/current-session")
+async def get_current_session(
+    current_user = Depends(require_member),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Get the member's currently active session.
+    
+    Returns session_id and session_title if member is checked in to an open session,
+    otherwise returns null.
+    
+    Authorization: Member only
+    """
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+    from app.models.attendance import AttendanceRecord
+    from app.models.session import Session, SessionStatus
+    
+    # Find the most recent unchecked-out attendance record for this member
+    # Use selectinload to eagerly fetch the related Session (avoids lazy-loading in async context)
+    query = (
+        select(AttendanceRecord)
+        .where(AttendanceRecord.member_id == current_user.id)
+        .where(AttendanceRecord.check_out_time.is_(None))
+        .where(AttendanceRecord.checked_out == False)
+        .order_by(AttendanceRecord.check_in_time.desc())
+        .limit(1)
+        .options(selectinload(AttendanceRecord.session))
+    )
+    
+    result = await db.execute(query)
+    current_attendance = result.scalar_one_or_none()
+    
+    if not current_attendance:
+        return None
+    
+    # Session is now eagerly loaded, no lazy-loading issues
+    session = current_attendance.session
+    if session.status != SessionStatus.OPEN:
+        return None
+    
+    return {
+        "session_id": str(current_attendance.session_id),
+        "session_title": session.title
+    }
+
+
 
 @router.post("/check-out", response_model=AttendanceCheckOutResponse)
 async def check_out(

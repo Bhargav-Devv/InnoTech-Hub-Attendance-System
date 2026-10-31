@@ -1,105 +1,191 @@
-# Attendance & Activity Tracking Application — Documentation
+﻿# InnoTech-Hub Attendance & Activity Tracking System
 
-Public repository containing all project documentation, requirements, and architectural decisions for the InnoTech-Hub Attendance & Activity Tracking Application (Phase 1 MVP).
+A web-based attendance and activity tracking application that replaces manual sign-in sheets with verified, evidence-backed check-ins using GPS geofencing and live photo capture.
 
-## Quick Navigation
+## Overview
 
-### Getting Started
-- **[context.md](context.md)** — Start here. Project overview, purpose, team, repo structure, key terms.
-- **[FIRST_STEPS.md](FIRST_STEPS.md)** — For the frontend developer: day-by-day checklist for week 1.
-- **[COLLABORATION_GUIDE.md](COLLABORATION_GUIDE.md)** — How frontend and backend developers coordinate daily.
+The InnoTech-Hub system solves three key problems with manual attendance:
 
-### Product & Requirements
-- **[PRD.md](PRD.md)** — Phase 1 scope: what must ship, what's explicitly out of scope.
-- **[development_roadmap.md](development_roadmap.md)** — Phases 1–4 breakdown, Phase 1 milestones.
+1. **Proxy attendance** — Anyone can sign a sheet on someone else's behalf
+2. **No venue proof** — A checkmark doesn't prove someone was actually there
+3. **Slow reporting** — Manual Excel sheets assembled after the fact, missing real-time visibility
 
-### Technical Design
-- **[system_architecture.md](system_architecture.md)** — Tech stack (React/FastAPI/PostgreSQL), data model, folder layout, branching.
-- **[API_contract.md](API_contract.md)** — All 11 endpoints: request/response shapes, error codes, validation rules.
+The solution: Every attendance record includes GPS location, timestamp, live photo, and identity verification—all captured and validated server-side.
 
-### Development Rules
-- **[rules_backend.md](rules_backend.md)** — Backend conventions, non-negotiable security rules.
-- **[rules_frontend.md](rules_frontend.md)** — Frontend conventions, "premium feel" guidelines.
+## Key Features
 
-### Operations
-- **[deployment_guide.md](deployment_guide.md)** — Local setup: prerequisites, environment, running both frontend and backend.
-- **[progress.md](progress.md)** — Living tracker of what's done, what's in progress, blockers.
-- **[changelog.md](changelog.md)** — Version history and changes shipped.
-- **[enhancements.md](enhancements.md)** — Deferred ideas and agent-suggested improvements.
+### Admin Capabilities
+- Create and manage attendance sessions with venue boundaries (GPS coordinates + radius)
+- Create and manage volunteer activities with templates
+- Assign volunteers to activities
+- Review evidence submissions and approve/request changes
+- Generate Excel reports of attendance and activity data
+- View audit logs of system actions
 
-### Source Documents
-- **[Attendance_Application_Pitch.pptx](source-docs/Attendance_Application_Pitch.pptx)** — Product concept, 4-phase roadmap, suggested architecture.
-- **[Attendance_Application_Rulebook.pdf](source-docs/Attendance_Application_Rulebook.pdf)** — Governance, compliance, and conduct rules (v1.0).
-- **[Attendance_Application_Working_Book.pdf](source-docs/Attendance_Application_Working_Book.pdf)** — Functional workflows, operations manual, implementation checklists (v1.0).
+### Member Capabilities
+- Check in to active sessions with GPS location and live photo
+- View assigned activities and submit progress with photos/videos
+- Track activity completion status
+- View personal attendance and activity history
+- Submit evidence supporting activity completion
 
-## Key Facts
+### System Features
+- Geofence validation for attendance check-ins
+- Live camera photo verification
+- Role-based access control (Admin, Member)
+- JWT-based authentication with account lockout protection
+- Local development mode with mock server
+- Excel report export
+- Audit trail tracking
 
-| Aspect | Value |
-|---|---|
-| **Phase** | 1 (Core MVP) |
-| **Frontend** | React + TypeScript + Tailwind + shadcn/ui |
-| **Backend** | FastAPI + PostgreSQL + SQLAlchemy |
-| **Deployment** | Local only (Phase 1) |
-| **Git structure** | Monorepo: `main`, `frontend`, `backend` branches |
-| **Docs owner** | Public (read-only); code in private Repo B |
+## Technology Stack
 
-## How to Use This Repo
+| Layer | Technology |
+|-------|-----------|
+| **Frontend** | React 18 + TypeScript + Vite + Tailwind CSS + shadcn/ui |
+| **Backend** | FastAPI + Python 3.11+ + SQLAlchemy ORM |
+| **Database** | PostgreSQL 15+ |
+| **Testing** | pytest (backend), vitest (frontend) |
+| **Development** | Docker (optional), Git |
 
-1. **Frontend developer:** Read `context.md`, then `FIRST_STEPS.md`.
-2. **Backend developer:** Read `context.md`, then `rules_backend.md` and `API_contract.md`.
-3. **Both:** Review `COLLABORATION_GUIDE.md` for daily sync.
-4. **Project owner/auditor:** Start with `PRD.md` and `development_roadmap.md`.
+## Repository Structure
 
-## Status
+` + '' + `
+.
+├── backend/                    # FastAPI backend application
+│   ├── app/
+│   │   ├── api/               # API endpoints
+│   │   ├── models/            # SQLAlchemy models
+│   │   ├── services/          # Business logic
+│   │   ├── schemas/           # Request/response schemas
+│   │   └── core/              # Config, security, database
+│   ├── alembic/               # Database migrations
+│   ├── tests/                 # Test suite
+│   └── requirements.txt       # Python dependencies
+│
+├── src/                        # React frontend application
+│   ├── components/            # Reusable React components
+│   ├── pages/                 # Page-level components
+│   ├── services/              # API and utility services
+│   ├── contexts/              # React context for state management
+│   ├── hooks/                 # Custom React hooks
+│   ├── types/                 # TypeScript type definitions
+│   └── lib/                   # Utilities and helpers
+│
+├── API_contract.md            # Complete API specification
+├── deployment_guide.md        # Local setup instructions
+├── context.md                 # Project context and orientation
+├── PRD.md                     # Product requirements
+├── system_architecture.md     # Architecture decisions
+└── README.md                  # This file
+` + '' + `
 
-- ✅ Documentation complete
-- ✅ Architecture locked in
-- ✅ API contract finalized
-- ⏳ Code scaffolding not yet started (Milestone 0)
+## Getting Started
 
-Last updated: 2026-07-20
+### Quick Start (Mock Backend)
 
----
+For rapid development and testing without a database:
 
-# Phase 2 Documentation Update
+See [GETTING_STARTED.md](GETTING_STARTED.md) for detailed instructions.
 
-Phase 2 transitions the project from a completed planning stage into active implementation while
-preserving the architectural and documentation decisions established during Phase 1.
+### Full Local Setup (Real Backend)
 
-## Current Phase
+For detailed setup, see [deployment_guide.md](deployment_guide.md).
 
-| Item | Status |
-|---|---|
-| Documentation Foundation | ✅ Completed |
-| Architecture | ✅ Established |
-| Backend Implementation | 🚧 In Progress |
-| Frontend Implementation | 🚧 In Progress |
-| Testing | ⏳ Planned |
-| Local Deployment | ⏳ Planned |
+## Documentation
 
-## Phase 2 Focus
+### For New Developers
 
-Phase 2 documentation extends the existing documentation set rather than replacing it.
+Start with these in order:
 
-During this phase:
+1. **[context.md](context.md)** — Project overview, team structure, and repository organization
+2. **[PRD.md](PRD.md)** — What the application does and scope (Phase 1, 2, 3, 4)
+3. **[system_architecture.md](system_architecture.md)** — Tech decisions and high-level design
+4. **[API_contract.md](API_contract.md)** — Complete API specification (authentication, endpoints, schemas)
 
-- Existing architectural decisions remain the project's foundation.
-- Backend implementation follows the documented architecture and business rules.
-- Frontend implementation follows the documented UI, routing, and state management guidelines.
-- API development continues to be driven by `API_contract.md`.
-- Progress is tracked through the living documentation (`progress.md`, `backend_todo.md`, and `frontend_todo.md`).
+### For Backend Development
 
-## Reading Order for Phase 2
+- **[backend/rules_backend.md](backend/rules_backend.md)** — Backend coding conventions and security rules
+- **[backend/backend_architecture.md](backend/backend_architecture.md)** — Service layer design
+- **[backend/backend_database_schema.md](backend/backend_database_schema.md)** — Data model reference
+- **[backend/backend_api_implementation.md](backend/backend_api_implementation.md)** — Endpoint implementation guide
 
-New contributors should follow this reading sequence before beginning implementation:
+### For Frontend Development
 
-1. `README.md`
-2. `context.md`
-3. `PRD.md`
-4. `system_architecture.md`
-5. `API_contract.md`
-6. Technology-specific documentation (`Frontend/` or `Backend/`)
-7. Development TODO documents
+- **[frontend/rules_frontend.md](frontend/rules_frontend.md)** — Frontend coding conventions and design standards
+- **[frontend/frontend_routing.md](frontend/frontend_routing.md)** — Page routes and navigation
+- **[frontend/frontend_state_management.md](frontend/frontend_state_management.md)** — State management approach
+- **[frontend/frontend_component_guidelines.md](frontend/frontend_component_guidelines.md)** — Component patterns
 
-Following this order ensures that implementation decisions are made using the established
-requirements, architecture, and project conventions.
+### Operations & Collaboration
+
+- **[COLLABORATION_GUIDE.md](COLLABORATION_GUIDE.md)** — Daily sync workflow between backend and frontend teams
+- **[development_roadmap.md](development_roadmap.md)** — Phases 1–4 breakdown and timeline
+- **[progress.md](progress.md)** — Current status and completed milestones
+- **[changelog.md](changelog.md)** — Version history and changes
+
+## Development Workflow
+
+### Branching Model
+
+- **\main\** — Integration branch. Merged code from both frontend and backend that works end-to-end
+- **\ackend\** — Backend developer's working branch. Backend code merges here first, then PR'd to \main\
+- **\rontend\** — Frontend developer's working branch. Frontend code merges here first, then PR'd to \main\
+
+### Testing
+
+Run tests locally before pushing:
+
+` + '' + `bash
+# Backend tests
+cd backend
+pytest                    # Run all tests
+pytest tests/unit/        # Run unit tests only
+pytest --cov             # Run with coverage
+
+# Frontend tests
+npm run test              # Run vitest
+npm run test:coverage     # Run with coverage report
+` + '' + `
+
+## API Reference
+
+The application exposes REST endpoints for:
+
+- **Authentication** — Login, user profile, account management
+- **Sessions** — Create and manage attendance sessions
+- **Attendance** — Check-in with GPS and photo
+- **Activities** — Create, assign, and track volunteer activities
+- **Evidence** — Submit and review photos/videos for activities
+- **Reports** — Export attendance and activity data
+- **Notifications** — Activity assignments and status updates
+- **Audit** — View system action history
+
+See [API_contract.md](API_contract.md) for the complete specification including all request/response shapes and error codes.
+
+## Development Notes
+
+- **Database**: PostgreSQL (local or Docker). Migrations managed via Alembic.
+- **Authentication**: JWT tokens with role-based access control (Admin, Member).
+- **Photos**: Stored locally in \ackend/media/\; configurable via \MEDIA_ROOT\ env var.
+- **Reports**: Generated on-demand as Excel files via openpyxl.
+- **Real-time features**: Notifications and status updates queried on page load (not WebSocket).
+
+See [backend_environment.md](backend/backend_environment.md) for complete environment variable reference.
+
+## Troubleshooting
+
+- **Can't connect to backend?** Check the backend is running and VITE_API_BASE_URL is set in .env.local
+- **Database errors?** Ensure PostgreSQL is running and DATABASE_URL is correctly set in backend/.env
+- **Tests failing?** Run npm run verify (frontend) or pytest (backend)
+
+For detailed troubleshooting, see [MANUAL_TESTING_GUIDE.md](MANUAL_TESTING_GUIDE.md).
+
+## License
+
+This project is private and proprietary to InnoTech-Hub. All rights reserved.
+
+## Questions?
+
+See [context.md](context.md) for team structure and how to reach the developers, or consult [COLLABORATION_GUIDE.md](COLLABORATION_GUIDE.md) for daily coordination.
+
