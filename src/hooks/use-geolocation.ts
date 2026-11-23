@@ -67,6 +67,8 @@ export function useGeolocation(options: GeolocationOptions = {}) {
 
   const watchIdRef = useRef<number | null>(null)
   const lastAcceptedPosition = useRef<{ lat: number; lng: number } | null>(null)
+  const bestAccuracyRef = useRef<number | null>(null)
+  const improvementWatchIdRef = useRef<number | null>(null)
 
   // Single location capture
   const captureLocation = useCallback(
@@ -246,10 +248,81 @@ export function useGeolocation(options: GeolocationOptions = {}) {
     }
   }, [])
 
+
+  // Continuous location improvement (accepts any reading, keeps best accuracy)
+  const startImprovement = useCallback(() => {
+    if (!navigator.geolocation) {
+      return
+    }
+
+    console.log('[GEO] startImprovement: Initializing continuous location improvement')
+    
+    // Reset best accuracy for this improvement session
+    bestAccuracyRef.current = null
+
+    improvementWatchIdRef.current = navigator.geolocation.watchPosition(
+      (position) => {
+        const { latitude, longitude, accuracy } = position.coords
+        const timestamp = new Date(position.timestamp).toISOString()
+
+        console.log(
+          `[GEO] improvement reading: accuracy=${accuracy.toFixed(1)}m, ` +
+          `bestSoFar=${bestAccuracyRef.current !== null ? bestAccuracyRef.current.toFixed(1) : 'none'}m, ` +
+          `lat=${latitude.toFixed(6)}, lng=${longitude.toFixed(6)}, ts=${timestamp}`,
+        )
+
+        // Accept first reading, or keep only if accuracy is better
+        if (bestAccuracyRef.current !== null && accuracy >= bestAccuracyRef.current) {
+          console.log(
+            `[GEO] improvement: skipping (accuracy ${accuracy.toFixed(1)}m ` +
+            `>= best ${bestAccuracyRef.current.toFixed(1)}m)`,
+          )
+          return
+        }
+
+        // Update to better reading
+        bestAccuracyRef.current = accuracy
+        console.log(
+          `[GEO] improvement: updated best accuracy to ${accuracy.toFixed(1)}m ` +
+          `at ${timestamp}`,
+        )
+
+        setState({
+          latitude,
+          longitude,
+          accuracy,
+          error: null,
+          loading: false,
+          timestamp,
+        })
+      },
+      (error) => {
+        console.error('[GEO] improvement watchPosition error:', error)
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
+      },
+    )
+  }, [])
+
+  // Stop continuous location improvement
+  const stopImprovement = useCallback(() => {
+    if (improvementWatchIdRef.current !== null) {
+      console.log('[GEO] stopImprovement: Stopping continuous improvement')
+      navigator.geolocation.clearWatch(improvementWatchIdRef.current)
+      improvementWatchIdRef.current = null
+      bestAccuracyRef.current = null
+    }
+  }, [])
+
   return {
     ...state,
     captureLocation,
     startWatching,
     stopWatching,
+    startImprovement,
+    stopImprovement,
   }
 }

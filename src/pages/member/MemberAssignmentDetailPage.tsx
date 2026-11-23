@@ -1,6 +1,6 @@
-ï»¿import { logger } from '@/lib/logger'
+import { logger } from '@/lib/logger'
 /**
- * Member Activity Detail Page â€” Phase 3 Milestone 13 & 14
+ * Member Activity Detail Page — Phase 3 Milestone 13 & 14
  *
  * Displays full activity details with member's assignment status.
  * Supports:
@@ -87,7 +87,7 @@ export function MemberAssignmentDetailPage() {
   // Progress hooks
   const { data: progressTimeline, isLoading: progressLoading } = useAssignmentProgress(memberAssignment?.id || '')
 
-  // Evidence hooks â€” scoped to the member's assignment, not the activity
+  // Evidence hooks — scoped to the member's assignment, not the activity
   const { data: evidence, isLoading: evidenceLoading, error: evidenceError } =
     useEvidenceGalleryQuery(memberAssignment?.id)
 
@@ -363,7 +363,7 @@ export function MemberAssignmentDetailPage() {
               <Alert>
                 <CheckCircle className="h-4 w-4 text-green-600" />
                 <AlertDescription className="text-green-700">
-                  âœ“ This assignment has been created. You can start working on it immediately.
+                  ? This assignment has been created. You can start working on it immediately.
                 </AlertDescription>
               </Alert>
             )}
@@ -373,12 +373,12 @@ export function MemberAssignmentDetailPage() {
               <Alert>
                 <CheckCircle className="h-4 w-4 text-blue-600" />
                 <AlertDescription className="text-blue-700">
-                  âœ“ You are currently working on this activity. Add progress updates and evidence below.
+                  ? You are currently working on this activity. Add progress updates and evidence below.
                 </AlertDescription>
               </Alert>
             )}
 
-            {/* Start Activity Button â€” only ASSIGNED assignments show Start button */}
+            {/* Start Activity Button — only ASSIGNED assignments show Start button */}
             {/* IN_PROGRESS assignments are already started - show progress/evidence UI instead */}
             {/* ISSUE #2 FIX: Only show Start button when status is exactly ASSIGNED, not IN_PROGRESS */}
             {memberAssignment.status === 'ASSIGNED' && (
@@ -423,7 +423,7 @@ export function MemberAssignmentDetailPage() {
               </div>
             )}
 
-            {/* Add Progress Update Button â€” only IN_PROGRESS assignments may receive updates per contract */}
+            {/* Add Progress Update Button — only IN_PROGRESS assignments may receive updates per contract */}
             {memberAssignment.status === 'IN_PROGRESS' && (
               <div className="flex gap-3 pt-4 border-t">
                 {showProgressForm ? (
@@ -514,7 +514,7 @@ export function MemberAssignmentDetailPage() {
       {/* Evidence Section */}
       {memberAssignment && (
         <>
-          {/* Progress Timeline â€” reusable, read-only chronological view */}
+          {/* Progress Timeline — reusable, read-only chronological view */}
           {memberAssignment.status !== 'ASSIGNED' && (
             <div className="mt-6">
               <ActivityProgressTimeline
@@ -529,7 +529,7 @@ export function MemberAssignmentDetailPage() {
               there is something to report (offline, pending, syncing, lost). */}
           <EvidenceSyncStatus
             assignmentId={memberAssignment.id}
-            onRecapture={() => navigate(`/member/activities/${memberAssignment.id}/evidence`)}
+            onRecapture={() => navigate(`/member/assignments/${memberAssignment.id}/evidence`)}
             className="mt-6"
           />
 
@@ -540,7 +540,7 @@ export function MemberAssignmentDetailPage() {
               <div className="flex gap-2">
                 {memberAssignment.status === 'IN_PROGRESS' && (
                   <Button
-                    onClick={() => navigate(`/member/activities/${assignmentId}/submit`)}
+                    onClick={() => navigate(`/member/assignments/${assignmentId}/submit`)}
                     size="sm"
                     className="bg-green-600 hover:bg-green-700"
                   >
@@ -551,7 +551,7 @@ export function MemberAssignmentDetailPage() {
                 {(memberAssignment.status === 'IN_PROGRESS' ||
                   memberAssignment.status === 'NEEDS_CHANGES') && (
                   <Button
-                    onClick={() => navigate(`/member/activities/${memberAssignment.id}/evidence`)}
+                    onClick={() => navigate(`/member/assignments/${memberAssignment.id}/evidence`)}
                     size="sm"
                     className="bg-blue-600 hover:bg-blue-700"
                   >
@@ -587,7 +587,7 @@ export function MemberAssignmentDetailPage() {
                 </div>
                 {memberAssignment.status === 'NEEDS_CHANGES' && (
                   <Button
-                    onClick={() => navigate(`/member/activities/${assignmentId}/submit`)}
+                    onClick={() => navigate(`/member/assignments/${assignmentId}/submit`)}
                     className="w-full bg-orange-600 hover:bg-orange-700"
                   >
                     Resubmit with Changes
@@ -601,5 +601,6 @@ export function MemberAssignmentDetailPage() {
     </div>
   )
 }
+
 
 

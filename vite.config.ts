@@ -35,10 +35,10 @@ export function buildCsp(apiBaseUrl: string, isDev: boolean): string {
     // a deliberate, bounded relaxation.
     'style-src': "'self' 'unsafe-inline'",
     // blob: is needed for locally-previewed camera captures before upload.
-    'img-src': "'self' data: blob: https:",
+    'img-src': ["'self'", "data:", "blob:", "https:", apiOrigin].filter(Boolean).join(" "),
     'font-src': "'self' data:",
     'connect-src': connectSrc,
-    'media-src': "'self' blob:",
+    'media-src': ["'self'", "blob:", apiOrigin].filter(Boolean).join(" "),
     'object-src': "'none'",
     'frame-ancestors': "'none'",
     'base-uri': "'self'",

@@ -265,8 +265,7 @@ async def update_activity(
     await db.commit()
     # Populate session_title
     if activity.session_id is not None:
-        from sqlalchemy import select, or_ as db_select
-        result = await db.execute(db_select(Session).where(Session.id == activity.session_id))
+        result = await db.execute(select(Session).where(Session.id == activity.session_id))
         session = result.scalar_one_or_none()
         if session:
             activity.session_title = session.title
@@ -483,8 +482,7 @@ async def publish_activity(
     await db.commit()
     # Populate session_title
     if activity.session_id is not None:
-        from sqlalchemy import select, or_ as db_select
-        result = await db.execute(db_select(Session).where(Session.id == activity.session_id))
+        result = await db.execute(select(Session).where(Session.id == activity.session_id))
         session = result.scalar_one_or_none()
         if session:
             activity.session_title = session.title
@@ -585,8 +583,7 @@ async def cancel_activity(
     await db.commit()
     # Populate session_title
     if activity.session_id is not None:
-        from sqlalchemy import select, or_ as db_select
-        result = await db.execute(db_select(Session).where(Session.id == activity.session_id))
+        result = await db.execute(select(Session).where(Session.id == activity.session_id))
         session = result.scalar_one_or_none()
         if session:
             activity.session_title = session.title
@@ -685,8 +682,7 @@ async def archive_activity(
     await db.commit()
     # Populate session_title
     if activity.session_id is not None:
-        from sqlalchemy import select, or_ as db_select
-        result = await db.execute(db_select(Session).where(Session.id == activity.session_id))
+        result = await db.execute(select(Session).where(Session.id == activity.session_id))
         session = result.scalar_one_or_none()
         if session:
             activity.session_title = session.title

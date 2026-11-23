@@ -16,6 +16,7 @@ import {
   evidenceListResponseSchema,
   evidenceUploadResponseSchema,
 } from '@/lib/api-validation/schemas/domain'
+import { env } from '@/lib/env'
 import type { Evidence, PendingEvidenceRecord, SyncResult } from '@/types/evidence'
 
 /**
@@ -116,7 +117,7 @@ export const evidenceService = {
       file_name: p.url.split(/[/\\]/).pop() || p.id,
       file_size: p.file_size_bytes || 0,
       mime_type: p.mime_type || 'image/jpeg',
-      url: `/storage/evidence/${normalizeUrl(p.url)}`,
+      url: `${env.apiBaseUrl}/storage/evidence/${normalizeUrl(p.url)}`,
       upload_status: 'succeeded' as const,
       created_at: p.captured_at,
       synchronized_at: p.captured_at,
@@ -129,7 +130,7 @@ export const evidenceService = {
       file_name: v.url.split(/[/\\]/).pop() || v.id,
       file_size: v.file_size_bytes || 0,
       mime_type: v.mime_type || 'video/mp4',
-      url: `/storage/evidence/${normalizeUrl(v.url)}`,
+      url: `${env.apiBaseUrl}/storage/evidence/${normalizeUrl(v.url)}`,
       duration: v.duration_seconds,
       upload_status: 'succeeded' as const,
       created_at: v.captured_at,
@@ -237,3 +238,5 @@ export const evidenceService = {
     await api.delete(`/evidence/${evidenceId}`)
   },
 }
+
+

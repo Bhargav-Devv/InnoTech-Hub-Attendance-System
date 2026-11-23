@@ -463,6 +463,7 @@ export function MemberCheckInPage() {
                 }}
             disabled={checkInMutation.isPending || photoUploadMutation.isPending}
             isLoading={checkInMutation.isPending || photoUploadMutation.isPending}
+            enableBackgroundImprovement={true}
           />
           {latitude && longitude && (
             <Button

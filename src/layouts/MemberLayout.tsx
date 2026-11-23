@@ -1,4 +1,4 @@
-import {
+﻿import {
   Bell,
   ClipboardList,
   LayoutDashboard,
@@ -14,7 +14,7 @@ const memberNav: NavItem[] = [
   { label: 'Sessions', to: '/member/events', icon: CalendarDays },
   { label: 'My Activities', to: '/member/activities', icon: Briefcase },
   { label: 'Activity History', to: '/member/history', icon: History },
-  { label: 'My Assignments', to: '/member/dashboard', icon: CheckSquare },
+  { label: 'My Assignments', to: '/member/assignments', icon: CheckSquare },
   { label: 'Attendance', to: '/member/attendance', icon: ClipboardList },
   { label: 'Notifications', to: '/member/notifications', icon: Bell },
 ]
@@ -22,3 +22,4 @@ const memberNav: NavItem[] = [
 export function MemberLayout() {
   return <DashboardShell roleLabel="Volunteer" navItems={memberNav} />
 }
+

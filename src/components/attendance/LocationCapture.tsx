@@ -9,6 +9,7 @@ interface LocationCaptureProps {
   onLocationCapture: (latitude: number, longitude: number, accuracy: number | null) => void
   disabled?: boolean
   isLoading?: boolean
+  enableBackgroundImprovement?: boolean
 }
 
 /**
@@ -19,6 +20,7 @@ export function LocationCapture({
   onLocationCapture,
   disabled = false,
   isLoading = false,
+  enableBackgroundImprovement = false,
 }: LocationCaptureProps) {
   const geolocation = useGeolocation({
     enableHighAccuracy: true,
@@ -32,6 +34,20 @@ export function LocationCapture({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    // Start continuous location improvement when enabled
+    if (enableBackgroundImprovement) {
+      console.log('[LOCATION] Starting background improvement')
+      geolocation.startImprovement()
+      
+      // Cleanup: stop improvement on unmount
+      return () => {
+        console.log('[LOCATION] Stopping background improvement')
+        geolocation.stopImprovement()
+      }
+    }
+  }, [enableBackgroundImprovement, geolocation.startImprovement, geolocation.stopImprovement])
 
   useEffect(() => {
     // Call callback when location is captured
