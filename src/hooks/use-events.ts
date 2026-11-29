@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { eventService } from '@/services/event-service'
-import type { EventListResponse } from '@/types/event'
+import type { EventDetail, EventListResponse } from '@/types/event'
 import { getSessionById, storeSession } from '@/lib/db/offline-db'
 import { useOfflineState } from '@/lib/connectivity'
 import { logger } from '@/lib/logger'
@@ -25,7 +25,7 @@ export function useEvents() {
 export function useEvent(id: string | null) {
   const isOffline = useOfflineState()
 
-  return useQuery({
+  return useQuery<EventDetail>({
     queryKey: ['event', id],
     queryFn: async () => {
       if (!id) return Promise.reject(new Error('No ID'))
@@ -51,7 +51,10 @@ export function useEvent(id: string | null) {
           const cachedSession = await getSessionById(id)
           if (cachedSession) {
             logger.info(`Using cached session ${id} for offline fallback`)
-            return cachedSession
+            // Cast to EventDetail: getSessionById returns Event | EventDetail, but we know
+            // the detail endpoint always returns EventDetail (with attendance_records).
+            // The offline cache also stores EventDetail when fetched from the detail endpoint.
+            return cachedSession as EventDetail
           }
         }
         // Re-throw original error (maintains existing error UI)

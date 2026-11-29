@@ -1,6 +1,6 @@
 import { logger } from '@/lib/logger'
 /**
- * Member Activity Detail Page — Phase 3 Milestone 13 & 14
+ * Member Activity Detail Page ï¿½ Phase 3 Milestone 13 & 14
  *
  * Displays full activity details with member's assignment status.
  * Supports:
@@ -58,7 +58,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 
 export function MemberAssignmentDetailPage() {
-  const { assignmentId } = useParams<{ id: string }>()
+  const { id: assignmentId } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { toast } = useToast()
   // const [showConfirm, setShowConfirm] = useState<'accept' | 'decline' | null>(null) // DEPRECATED: Accept/decline not in API Contract
@@ -87,7 +87,7 @@ export function MemberAssignmentDetailPage() {
   // Progress hooks
   const { data: progressTimeline, isLoading: progressLoading } = useAssignmentProgress(memberAssignment?.id || '')
 
-  // Evidence hooks — scoped to the member's assignment, not the activity
+  // Evidence hooks ï¿½ scoped to the member's assignment, not the activity
   const { data: evidence, isLoading: evidenceLoading, error: evidenceError } =
     useEvidenceGalleryQuery(memberAssignment?.id)
 
@@ -378,7 +378,7 @@ export function MemberAssignmentDetailPage() {
               </Alert>
             )}
 
-            {/* Start Activity Button — only ASSIGNED assignments show Start button */}
+            {/* Start Activity Button ï¿½ only ASSIGNED assignments show Start button */}
             {/* IN_PROGRESS assignments are already started - show progress/evidence UI instead */}
             {/* ISSUE #2 FIX: Only show Start button when status is exactly ASSIGNED, not IN_PROGRESS */}
             {memberAssignment.status === 'ASSIGNED' && (
@@ -423,7 +423,7 @@ export function MemberAssignmentDetailPage() {
               </div>
             )}
 
-            {/* Add Progress Update Button — only IN_PROGRESS assignments may receive updates per contract */}
+            {/* Add Progress Update Button ï¿½ only IN_PROGRESS assignments may receive updates per contract */}
             {memberAssignment.status === 'IN_PROGRESS' && (
               <div className="flex gap-3 pt-4 border-t">
                 {showProgressForm ? (
@@ -514,7 +514,7 @@ export function MemberAssignmentDetailPage() {
       {/* Evidence Section */}
       {memberAssignment && (
         <>
-          {/* Progress Timeline — reusable, read-only chronological view */}
+          {/* Progress Timeline ï¿½ reusable, read-only chronological view */}
           {memberAssignment.status !== 'ASSIGNED' && (
             <div className="mt-6">
               <ActivityProgressTimeline
