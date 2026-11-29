@@ -1,60 +1,70 @@
-"""Notifications API routes - Using activity_history for notifications."""
+"""Notifications API routes - Phase 2 persistent read state."""
 
 from uuid import UUID
-from fastapi import APIRouter, Depends, Query
+from typing import Optional
+from fastapi import APIRouter, Depends, Query, HTTPException, status
+
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.user import User
-from app.models.activity_history import ActivityHistory, HistoryCategory
+from app.models.notification import NotificationStatus
+from app.services.notification_service import NotificationService
 
 router = APIRouter()
 
 
+def _serialize_notification(notification):
+    """Convert Notification model to API response format."""
+    return {
+        "id": str(notification.id),
+        "type": notification.type.value,
+        "title": notification.title,
+        "message": notification.message,
+        "status": notification.status.value,
+        "created_at": notification.created_at.isoformat(),
+    }
+
+
 @router.get("")
 async def list_notifications(
-    status: str = Query(None, description="Filter by read/unread status"),
+    status: Optional[str] = Query(None, description="Filter by read/unread status (UNREAD or READ)"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     """
-    List user notifications from activity_history.
+    List notifications for the authenticated user.
     
-    Retrieves notification-category history entries for the current user.
-    ISSUE #2 FIX: Always return all notifications (status filter ignored for now).
+    Per API_contract.md: Returns notifications filtered by optional status (UNREAD/READ).
+    Default returns both unread and read notifications.
     """
-    query = select(ActivityHistory).where(
-        ActivityHistory.user_id == current_user.id,
-        ActivityHistory.category == HistoryCategory.NOTIFICATION
-    ).order_by(ActivityHistory.created_at.desc())
+    service = NotificationService(db)
     
-    # Note: status parameter (UNREAD/READ) is ignored since activity_history doesn't track read state yet
-    # All notifications are returned regardless of status query param
+    # Parse status filter
+    status_filter = None
+    if status:
+        if status == "UNREAD":
+            status_filter = NotificationStatus.UNREAD
+        elif status == "READ":
+            status_filter = NotificationStatus.READ
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"code": "INVALID_STATUS", "message": "Status must be UNREAD or READ"}
+            )
     
-    result = await db.execute(query)
-    notifications = result.scalars().all()
+    notifications = await service.get_notifications(
+        user_id=current_user.id,
+        status_filter=status_filter
+    )
     
-    items = [
-        {
-            "id": str(notification.id),
-            "type": notification.activity_type.value,
-            "title": notification.title,
-            "message": notification.description,
-            "data": notification.extra_data or {},
-            "created_at": notification.created_at.isoformat(),
-            "read": False  # Simple implementation - all notifications show as unread for now
-        }
-        for notification in notifications
-    ]
+    items = [_serialize_notification(n) for n in notifications]
     
     return {
         "success": True,
         "message": "Notifications retrieved successfully.",
-        "data": {
-            "items": items
-        }
+        "data": items
     }
 
 
@@ -65,30 +75,39 @@ async def mark_notification_read(
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Mark notification as read.
+    Mark a single notification as read.
     
-    Note: Current implementation uses activity_history which doesn't have read status.
-    This endpoint returns success but doesn't persist read state yet.
+    Per API_contract.md: Updates notification status to READ and persists read_at timestamp.
+    Authorization: User can only mark their own notifications as read.
     """
-    # Verify notification exists and belongs to user
-    result = await db.execute(
-        select(ActivityHistory).where(
-            ActivityHistory.id == notification_id,
-            ActivityHistory.user_id == current_user.id,
-            ActivityHistory.category == HistoryCategory.NOTIFICATION
-        )
-    )
-    notification = result.scalar_one_or_none()
+    service = NotificationService(db)
     
-    if not notification:
-        from fastapi import HTTPException, status
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "NOT_FOUND", "message": "Notification not found"}
-        )
+    try:
+        notification = await service.mark_as_read(notification_id, current_user.id)
+    except HTTPException:
+        raise
     
-    # Future: Add read_at timestamp to activity_history or separate read tracking
     return {
         "success": True,
         "message": "Notification marked as read."
+    }
+
+
+@router.patch("/read-all")
+async def mark_all_notifications_read(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Mark all unread notifications as read for the authenticated user.
+    
+    Per API_contract.md: Sets status to READ and read_at timestamp for all UNREAD notifications.
+    """
+    service = NotificationService(db)
+    
+    count = await service.mark_all_as_read(current_user.id)
+    
+    return {
+        "success": True,
+        "message": "All notifications marked as read."
     }

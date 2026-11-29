@@ -20,6 +20,99 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
+describe('notificationService.list (GET /notifications)', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('returns empty array when no notifications', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        success: true,
+        message: 'Notifications retrieved successfully.',
+        data: [],
+      },
+    })
+
+    const result = await notificationService.list()
+
+    expect(api.get).toHaveBeenCalledWith('/notifications', { params: undefined })
+    expect(result).toEqual([])
+  })
+
+  it('returns array of notifications with correct status field', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        success: true,
+        message: 'Notifications retrieved successfully.',
+        data: [
+          {
+            id: 'ntf-1',
+            type: 'EMERGENCY_APPROVED',
+            title: 'Emergency Leave Approved',
+            message: 'Your emergency leave request has been approved.',
+            status: 'UNREAD',
+            created_at: '2026-08-01T10:30:00Z',
+          },
+          {
+            id: 'ntf-2',
+            type: 'ACTIVITY_ASSIGNED',
+            title: 'Activity Assigned',
+            message: 'You have been assigned to a new activity.',
+            status: 'UNREAD',
+            created_at: '2026-08-02T09:00:00Z',
+          },
+        ],
+      },
+    })
+
+    const result = await notificationService.list()
+
+    expect(api.get).toHaveBeenCalledWith('/notifications', { params: undefined })
+    expect(result).toHaveLength(2)
+    expect(result[0].status).toBe('UNREAD')
+    expect(result[1].status).toBe('UNREAD')
+  })
+
+  it('filters notifications by status', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        success: true,
+        message: 'Notifications retrieved successfully.',
+        data: [
+          {
+            id: 'ntf-1',
+            type: 'EMERGENCY_APPROVED',
+            title: 'Emergency Leave Approved',
+            message: 'Your emergency leave request has been approved.',
+            status: 'UNREAD',
+            created_at: '2026-08-01T10:30:00Z',
+          },
+        ],
+      },
+    })
+
+    const result = await notificationService.list({ status: 'UNREAD' })
+
+    expect(api.get).toHaveBeenCalledWith('/notifications', { params: { status: 'UNREAD' } })
+    expect(result).toHaveLength(1)
+    expect(result[0].status).toBe('UNREAD')
+  })
+
+  it('degrades gracefully when validation fails', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        success: true,
+        message: 'ok',
+        data: { items: [] }, // Wrong format: object instead of array
+      },
+    })
+
+    const result = await notificationService.list()
+
+    // parseResponseSafe catches error and returns fallback
+    expect(result).toEqual([])
+  })
+})
+
 describe('notificationService.get (GET /notifications/{notificationId})', () => {
   beforeEach(() => vi.clearAllMocks())
 
